@@ -1,0 +1,39 @@
+import express, {
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
+import cors from 'cors';
+import { env } from './config/env.js';
+import healthRouter from './routes/health.js';
+import llmRouter from './routes/llm.js';
+
+const app = express();
+
+app.use(
+  cors({
+    origin: env.corsOrigin,
+  }),
+);
+app.use(express.json());
+
+// Return clean JSON when a client sends malformed JSON.
+app.use(
+  (err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({
+        error: 'Invalid JSON payload.',
+        code: 'INVALID_JSON',
+      });
+      return;
+    }
+    next(err);
+  },
+);
+
+app.use('/api/health', healthRouter);
+app.use('/api/llm', llmRouter);
+
+app.listen(env.port, () => {
+  console.log(`AgentFlow backend listening on http://localhost:${env.port}`);
+});
