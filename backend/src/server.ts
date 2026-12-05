@@ -7,6 +7,8 @@ import cors from 'cors';
 import { env } from './config/env.js';
 import healthRouter from './routes/health.js';
 import llmRouter from './routes/llm.js';
+import promptsRouter from './routes/prompts.js';
+import summarizeRouter from './routes/summarize.js';
 
 const app = express();
 
@@ -33,6 +35,8 @@ app.use(
 
 app.use('/api/health', healthRouter);
 app.use('/api/llm', llmRouter);
+app.use('/api/prompts', promptsRouter);
+app.use('/api/summarize', summarizeRouter);
 
 app.listen(env.port, () => {
   console.log(`AgentFlow backend listening on http://localhost:${env.port}`);
