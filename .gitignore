@@ -1,9 +1,15 @@
-# Dependencies
+# Node / Frontend dependencies & builds
 node_modules/
-
-# Build outputs
 dist/
 *.tsbuildinfo
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
 
 # Environment variables
 .env
@@ -19,4 +25,3 @@ npm-debug.log*
 # Editor & OS files
 .DS_Store
 Thumbs.db
-

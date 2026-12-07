@@ -1,0 +1,48 @@
+"""Shared domain error classes for AgentFlow AI core services."""
+
+
+class ServiceError(Exception):
+    """Base error raised by core services with an HTTP-compatible status and code."""
+
+    def __init__(self, message: str, status_code: int, code: str) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+        self.code = code
+
+
+class LLMServiceError(ServiceError):
+    """Error raised for invalid LLM/embedding input, missing keys, or provider failures."""
+
+
+class PromptServiceError(ServiceError):
+    """Error raised for unknown prompt templates, invalid parameters, or length violations."""
+
+
+class ExtractorServiceError(ServiceError):
+    """Upstream output error raised when model JSON output is malformed or invalid."""
+
+    def __init__(
+        self,
+        message: str,
+        status_code: int = 502,
+        code: str = "INVALID_AI_OUTPUT",
+    ) -> None:
+        super().__init__(message, status_code, code)
+
+
+class ChunkingServiceError(ServiceError):
+    """Error raised when chunking input, options, or limits are invalid."""
+
+
+class DocumentServiceError(ServiceError):
+    """Error raised during file upload validation, extraction, or size checks."""
+
+
+class VectorServiceError(ServiceError):
+    """Error raised for invalid vector shapes, non-finite values, or rank options."""
+
+
+class RetrievalServiceError(ServiceError):
+    """Error raised for retrieval input, chunk-count limits, or vector mismatches."""
+

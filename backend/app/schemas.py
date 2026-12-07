@@ -1,0 +1,332 @@
+from typing import Any, Literal
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+
+ScalarValue = str | int | float | bool | None
+ExtractedFieldValue = ScalarValue | list[ScalarValue]
+
+
+class ErrorResponse(BaseModel):
+    error: str = Field(..., description="Human-readable error description.")
+    code: str = Field(..., description="Machine-readable error code.")
+
+
+class HealthResponse(BaseModel):
+    status: str = Field(..., description="Service health status.")
+    message: str = Field(..., description="Status message.")
+    timestamp: str = Field(..., description="UTC ISO-8601 timestamp.")
+
+
+class GenerateTextRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "prompt": "Explain what an API is in two simple sentences.",
+                "systemInstruction": "Use clear, beginner-friendly English.",
+            }
+        },
+    )
+
+    prompt: StrictStr = Field(
+        ...,
+        description="User prompt text to send to the Gemini model (max 10,000 characters).",
+    )
+    systemInstruction: StrictStr | None = Field(
+        default=None,
+        description="Optional system instruction guiding the model's behavior (max 4,000 characters).",
+    )
+
+
+class GenerateTextResponse(BaseModel):
+    text: str = Field(..., description="Generated text returned by the model.")
+    model: str = Field(..., description="Gemini model identifier used.")
+
+
+class TemplateParameterSchema(BaseModel):
+    name: str
+    type: Literal["string", "string[]", "enum"]
+    required: bool
+    description: str
+    allowedValues: list[str] | None = None
+    defaultValue: str | None = None
+
+
+class PromptTemplateSchema(BaseModel):
+    id: str
+    name: str
+    description: str
+    parameters: list[TemplateParameterSchema]
+
+
+class PromptTemplatesListResponse(BaseModel):
+    templates: list[PromptTemplateSchema]
+
+
+class RenderPromptRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "templateId": "summarization",
+                "params": {
+                    "text": "AgentFlow is a modular AI workflow automation platform built with Python and FastAPI.",
+                    "length": "short",
+                    "tone": "concise",
+                    "format": "bullets",
+                },
+            }
+        },
+    )
+
+    templateId: StrictStr = Field(
+        ...,
+        description="ID of the prompt template to render (e.g. summarization, extraction, general).",
+    )
+    params: dict[str, Any] = Field(
+        ...,
+        description="Template-specific parameters matching the selected template schema.",
+    )
+
+
+class RenderPromptResponse(BaseModel):
+    templateId: str
+    prompt: str
+    systemInstruction: str | None = None
+
+
+class SummarizeRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "text": "AgentFlow is a modular AI workflow automation platform built with Python and FastAPI. Its backend separates LLM integration, prompt management, document processing, and semantic retrieval into independent modules.",
+                "length": "short",
+                "tone": "concise",
+                "format": "paragraph",
+            }
+        },
+    )
+
+    text: StrictStr = Field(..., description="Source text to summarize.")
+    length: Literal["short", "medium", "long"] | None = Field(
+        default=None,
+        description="Target summary length (defaults to medium).",
+    )
+    tone: Literal["neutral", "professional", "casual", "concise"] | None = Field(
+        default=None,
+        description="Summary writing tone (defaults to neutral).",
+    )
+    format: Literal["paragraph", "bullets"] | None = Field(
+        default=None,
+        description="Output format (defaults to paragraph).",
+    )
+
+
+class SummarizeResponse(BaseModel):
+    summary: str
+    model: str
+    originalWordCount: int
+    summaryWordCount: int
+    reductionPercentage: float
+
+
+class ExtractRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "text": "Order #ORD-204 was placed by Priya Sharma on 2026-12-01 for 149.99 USD.",
+                "fields": [
+                    "order_id",
+                    "customer_name",
+                    "total_amount",
+                    "shipping_tracking",
+                ],
+                "tone": "concise",
+            }
+        },
+    )
+
+    text: StrictStr = Field(..., description="Source text to extract fields from.")
+    fields: list[StrictStr] = Field(
+        ...,
+        description="List of field names to extract (1 to 25 unique safe names).",
+    )
+    tone: Literal["neutral", "professional", "casual", "concise"] | None = Field(
+        default=None,
+        description="Writing tone for extracted values (defaults to neutral).",
+    )
+
+
+class ExtractResponse(BaseModel):
+    data: dict[str, ExtractedFieldValue]
+    model: str
+    requestedFields: list[str]
+    extractedFields: int
+    missingFields: list[str]
+
+
+class TextChunkSchema(BaseModel):
+    id: int = Field(..., description="Sequential 1-based chunk ID.")
+    text: str = Field(..., description="Chunk text slice.")
+    startIndex: int = Field(..., description="Inclusive 0-based start offset.")
+    endIndex: int = Field(..., description="Exclusive 0-based end offset.")
+    characterCount: int = Field(..., description="Length of chunk text.")
+
+
+class DocumentProcessResponse(BaseModel):
+    filename: str
+    fileType: Literal["pdf", "txt"]
+    fileSize: int
+    pageCount: int | None
+    text: str
+    characterCount: int
+    wordCount: int
+    chunkCount: int
+    chunks: list[TextChunkSchema]
+
+
+class ChunkDocumentRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "text": "AgentFlow splits long documents into overlapping chunks while preserving every character.",
+                "chunkSize": 40,
+                "overlap": 10,
+            }
+        },
+    )
+
+    text: StrictStr = Field(..., description="Text to split into overlapping chunks.")
+    chunkSize: StrictInt | None = Field(
+        default=None,
+        description="Maximum characters per chunk (positive integer, default 1000).",
+    )
+    overlap: StrictInt | None = Field(
+        default=None,
+        description="Character overlap between consecutive chunks (non-negative integer < chunkSize, default 200).",
+    )
+
+
+class ChunkDocumentResponse(BaseModel):
+    characterCount: int
+    chunkCount: int
+    chunks: list[TextChunkSchema]
+
+
+class GenerateEmbeddingRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "text": "AgentFlow automates modular AI workflows.",
+                "purpose": "document",
+            }
+        },
+    )
+
+    text: StrictStr = Field(..., description="Text to embed (max 10,000 characters).")
+    purpose: Literal["document", "query"] | None = Field(
+        default=None,
+        description="Embedding retrieval purpose: document or query (defaults to document).",
+    )
+
+
+class GenerateEmbeddingResponse(BaseModel):
+    embedding: list[float]
+    model: str
+    dimensions: int
+
+
+class RetrievedChunkSchema(TextChunkSchema):
+    score: float = Field(..., description="Cosine similarity score in [-1, 1].")
+
+
+class RetrievalSearchRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "text": "Solar panels convert sunlight into clean electricity for homes. Bakers knead yeast dough to make fresh sourdough bread. Relational databases store structured tables using SQL.",
+                "query": "How do solar panels produce electricity?",
+                "chunkSize": 70,
+                "overlap": 0,
+                "topK": 2,
+                "minScore": 0.2,
+            }
+        },
+    )
+
+    text: StrictStr = Field(..., description="Source text to chunk and search.")
+    query: StrictStr = Field(..., description="Search query text.")
+    chunkSize: StrictInt | None = Field(
+        default=None,
+        description="Optional chunk size in characters (default 1000).",
+    )
+    overlap: StrictInt | None = Field(
+        default=None,
+        description="Optional overlap in characters (default 200).",
+    )
+    topK: StrictInt | None = Field(
+        default=None,
+        description="Maximum number of ranked chunks to return (1 to 50, default 5).",
+    )
+    minScore: StrictInt | StrictFloat | None = Field(
+        default=None,
+        description="Optional minimum cosine similarity score in [-1, 1].",
+    )
+
+
+class RetrievalSearchResponse(BaseModel):
+    query: str
+    model: str
+    dimensions: int
+    totalChunks: int
+    results: list[RetrievedChunkSchema]
+
+
+DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                        "file": {
+                            "type": "string",
+                            "format": "binary",
+                            "description": "PDF (.pdf) or UTF-8 TXT (.txt) file to process (max 5 MB).",
+                        },
+                        "chunkSize": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1000,
+                            "description": "Optional chunk size in characters.",
+                        },
+                        "overlap": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 200,
+                            "description": "Optional overlap between chunks in characters.",
+                        },
+                    },
+                }
+            }
+        },
+    }
+}
+
+OPENAPI_TAGS: list[dict[str, str]] = [
+    {"name": "Health", "description": "Service health and status checks."},
+    {"name": "LLM", "description": "Direct text generation using Google Gemini."},
+    {"name": "Prompts", "description": "Prompt template discovery and rendering."},
+    {"name": "Summarization", "description": "Reusable AI text summarization."},
+    {"name": "Extraction", "description": "Structured JSON data extraction."},
+    {"name": "Documents", "description": "PDF/TXT processing and text chunking."},
+    {"name": "Embeddings", "description": "Text embedding vector generation."},
+    {"name": "Retrieval", "description": "Semantic chunk search using cosine similarity."},
+]
+

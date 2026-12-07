@@ -1,0 +1,126 @@
+import logging
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from .ai_core.errors import ServiceError
+from .config.env import get_settings
+from .routes import (
+    documents,
+    embeddings,
+    extract,
+    health,
+    llm,
+    prompts,
+    retrieval,
+    summarize,
+)
+from .schemas import OPENAPI_TAGS
+
+logger = logging.getLogger(__name__)
+
+
+def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -> str:
+    if any(err.get("type") == "json_invalid" for err in errors):
+        return "INVALID_JSON"
+
+    first_loc = errors[0].get("loc", ()) if errors else ()
+    loc_parts = {str(part) for part in first_loc} if isinstance(first_loc, (list, tuple)) else set()
+
+    if path.startswith("/api/documents/chunk"):
+        if "chunkSize" in loc_parts or "overlap" in loc_parts:
+            return "INVALID_CHUNK_OPTIONS"
+        return "INVALID_CHUNKING_INPUT"
+
+    if path.startswith("/api/retrieval"):
+        if "chunkSize" in loc_parts or "overlap" in loc_parts:
+            return "INVALID_CHUNK_OPTIONS"
+        return "INVALID_RETRIEVAL_INPUT"
+
+    if path.startswith("/api/prompts") or path.startswith("/api/summarize") or path.startswith("/api/extract"):
+        return "INVALID_PARAMETERS"
+
+    return "INVALID_INPUT"
+
+
+def _format_validation_message(errors: list[dict[str, object]], code: str) -> str:
+    if code == "INVALID_JSON":
+        return "Invalid JSON payload."
+
+    if not errors:
+        return "Invalid request payload."
+
+    first = errors[0]
+    loc = first.get("loc", ())
+    msg = str(first.get("msg", "Invalid input."))
+    if isinstance(loc, (list, tuple)):
+        fields = [str(part) for part in loc if part != "body"]
+        if fields:
+            return f'Invalid value for "{".".join(fields)}": {msg}.'
+    return msg
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="AgentFlow Backend",
+        version="0.1.0",
+        description="Modular AI workflow automation platform backend API.",
+        openapi_tags=OPENAPI_TAGS,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.cors_origin],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        errors = list(exc.errors())
+        code = _resolve_validation_error_code(request.url.path, errors)
+        message = _format_validation_message(errors, code)
+        return JSONResponse(
+            status_code=400,
+            content={"error": message, "code": code},
+        )
+
+    @app.exception_handler(ServiceError)
+    async def handle_service_error(
+        _request: Request, exc: ServiceError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": exc.message, "code": exc.code},
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(
+        _request: Request, exc: Exception
+    ) -> JSONResponse:
+        logger.error("[Server] Unhandled error: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "An unexpected server error occurred.",
+                "code": "INTERNAL_ERROR",
+            },
+        )
+
+    app.include_router(health.router, prefix="/api/health")
+    app.include_router(llm.router, prefix="/api/llm")
+    app.include_router(prompts.router, prefix="/api/prompts")
+    app.include_router(summarize.router, prefix="/api/summarize")
+    app.include_router(extract.router, prefix="/api/extract")
+    app.include_router(documents.router, prefix="/api/documents")
+    app.include_router(embeddings.router, prefix="/api/embeddings")
+    app.include_router(retrieval.router, prefix="/api/retrieval")
+
+    return app
+
+
+app = create_app()
