@@ -27,6 +27,8 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/knowledge-bases/{kb_id}/documents/{document_id}",
         "/api/knowledge-bases/{kb_id}/search",
         "/api/knowledge-bases/{kb_id}/ask",
+        "/api/tools",
+        "/api/agents/run",
     }
     assert set(spec["paths"].keys()) == expected_paths
 
@@ -48,6 +50,8 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "Retrieval",
         "RAG",
         "Knowledge Bases",
+        "Tools",
+        "Agents",
     ]
 
 
@@ -77,6 +81,7 @@ def test_json_post_endpoints_have_request_schemas_examples_and_typed_responses()
             "Knowledge Bases",
             "200",
         ),
+        "/api/agents/run": ("AgentRunRequest", "AgentRunResponse", "Agents", "200"),
     }
 
     for path, (req_name, res_name, expected_tag, expected_status) in json_post_routes.items():
@@ -137,6 +142,13 @@ def test_get_endpoints_and_multipart_upload_schema() -> None:
     assert (
         kb_list_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
         == "#/components/schemas/KnowledgeBaseListResponse"
+    )
+
+    tools_list_op = spec["paths"]["/api/tools"]["get"]
+    assert tools_list_op["tags"] == ["Tools"]
+    assert (
+        tools_list_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/ToolListResponse"
     )
 
     # Confirm Swagger UI HTML renders cleanly.

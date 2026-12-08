@@ -547,6 +547,87 @@ class KnowledgeBaseAskResponse(BaseModel):
     insufficientContext: bool
 
 
+class ToolSchema(BaseModel):
+    name: str
+    description: str
+    inputSchema: dict[str, Any]
+    requiresKnowledgeBase: bool
+
+
+class ToolListResponse(BaseModel):
+    tools: list[ToolSchema]
+    totalTools: int
+
+
+class AgentRunRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "task": "Find the annual leave policy and summarize it.",
+                "knowledgeBaseId": "00000000-0000-0000-0000-000000000000",
+                "maxSteps": 5,
+            }
+        },
+    )
+
+    task: StrictStr = Field(
+        ...,
+        description="Natural-language task for the agent to complete (max 4,000 characters).",
+    )
+    knowledgeBaseId: StrictStr | None = Field(
+        default=None,
+        description="Optional knowledge base UUID scoping knowledge-base tools for this run.",
+    )
+    maxSteps: StrictInt | None = Field(
+        default=None,
+        description="Maximum agent reasoning iterations (1 to 10, default 5).",
+    )
+
+
+class AgentTraceErrorSchema(BaseModel):
+    code: str
+    message: str
+
+
+class AgentTraceStepSchema(BaseModel):
+    step: int
+    iteration: int
+    toolName: str
+    arguments: dict[str, Any]
+    status: Literal["completed", "failed"]
+    resultSummary: str | None = None
+    durationMs: int
+    error: AgentTraceErrorSchema | None = None
+
+
+class AgentSourceSchema(BaseModel):
+    chunkId: str | None = None
+    documentId: str | None = None
+    filename: str | None = None
+    chunkIndex: int | None = None
+    score: float | None = None
+    reference: str | None = None
+
+
+class AgentRunResponse(BaseModel):
+    answer: str
+    status: Literal[
+        "completed",
+        "max_steps_reached",
+        "max_tool_calls_reached",
+        "timed_out",
+    ]
+    model: str | None
+    knowledgeBaseId: str | None
+    stepsExecuted: int
+    totalToolCalls: int
+    durationMs: int
+    sources: list[AgentSourceSchema]
+    sourceReferences: list[str]
+    trace: list[AgentTraceStepSchema]
+
+
 DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
     "requestBody": {
         "required": True,
@@ -591,5 +672,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Retrieval", "description": "Semantic chunk search using cosine similarity."},
     {"name": "RAG", "description": "Retrieval-Augmented Generation grounded in document context."},
     {"name": "Knowledge Bases", "description": "Persistent knowledge bases, document ingestion, semantic search, and grounded RAG."},
+    {"name": "Tools", "description": "Discovery of registered AI tool definitions and input schemas."},
+    {"name": "Agents", "description": "Bounded Gemini function-calling agent execution with trace output."},
 ]
 

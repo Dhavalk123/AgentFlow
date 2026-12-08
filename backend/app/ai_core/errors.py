@@ -58,3 +58,11 @@ class DatabaseServiceError(ServiceError):
 class KnowledgeBaseServiceError(ServiceError):
     """Error raised for knowledge base validation or missing KB/document resources."""
 
+
+class ToolRegistryError(ServiceError):
+    """Error raised for tool registration, discovery, scoping, or argument validation."""
+
+
+class AgentServiceError(ServiceError):
+    """Error raised for invalid agent inputs, unsafe tool calls, or execution failures."""
+

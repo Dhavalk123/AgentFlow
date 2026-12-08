@@ -10,6 +10,7 @@ from .ai_core.errors import ServiceError
 from .config.env import get_settings
 from .db.pool import close_db_pool
 from .routes import (
+    agents,
     documents,
     embeddings,
     extract,
@@ -20,6 +21,7 @@ from .routes import (
     rag,
     retrieval,
     summarize,
+    tools,
 )
 from .schemas import OPENAPI_TAGS
 
@@ -63,6 +65,9 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
         if "chunkSize" in loc_parts or "overlap" in loc_parts:
             return "INVALID_CHUNK_OPTIONS"
         return "INVALID_KNOWLEDGE_BASE_INPUT"
+
+    if path.startswith("/api/agents"):
+        return "INVALID_AGENT_INPUT"
 
     if path.startswith("/api/prompts") or path.startswith("/api/summarize") or path.startswith("/api/extract"):
         return "INVALID_PARAMETERS"
@@ -149,6 +154,8 @@ def create_app() -> FastAPI:
     app.include_router(retrieval.router, prefix="/api/retrieval")
     app.include_router(rag.router, prefix="/api/rag")
     app.include_router(knowledge_bases.router, prefix="/api/knowledge-bases")
+    app.include_router(tools.router, prefix="/api/tools")
+    app.include_router(agents.router, prefix="/api/agents")
 
     return app
 

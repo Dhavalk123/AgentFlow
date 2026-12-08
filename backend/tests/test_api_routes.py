@@ -489,3 +489,95 @@ def test_knowledge_base_routes_propagate_database_unavailable(
     assert res.json()["code"] == "DATABASE_UNAVAILABLE"
 
 
+def test_tools_and_agent_run_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    tools_res = client.get("/api/tools")
+    assert tools_res.status_code == 200
+    tools_body = tools_res.json()
+    assert tools_body["totalTools"] == 4
+    assert [t["name"] for t in tools_body["tools"]] == [
+        "summarize_text",
+        "extract_structured_data",
+        "search_knowledge_base",
+        "ask_knowledge_base",
+    ]
+
+    # Empty task -> 400 INVALID_AGENT_INPUT
+    bad_empty = client.post("/api/agents/run", json={"task": "   "})
+    assert bad_empty.status_code == 400
+    assert bad_empty.json()["code"] == "INVALID_AGENT_INPUT"
+
+    # Non-integer maxSteps -> 400 INVALID_AGENT_INPUT via Pydantic validation handler
+    bad_steps = client.post("/api/agents/run", json={"task": "Hello", "maxSteps": "five"})
+    assert bad_steps.status_code == 400
+    assert bad_steps.json()["code"] == "INVALID_AGENT_INPUT"
+
+    # Invalid knowledgeBaseId UUID -> 400 INVALID_AGENT_INPUT
+    bad_kb = client.post(
+        "/api/agents/run", json={"task": "Find policy", "knowledgeBaseId": "bad-id"}
+    )
+    assert bad_kb.status_code == 400
+    assert bad_kb.json()["code"] == "INVALID_AGENT_INPUT"
+
+    # Mocked successful agent execution via FastAPI route
+    async def mock_run_agent(params):
+        assert params["task"] == "Find annual leave policy"
+        assert params["maxSteps"] == 3
+        return {
+            "answer": "Employees receive 20 days annual leave [Source 1].",
+            "status": "completed",
+            "model": "gemini-2.5-flash",
+            "knowledgeBaseId": params.get("knowledgeBaseId"),
+            "stepsExecuted": 2,
+            "totalToolCalls": 1,
+            "durationMs": 42,
+            "sources": [
+                {
+                    "chunkId": "chunk-1",
+                    "documentId": "doc-1",
+                    "filename": "policy.pdf",
+                    "chunkIndex": 0,
+                    "score": 0.92,
+                    "reference": "[Source 1]",
+                }
+            ],
+            "sourceReferences": ["[Source 1]"],
+            "trace": [
+                {
+                    "step": 1,
+                    "iteration": 1,
+                    "toolName": "ask_knowledge_base",
+                    "arguments": {"question": "annual leave policy"},
+                    "status": "completed",
+                    "resultSummary": "Answered using 1 chunk(s). Sources: [Source 1].",
+                    "durationMs": 18,
+                    "error": None,
+                }
+            ],
+        }
+
+    monkeypatch.setattr("app.routes.agents.run_agent", mock_run_agent)
+    ok_res = client.post(
+        "/api/agents/run",
+        json={
+            "task": "Find annual leave policy",
+            "knowledgeBaseId": "11111111-1111-1111-1111-111111111111",
+            "maxSteps": 3,
+        },
+    )
+    assert ok_res.status_code == 200
+    ok_body = ok_res.json()
+    assert ok_body["status"] == "completed"
+    assert ok_body["totalToolCalls"] == 1
+    assert ok_body["trace"][0]["toolName"] == "ask_knowledge_base"
+    assert ok_body["sourceReferences"] == ["[Source 1]"]
+
+    # Propagate provider unavailability -> 503 PROVIDER_UNAVAILABLE
+    async def raise_provider_down(_params):
+        raise LLMServiceError("AI provider unavailable.", 503, "PROVIDER_UNAVAILABLE")
+
+    monkeypatch.setattr("app.routes.agents.run_agent", raise_provider_down)
+    err_res = client.post("/api/agents/run", json={"task": "Run check"})
+    assert err_res.status_code == 503
+    assert err_res.json()["code"] == "PROVIDER_UNAVAILABLE"
+
+
