@@ -1,5 +1,11 @@
 from fastapi.testclient import TestClient
+import pytest
 from app.ai_core.document_service import MAX_FILE_SIZE_BYTES
+from app.ai_core.errors import (
+    ExtractorServiceError,
+    LLMServiceError,
+    RetrievalServiceError,
+)
 from app.main import app
 from tests.test_document_service import _build_synthetic_pdf
 
@@ -145,4 +151,120 @@ def test_embeddings_and_retrieval_validation_endpoints() -> None:
     )
     assert ret_limit.status_code == 400
     assert ret_limit.json()["code"] == "RETRIEVAL_LIMIT_EXCEEDED"
+
+
+def test_document_upload_error_cases() -> None:
+    # Missing file part in a multipart/form-data request
+    missing_file = client.post(
+        "/api/documents/process",
+        files={"chunkSize": (None, "100")},
+    )
+    assert missing_file.status_code == 400
+    assert missing_file.json()["code"] == "MISSING_FILE"
+
+    # Non-multipart form request
+    form_urlencoded = client.post(
+        "/api/documents/process",
+        data={"chunkSize": "100"},
+    )
+    assert form_urlencoded.status_code == 400
+    assert form_urlencoded.json()["code"] == "INVALID_UPLOAD"
+
+    # Multiple files uploaded under "file"
+    multi_files = client.post(
+        "/api/documents/process",
+        files=[
+            ("file", ("one.txt", b"first file", "text/plain")),
+            ("file", ("two.txt", b"second file", "text/plain")),
+        ],
+    )
+    assert multi_files.status_code == 400
+    assert multi_files.json()["code"] == "INVALID_UPLOAD"
+
+    # Non-multipart request body
+    non_multipart = client.post("/api/documents/process", json={"file": "hello"})
+    assert non_multipart.status_code == 400
+    assert non_multipart.json()["code"] == "INVALID_UPLOAD"
+
+    # Corrupted PDF bytes
+    corrupted_pdf = client.post(
+        "/api/documents/process",
+        files={"file": ("broken.pdf", b"%PDF-1.4\ncorrupted-bytes", "application/pdf")},
+    )
+    assert corrupted_pdf.status_code == 400
+    assert corrupted_pdf.json()["code"] == "CORRUPTED_DOCUMENT"
+
+    # Scanned / image-only PDF without extractable text
+    scanned_pdf_bytes = _build_synthetic_pdf("BT ET")
+    scanned_pdf = client.post(
+        "/api/documents/process",
+        files={"file": ("scan.pdf", scanned_pdf_bytes, "application/pdf")},
+    )
+    assert scanned_pdf.status_code == 422
+    assert scanned_pdf.json()["code"] == "OCR_NOT_SUPPORTED"
+
+    # Invalid chunkSize string in multipart form
+    bad_chunk_opt = client.post(
+        "/api/documents/process",
+        files={"file": ("notes.txt", b"Valid text content.", "text/plain")},
+        data={"chunkSize": "abc"},
+    )
+    assert bad_chunk_opt.status_code == 400
+    assert bad_chunk_opt.json()["code"] == "INVALID_CHUNK_OPTIONS"
+
+
+def test_route_service_error_propagation(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def raise_rate_limit(*_args, **_kwargs):
+        raise LLMServiceError("Rate limited", 429, "RATE_LIMIT")
+
+    monkeypatch.setattr("app.routes.llm.generate_ai_response", raise_rate_limit)
+    llm_429 = client.post("/api/llm/generate", json={"prompt": "Hello"})
+    assert llm_429.status_code == 429
+    assert llm_429.json()["code"] == "RATE_LIMIT"
+
+    async def raise_timeout(*_args, **_kwargs):
+        raise LLMServiceError("Timed out", 504, "PROVIDER_TIMEOUT")
+
+    monkeypatch.setattr("app.routes.embeddings.generate_embedding", raise_timeout)
+    emb_504 = client.post("/api/embeddings/generate", json={"text": "Hello"})
+    assert emb_504.status_code == 504
+    assert emb_504.json()["code"] == "PROVIDER_TIMEOUT"
+
+    async def raise_unavailable(*_args, **_kwargs):
+        raise LLMServiceError("Temporarily unavailable", 503, "PROVIDER_UNAVAILABLE")
+
+    monkeypatch.setattr("app.routes.summarize.summarize_text", raise_unavailable)
+    sum_503 = client.post("/api/summarize", json={"text": "Hello world."})
+    assert sum_503.status_code == 503
+    assert sum_503.json()["code"] == "PROVIDER_UNAVAILABLE"
+
+    async def raise_invalid_ai_output(*_args, **_kwargs):
+        raise ExtractorServiceError("Malformed JSON output")
+
+    monkeypatch.setattr("app.routes.extract.extract_data", raise_invalid_ai_output)
+    ext_502 = client.post("/api/extract", json={"text": "Alice", "fields": ["name"]})
+    assert ext_502.status_code == 502
+    assert ext_502.json()["code"] == "INVALID_AI_OUTPUT"
+
+    async def raise_compat(*_args, **_kwargs):
+        raise RetrievalServiceError("Dimension mismatch", 502, "VECTOR_COMPATIBILITY_ERROR")
+
+    monkeypatch.setattr("app.routes.retrieval.retrieve_relevant_chunks", raise_compat)
+    ret_502 = client.post(
+        "/api/retrieval/search", json={"text": "Some content.", "query": "find"}
+    )
+    assert ret_502.status_code == 502
+    assert ret_502.json()["code"] == "VECTOR_COMPATIBILITY_ERROR"
+
+    async def raise_unexpected(*_args, **_kwargs):
+        raise RuntimeError("sensitive internal detail")
+
+    monkeypatch.setattr("app.routes.llm.generate_ai_response", raise_unexpected)
+    no_raise_client = TestClient(app, raise_server_exceptions=False)
+    res_500 = no_raise_client.post("/api/llm/generate", json={"prompt": "Hello"})
+    assert res_500.status_code == 500
+    assert res_500.json() == {
+        "error": "An unexpected server error occurred.",
+        "code": "INTERNAL_ERROR",
+    }
 

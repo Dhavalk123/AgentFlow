@@ -133,3 +133,55 @@ async def test_maps_provider_rate_limit_and_auth_errors() -> None:
     assert exc403.value.code == "PROVIDER_AUTH_ERROR"
     assert exc403.value.status_code == 502
 
+    async def raise_503(_input: EmbeddingProviderInput) -> list[list[float]]:
+        raise genai_errors.APIError(503, {"error": {"message": "Unavailable"}})
+
+    with pytest.raises(LLMServiceError) as exc503:
+        await generate_embedding("hello", embed_batch_fn=raise_503)
+    assert exc503.value.code == "PROVIDER_UNAVAILABLE"
+    assert exc503.value.status_code == 503
+
+    async def raise_timeout(_input: EmbeddingProviderInput) -> list[list[float]]:
+        raise TimeoutError("Timed out")
+
+    with pytest.raises(LLMServiceError) as exc_to:
+        await generate_embedding("hello", embed_batch_fn=raise_timeout)
+    assert exc_to.value.code == "PROVIDER_TIMEOUT"
+    assert exc_to.value.status_code == 504
+
+
+@pytest.mark.anyio
+async def test_default_embedding_client_uses_bounded_retry_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("GOOGLE_GENERATIVE_AI_API_KEY", "test-embed-key")
+    recorded: dict[str, object] = {"closed": False}
+
+    class FakeAioModels:
+        async def embed_content(self, **_kwargs):
+            return SimpleNamespace(embeddings=[SimpleNamespace(values=[0.5, 0.5])])
+
+    class FakeAio:
+        def __init__(self) -> None:
+            self.models = FakeAioModels()
+
+        async def aclose(self) -> None:
+            recorded["closed"] = True
+
+    class FakeClient:
+        def __init__(self, *, api_key=None, http_options=None, **_kwargs) -> None:
+            recorded["api_key"] = api_key
+            recorded["http_options"] = http_options
+            self.aio = FakeAio()
+
+    monkeypatch.setattr("app.ai_core.embedding_service.genai.Client", FakeClient)
+
+    result = await generate_embedding("hello", purpose="document")
+    assert result.dimensions == 2
+    assert recorded["closed"] is True
+    http_options = recorded["http_options"]
+    assert http_options.retry_options.attempts == 2
+    assert http_options.retry_options.http_status_codes == [429, 503]
+

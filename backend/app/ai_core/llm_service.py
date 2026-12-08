@@ -4,6 +4,7 @@ from typing import Any
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
+import httpx
 from ..config.env import get_settings
 from .errors import LLMServiceError
 
@@ -12,6 +13,10 @@ logger = logging.getLogger(__name__)
 MAX_PROMPT_LENGTH = 10_000
 MAX_SYSTEM_INSTRUCTION_LENGTH = 4_000
 DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+DEFAULT_RETRY_ATTEMPTS = 2
+DEFAULT_RETRY_INITIAL_DELAY = 0.5
+DEFAULT_RETRY_MAX_DELAY = 4.0
+RETRYABLE_STATUS_CODES: tuple[int, ...] = (429, 503)
 
 
 @dataclass(frozen=True)
@@ -83,10 +88,34 @@ def _validate_inputs(
     return trimmed_prompt, (trimmed_system or None)
 
 
+def build_http_options(
+    timeout_ms: int = DEFAULT_REQUEST_TIMEOUT_MS,
+) -> genai_types.HttpOptions:
+    """Builds timeout and bounded retry options using google-genai's native retry layer."""
+    return genai_types.HttpOptions(
+        timeout=timeout_ms,
+        retry_options=genai_types.HttpRetryOptions(
+            attempts=DEFAULT_RETRY_ATTEMPTS,
+            initial_delay=DEFAULT_RETRY_INITIAL_DELAY,
+            max_delay=DEFAULT_RETRY_MAX_DELAY,
+            exp_base=2.0,
+            jitter=0.5,
+            http_status_codes=list(RETRYABLE_STATUS_CODES),
+        ),
+    )
+
+
 def map_provider_error(error: Exception) -> LLMServiceError:
-    """Maps Google GenAI SDK or network exceptions into safe LLMServiceError instances."""
+    """Maps Google GenAI SDK, timeout, or network exceptions into safe LLMServiceError instances."""
     if isinstance(error, LLMServiceError):
         return error
+
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        return LLMServiceError(
+            "AI provider request timed out. Please try again later.",
+            504,
+            "PROVIDER_TIMEOUT",
+        )
 
     if isinstance(error, genai_errors.APIError):
         status = getattr(error, "code", None)
@@ -96,6 +125,18 @@ def map_provider_error(error: Exception) -> LLMServiceError:
                 "AI provider rate limit exceeded. Please try again later.",
                 429,
                 "RATE_LIMIT",
+            )
+        if status == 503:
+            return LLMServiceError(
+                "AI provider is temporarily unavailable. Please try again later.",
+                503,
+                "PROVIDER_UNAVAILABLE",
+            )
+        if status == 504:
+            return LLMServiceError(
+                "AI provider request timed out. Please try again later.",
+                504,
+                "PROVIDER_TIMEOUT",
             )
         if status in (401, 403):
             return LLMServiceError(
@@ -116,6 +157,13 @@ def map_provider_error(error: Exception) -> LLMServiceError:
         )
 
     message = str(error).lower()
+    if "timed out" in message or "timeout" in message:
+        return LLMServiceError(
+            "AI provider request timed out. Please try again later.",
+            504,
+            "PROVIDER_TIMEOUT",
+        )
+
     if (
         "rate limit" in message
         or "quota" in message
@@ -126,6 +174,13 @@ def map_provider_error(error: Exception) -> LLMServiceError:
             "AI provider rate limit exceeded. Please try again later.",
             429,
             "RATE_LIMIT",
+        )
+
+    if "503" in message or "unavailable" in message or "overloaded" in message:
+        return LLMServiceError(
+            "AI provider is temporarily unavailable. Please try again later.",
+            503,
+            "PROVIDER_UNAVAILABLE",
         )
 
     if "api key" in message or "unauthorized" in message or "permission" in message:
@@ -153,7 +208,7 @@ async def generate_ai_response(
 
     client = genai.Client(
         api_key=api_key,
-        http_options=genai_types.HttpOptions(timeout=DEFAULT_REQUEST_TIMEOUT_MS),
+        http_options=build_http_options(DEFAULT_REQUEST_TIMEOUT_MS),
     )
 
     try:
@@ -168,10 +223,19 @@ async def generate_ai_response(
             config=config,
         )
 
-        text = (response.text or "").strip()
+        try:
+            raw_text = response.text
+        except ValueError as exc:
+            raise LLMServiceError(
+                "AI provider returned a blocked or unreadable response.",
+                502,
+                "PROVIDER_ERROR",
+            ) from exc
+
+        text = (raw_text or "").strip()
         if not text:
             raise LLMServiceError(
-                "AI provider returned an empty response.",
+                "AI provider returned an empty or blocked response.",
                 502,
                 "PROVIDER_ERROR",
             )

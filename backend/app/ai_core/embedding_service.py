@@ -8,6 +8,7 @@ from ..config.env import get_settings
 from .errors import LLMServiceError
 from .llm_service import (
     DEFAULT_REQUEST_TIMEOUT_MS,
+    build_http_options,
     map_provider_error,
     require_google_api_key,
 )
@@ -182,7 +183,7 @@ async def _default_embed_batch(provider_input: EmbeddingProviderInput) -> list[l
     api_key = require_google_api_key()
     client = genai.Client(
         api_key=api_key,
-        http_options=genai_types.HttpOptions(timeout=EMBEDDING_TIMEOUT_MS),
+        http_options=build_http_options(EMBEDDING_TIMEOUT_MS),
     )
 
     try:
