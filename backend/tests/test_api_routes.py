@@ -38,6 +38,7 @@ def test_prompts_endpoints() -> None:
         "summarization",
         "extraction",
         "general",
+        "rag",
     ]
 
     render_res = client.post(
@@ -267,4 +268,67 @@ def test_route_service_error_propagation(monkeypatch: pytest.MonkeyPatch) -> Non
         "error": "An unexpected server error occurred.",
         "code": "INTERNAL_ERROR",
     }
+
+
+def test_rag_endpoint_validation_and_execution(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Missing question -> 400 INVALID_RAG_INPUT
+    missing_q = client.post("/api/rag/ask", json={"chunks": [{"id": 1, "text": "Hi"}]})
+    assert missing_q.status_code == 400
+    assert missing_q.json()["code"] == "INVALID_RAG_INPUT"
+
+    # Empty question -> 400 INVALID_RAG_INPUT
+    empty_q = client.post(
+        "/api/rag/ask", json={"question": "   ", "chunks": [{"id": 1, "text": "Hi"}]}
+    )
+    assert empty_q.status_code == 400
+    assert empty_q.json()["code"] == "INVALID_RAG_INPUT"
+
+    # Invalid chunkSize type -> 400 INVALID_CHUNK_OPTIONS
+    bad_chunk = client.post(
+        "/api/rag/ask",
+        json={"question": "Hi?", "text": "Some text", "chunkSize": "bad"},
+    )
+    assert bad_chunk.status_code == 400
+    assert bad_chunk.json()["code"] == "INVALID_CHUNK_OPTIONS"
+
+    # Mocked successful RAG answer response through FastAPI route
+    async def mock_rag(params):
+        assert params["question"] == "How does AgentFlow extract PDFs?"
+        return {
+            "answer": "AgentFlow uses pypdf [Source 1].",
+            "sources": [
+                {
+                    "id": 1,
+                    "reference": "[Source 1]",
+                    "text": "AgentFlow uses pypdf.",
+                    "score": 0.91,
+                    "cited": True,
+                    "startIndex": 0,
+                    "endIndex": 21,
+                    "characterCount": 21,
+                    "metadata": {"source": "doc.txt"},
+                }
+            ],
+            "sourceReferences": ["[Source 1]"],
+            "retrievedChunks": 1,
+            "usedChunks": 1,
+            "contextCharacterCount": 32,
+            "model": "gemini-3.5-flash-lite",
+            "insufficientContext": False,
+        }
+
+    monkeypatch.setattr("app.routes.rag.answer_question_with_rag", mock_rag)
+    ok_res = client.post(
+        "/api/rag/ask",
+        json={
+            "question": "How does AgentFlow extract PDFs?",
+            "chunks": [{"id": 1, "text": "AgentFlow uses pypdf."}],
+        },
+    )
+    assert ok_res.status_code == 200
+    body = ok_res.json()
+    assert body["answer"] == "AgentFlow uses pypdf [Source 1]."
+    assert body["insufficientContext"] is False
+    assert body["model"] == "gemini-3.5-flash-lite"
+    assert body["sourceReferences"] == ["[Source 1]"]
 

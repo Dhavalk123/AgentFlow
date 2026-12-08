@@ -12,6 +12,7 @@ from .routes import (
     health,
     llm,
     prompts,
+    rag,
     retrieval,
     summarize,
 )
@@ -36,6 +37,11 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
         if "chunkSize" in loc_parts or "overlap" in loc_parts:
             return "INVALID_CHUNK_OPTIONS"
         return "INVALID_RETRIEVAL_INPUT"
+
+    if path.startswith("/api/rag"):
+        if "chunkSize" in loc_parts or "overlap" in loc_parts:
+            return "INVALID_CHUNK_OPTIONS"
+        return "INVALID_RAG_INPUT"
 
     if path.startswith("/api/prompts") or path.startswith("/api/summarize") or path.startswith("/api/extract"):
         return "INVALID_PARAMETERS"
@@ -119,6 +125,7 @@ def create_app() -> FastAPI:
     app.include_router(documents.router, prefix="/api/documents")
     app.include_router(embeddings.router, prefix="/api/embeddings")
     app.include_router(retrieval.router, prefix="/api/retrieval")
+    app.include_router(rag.router, prefix="/api/rag")
 
     return app
 

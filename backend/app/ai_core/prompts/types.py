@@ -16,7 +16,7 @@ ExtractionOutputFormat = Literal["json", "markdown", "bullets"]
 GENERAL_FORMATS: tuple[str, ...] = ("text", "bullets", "json")
 GeneralOutputFormat = Literal["text", "bullets", "json"]
 
-PromptTemplateId = Literal["summarization", "extraction", "general"]
+PromptTemplateId = Literal["summarization", "extraction", "general", "rag"]
 
 
 @dataclass(frozen=True)

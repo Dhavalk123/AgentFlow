@@ -286,6 +286,110 @@ class RetrievalSearchResponse(BaseModel):
     results: list[RetrievedChunkSchema]
 
 
+class RagChunkInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: StrictInt = Field(..., description="Unique positive integer chunk ID.")
+    text: StrictStr = Field(..., description="Chunk text content.")
+    startIndex: StrictInt | None = Field(
+        default=None, description="Optional inclusive start index."
+    )
+    endIndex: StrictInt | None = Field(
+        default=None, description="Optional exclusive end index."
+    )
+    characterCount: StrictInt | None = Field(
+        default=None, description="Optional character length."
+    )
+    metadata: dict[str, Any] | None = Field(
+        default=None, description="Optional custom source metadata."
+    )
+
+
+class RagAskRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "question": "What does AgentFlow use for document text extraction?",
+                "chunks": [
+                    {
+                        "id": 1,
+                        "text": "AgentFlow uses Python and FastAPI for backend routing and pypdf for PDF text extraction.",
+                        "startIndex": 0,
+                        "endIndex": 87,
+                        "characterCount": 87,
+                        "metadata": {"source": "architecture.txt"},
+                    },
+                    {
+                        "id": 2,
+                        "text": "The frontend is built with React, Vite, and TypeScript.",
+                        "startIndex": 88,
+                        "endIndex": 143,
+                        "characterCount": 55,
+                        "metadata": {"source": "architecture.txt"},
+                    },
+                ],
+                "topK": 3,
+                "minScore": 0.2,
+                "tone": "concise",
+            }
+        },
+    )
+
+    question: StrictStr = Field(..., description="User question to answer from context.")
+    chunks: list[RagChunkInput] | None = Field(
+        default=None,
+        description="Pre-chunked document segments (provide either chunks or text).",
+    )
+    text: StrictStr | None = Field(
+        default=None,
+        description="Raw document text to chunk automatically (provide either chunks or text).",
+    )
+    chunkSize: StrictInt | None = Field(
+        default=None,
+        description="Optional chunk size in characters when text is supplied.",
+    )
+    overlap: StrictInt | None = Field(
+        default=None,
+        description="Optional chunk overlap in characters when text is supplied.",
+    )
+    topK: StrictInt | None = Field(
+        default=None,
+        description="Maximum number of retrieved chunks to pass as context (1 to 50, default 5).",
+    )
+    minScore: StrictInt | StrictFloat | None = Field(
+        default=None,
+        description="Optional minimum cosine similarity score in [-1, 1].",
+    )
+    tone: Literal["neutral", "professional", "casual", "concise"] | None = Field(
+        default=None,
+        description="Optional response tone (defaults to neutral).",
+    )
+
+
+class RagSourceSchema(BaseModel):
+    id: int
+    reference: str
+    text: str
+    score: float
+    cited: bool
+    startIndex: int
+    endIndex: int
+    characterCount: int
+    metadata: dict[str, Any] | None = None
+
+
+class RagAskResponse(BaseModel):
+    answer: str
+    sources: list[RagSourceSchema]
+    sourceReferences: list[str]
+    retrievedChunks: int
+    usedChunks: int
+    contextCharacterCount: int
+    model: str | None
+    insufficientContext: bool
+
+
 DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
     "requestBody": {
         "required": True,
@@ -328,5 +432,6 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Documents", "description": "PDF/TXT processing and text chunking."},
     {"name": "Embeddings", "description": "Text embedding vector generation."},
     {"name": "Retrieval", "description": "Semantic chunk search using cosine similarity."},
+    {"name": "RAG", "description": "Retrieval-Augmented Generation grounded in document context."},
 ]
 

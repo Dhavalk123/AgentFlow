@@ -46,3 +46,7 @@ class VectorServiceError(ServiceError):
 class RetrievalServiceError(ServiceError):
     """Error raised for retrieval input, chunk-count limits, or vector mismatches."""
 
+
+class RagServiceError(ServiceError):
+    """Error raised for RAG input validation, context budget, or invalid citations."""
+

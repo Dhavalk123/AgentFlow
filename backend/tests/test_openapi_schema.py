@@ -20,6 +20,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/documents/chunk",
         "/api/embeddings/generate",
         "/api/retrieval/search",
+        "/api/rag/ask",
     }
     assert set(spec["paths"].keys()) == expected_paths
 
@@ -39,6 +40,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "Documents",
         "Embeddings",
         "Retrieval",
+        "RAG",
     ]
 
 
@@ -54,6 +56,7 @@ def test_json_post_endpoints_have_request_schemas_examples_and_typed_responses()
         "/api/documents/chunk": ("ChunkDocumentRequest", "ChunkDocumentResponse", "Documents"),
         "/api/embeddings/generate": ("GenerateEmbeddingRequest", "GenerateEmbeddingResponse", "Embeddings"),
         "/api/retrieval/search": ("RetrievalSearchRequest", "RetrievalSearchResponse", "Retrieval"),
+        "/api/rag/ask": ("RagAskRequest", "RagAskResponse", "RAG"),
     }
 
     for path, (req_name, res_name, expected_tag) in json_post_routes.items():

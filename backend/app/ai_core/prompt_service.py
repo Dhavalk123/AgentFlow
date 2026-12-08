@@ -2,6 +2,7 @@ from typing import Any
 from .errors import PromptServiceError
 from .prompts.extraction import extraction_prompt
 from .prompts.general import general_prompt
+from .prompts.rag import rag_prompt
 from .prompts.summarization import summarization_prompt
 from .prompts.types import PromptTemplate, RenderedPrompt, TemplateParameterSpec
 
@@ -12,6 +13,7 @@ PROMPT_TEMPLATES: dict[str, PromptTemplate] = {
     "summarization": summarization_prompt,
     "extraction": extraction_prompt,
     "general": general_prompt,
+    "rag": rag_prompt,
 }
 
 
