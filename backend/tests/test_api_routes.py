@@ -2,10 +2,12 @@ from fastapi.testclient import TestClient
 import pytest
 from app.ai_core.document_service import MAX_FILE_SIZE_BYTES
 from app.ai_core.errors import (
+    DatabaseServiceError,
     ExtractorServiceError,
     LLMServiceError,
     RetrievalServiceError,
 )
+from app.ai_core.llm_service import LLMResponse
 from app.main import app
 from tests.test_document_service import _build_synthetic_pdf
 
@@ -331,4 +333,159 @@ def test_rag_endpoint_validation_and_execution(monkeypatch: pytest.MonkeyPatch) 
     assert body["insufficientContext"] is False
     assert body["model"] == "gemini-3.5-flash-lite"
     assert body["sourceReferences"] == ["[Source 1]"]
+
+
+def test_knowledge_base_routes_end_to_end_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ai_core.embedding_service import EmbeddingProviderInput
+    from app.db.pool import get_db_connection as real_get_db_connection
+    from tests.test_knowledge_base_service import FakePostgresPool, _unit_vector
+
+    fake_pool = FakePostgresPool()
+    monkeypatch.setattr(
+        "app.ai_core.knowledge_base_service.get_db_connection",
+        lambda db_pool=None: real_get_db_connection(db_pool or fake_pool),
+    )
+
+    async def fake_embed_batch(payload: EmbeddingProviderInput) -> list[list[float]]:
+        if payload.task_type == "RETRIEVAL_QUERY":
+            return [_unit_vector(1.0, 0.0)]
+        return [_unit_vector(0.95, 0.31) for _ in payload.values]
+
+    async def fake_embed_query(text: str, *, purpose: str = "query", **_kwargs):
+        from app.ai_core.embedding_service import EmbeddingResult
+
+        return EmbeddingResult(
+            embedding=_unit_vector(1.0, 0.0),
+            model="gemini-embedding-001",
+            dimensions=len(_unit_vector(1.0, 0.0)),
+            purpose="query",
+        )
+
+    async def fake_embed_docs(texts, *, purpose: str = "document", **_kwargs):
+        from app.ai_core.embedding_service import BatchEmbeddingResult
+
+        vecs = await fake_embed_batch(
+            EmbeddingProviderInput(
+                model_id="gemini-embedding-001",
+                values=list(texts),
+                task_type="RETRIEVAL_DOCUMENT",
+            )
+        )
+        return BatchEmbeddingResult(
+            embeddings=vecs,
+            model="gemini-embedding-001",
+            dimensions=len(vecs[0]),
+            purpose="document",
+        )
+
+    async def fake_llm(prompt: str, system_instruction: str | None = None) -> LLMResponse:
+        return LLMResponse(
+            text="AgentFlow uses pgvector for semantic storage [Source 1].",
+            model="gemini-2.5-flash",
+        )
+
+    monkeypatch.setattr("app.ai_core.knowledge_base_service.generate_embeddings", fake_embed_docs)
+    monkeypatch.setattr("app.ai_core.knowledge_base_service.generate_embedding", fake_embed_query)
+    monkeypatch.setattr("app.ai_core.knowledge_base_service.generate_ai_response", fake_llm)
+
+    # 1. Validation: empty name -> 400 INVALID_KNOWLEDGE_BASE_INPUT
+    bad_create = client.post("/api/knowledge-bases", json={"name": "   "})
+    assert bad_create.status_code == 400
+    assert bad_create.json()["code"] == "INVALID_KNOWLEDGE_BASE_INPUT"
+
+    # 2. Create KB -> 201
+    create_res = client.post(
+        "/api/knowledge-bases",
+        json={"name": "Architecture KB", "description": "System notes"},
+    )
+    assert create_res.status_code == 201
+    kb = create_res.json()
+    kb_id = kb["id"]
+    assert kb["name"] == "Architecture KB"
+    assert kb["documentCount"] == 0
+
+    # 3. List & Get KB -> 200; Missing KB -> 404
+    list_res = client.get("/api/knowledge-bases")
+    assert list_res.status_code == 200
+    assert len(list_res.json()["knowledgeBases"]) == 1
+
+    get_res = client.get(f"/api/knowledge-bases/{kb_id}")
+    assert get_res.status_code == 200
+    assert get_res.json()["id"] == kb_id
+
+    missing_res = client.get("/api/knowledge-bases/00000000-0000-0000-0000-000000000000")
+    assert missing_res.status_code == 404
+    assert missing_res.json()["code"] == "KNOWLEDGE_BASE_NOT_FOUND"
+
+    # 4. Ingest TXT document -> 201
+    ingest_res = client.post(
+        f"/api/knowledge-bases/{kb_id}/documents",
+        files={"file": ("notes.txt", b"AgentFlow uses pgvector for semantic storage.", "text/plain")},
+        data={"chunkSize": "500", "overlap": "50"},
+    )
+    assert ingest_res.status_code == 201
+    doc = ingest_res.json()
+    assert doc["filename"] == "notes.txt"
+    assert doc["fileType"] == "txt"
+    assert doc["chunkCount"] >= 1
+
+    # Invalid chunkSize -> 400 INVALID_CHUNK_OPTIONS
+    bad_ingest = client.post(
+        f"/api/knowledge-bases/{kb_id}/documents",
+        files={"file": ("notes.txt", b"Valid text.", "text/plain")},
+        data={"chunkSize": "not-an-int"},
+    )
+    assert bad_ingest.status_code == 400
+    assert bad_ingest.json()["code"] == "INVALID_CHUNK_OPTIONS"
+
+    # 5. List documents -> 200
+    docs_res = client.get(f"/api/knowledge-bases/{kb_id}/documents")
+    assert docs_res.status_code == 200
+    assert len(docs_res.json()["documents"]) == 1
+
+    # 6. Search KB -> 200
+    search_res = client.post(
+        f"/api/knowledge-bases/{kb_id}/search",
+        json={"query": "pgvector storage", "topK": 3, "minScore": 0.1},
+    )
+    assert search_res.status_code == 200
+    assert search_res.json()["totalResults"] == 1
+    assert search_res.json()["results"][0]["filename"] == "notes.txt"
+
+    # 7. Ask KB (RAG) -> 200
+    ask_res = client.post(
+        f"/api/knowledge-bases/{kb_id}/ask",
+        json={"question": "What does AgentFlow use?", "topK": 3, "tone": "professional"},
+    )
+    assert ask_res.status_code == 200
+    ask_body = ask_res.json()
+    assert ask_body["insufficientContext"] is False
+    assert ask_body["sourceReferences"] == ["[Source 1]"]
+    assert ask_body["sources"][0]["filename"] == "notes.txt"
+
+    # 8. Delete document & KB -> 200
+    del_doc = client.delete(f"/api/knowledge-bases/{kb_id}/documents/{doc['id']}")
+    assert del_doc.status_code == 200
+    assert del_doc.json()["deleted"] is True
+
+    del_kb = client.delete(f"/api/knowledge-bases/{kb_id}")
+    assert del_kb.status_code == 200
+    assert del_kb.json()["deleted"] is True
+
+
+def test_knowledge_base_routes_propagate_database_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def raise_db_unavailable(*_args, **_kwargs):
+        raise DatabaseServiceError(
+            "Database is temporarily unavailable. Please try again later.",
+            503,
+            "DATABASE_UNAVAILABLE",
+        )
+
+    monkeypatch.setattr("app.routes.knowledge_bases.list_knowledge_bases", raise_db_unavailable)
+    res = client.get("/api/knowledge-bases")
+    assert res.status_code == 503
+    assert res.json()["code"] == "DATABASE_UNAVAILABLE"
+
 

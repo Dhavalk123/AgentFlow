@@ -1,15 +1,20 @@
+import asyncio
+from contextlib import asynccontextmanager
 import logging
+import sys
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from .ai_core.errors import ServiceError
 from .config.env import get_settings
+from .db.pool import close_db_pool
 from .routes import (
     documents,
     embeddings,
     extract,
     health,
+    knowledge_bases,
     llm,
     prompts,
     rag,
@@ -18,7 +23,18 @@ from .routes import (
 )
 from .schemas import OPENAPI_TAGS
 
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        await close_db_pool()
 
 
 def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -> str:
@@ -42,6 +58,11 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
         if "chunkSize" in loc_parts or "overlap" in loc_parts:
             return "INVALID_CHUNK_OPTIONS"
         return "INVALID_RAG_INPUT"
+
+    if path.startswith("/api/knowledge-bases"):
+        if "chunkSize" in loc_parts or "overlap" in loc_parts:
+            return "INVALID_CHUNK_OPTIONS"
+        return "INVALID_KNOWLEDGE_BASE_INPUT"
 
     if path.startswith("/api/prompts") or path.startswith("/api/summarize") or path.startswith("/api/extract"):
         return "INVALID_PARAMETERS"
@@ -73,6 +94,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="Modular AI workflow automation platform backend API.",
         openapi_tags=OPENAPI_TAGS,
+        lifespan=_lifespan,
     )
 
     app.add_middleware(
@@ -126,6 +148,7 @@ def create_app() -> FastAPI:
     app.include_router(embeddings.router, prefix="/api/embeddings")
     app.include_router(retrieval.router, prefix="/api/retrieval")
     app.include_router(rag.router, prefix="/api/rag")
+    app.include_router(knowledge_bases.router, prefix="/api/knowledge-bases")
 
     return app
 

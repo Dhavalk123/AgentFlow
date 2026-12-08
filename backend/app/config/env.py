@@ -31,6 +31,7 @@ class Settings:
     google_generative_ai_api_key: str
     gemini_model: str
     gemini_embedding_model: str
+    database_url: str
 
 
 def get_settings() -> Settings:
@@ -48,6 +49,7 @@ def get_settings() -> Settings:
             os.getenv("GEMINI_EMBEDDING_MODEL") or ""
         ).strip()
         or DEFAULT_GEMINI_EMBEDDING_MODEL,
+        database_url=(os.getenv("DATABASE_URL") or "").strip(),
     )
 
 

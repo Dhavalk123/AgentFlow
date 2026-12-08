@@ -21,6 +21,12 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/embeddings/generate",
         "/api/retrieval/search",
         "/api/rag/ask",
+        "/api/knowledge-bases",
+        "/api/knowledge-bases/{kb_id}",
+        "/api/knowledge-bases/{kb_id}/documents",
+        "/api/knowledge-bases/{kb_id}/documents/{document_id}",
+        "/api/knowledge-bases/{kb_id}/search",
+        "/api/knowledge-bases/{kb_id}/ask",
     }
     assert set(spec["paths"].keys()) == expected_paths
 
@@ -41,6 +47,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "Embeddings",
         "Retrieval",
         "RAG",
+        "Knowledge Bases",
     ]
 
 
@@ -49,17 +56,30 @@ def test_json_post_endpoints_have_request_schemas_examples_and_typed_responses()
     schemas = spec["components"]["schemas"]
 
     json_post_routes = {
-        "/api/llm/generate": ("GenerateTextRequest", "GenerateTextResponse", "LLM"),
-        "/api/prompts/render": ("RenderPromptRequest", "RenderPromptResponse", "Prompts"),
-        "/api/summarize": ("SummarizeRequest", "SummarizeResponse", "Summarization"),
-        "/api/extract": ("ExtractRequest", "ExtractResponse", "Extraction"),
-        "/api/documents/chunk": ("ChunkDocumentRequest", "ChunkDocumentResponse", "Documents"),
-        "/api/embeddings/generate": ("GenerateEmbeddingRequest", "GenerateEmbeddingResponse", "Embeddings"),
-        "/api/retrieval/search": ("RetrievalSearchRequest", "RetrievalSearchResponse", "Retrieval"),
-        "/api/rag/ask": ("RagAskRequest", "RagAskResponse", "RAG"),
+        "/api/llm/generate": ("GenerateTextRequest", "GenerateTextResponse", "LLM", "200"),
+        "/api/prompts/render": ("RenderPromptRequest", "RenderPromptResponse", "Prompts", "200"),
+        "/api/summarize": ("SummarizeRequest", "SummarizeResponse", "Summarization", "200"),
+        "/api/extract": ("ExtractRequest", "ExtractResponse", "Extraction", "200"),
+        "/api/documents/chunk": ("ChunkDocumentRequest", "ChunkDocumentResponse", "Documents", "200"),
+        "/api/embeddings/generate": ("GenerateEmbeddingRequest", "GenerateEmbeddingResponse", "Embeddings", "200"),
+        "/api/retrieval/search": ("RetrievalSearchRequest", "RetrievalSearchResponse", "Retrieval", "200"),
+        "/api/rag/ask": ("RagAskRequest", "RagAskResponse", "RAG", "200"),
+        "/api/knowledge-bases": ("KnowledgeBaseCreateRequest", "KnowledgeBaseResponse", "Knowledge Bases", "201"),
+        "/api/knowledge-bases/{kb_id}/search": (
+            "KnowledgeBaseSearchRequest",
+            "KnowledgeBaseSearchResponse",
+            "Knowledge Bases",
+            "200",
+        ),
+        "/api/knowledge-bases/{kb_id}/ask": (
+            "KnowledgeBaseAskRequest",
+            "KnowledgeBaseAskResponse",
+            "Knowledge Bases",
+            "200",
+        ),
     }
 
-    for path, (req_name, res_name, expected_tag) in json_post_routes.items():
+    for path, (req_name, res_name, expected_tag, expected_status) in json_post_routes.items():
         operation = spec["paths"][path]["post"]
         assert operation["tags"] == [expected_tag]
 
@@ -68,7 +88,7 @@ def test_json_post_endpoints_have_request_schemas_examples_and_typed_responses()
         assert "example" in schemas[req_name]
         assert len(schemas[req_name]["properties"]) > 0
 
-        res_ref = operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        res_ref = operation["responses"][expected_status]["content"]["application/json"]["schema"]["$ref"]
         assert res_ref == f"#/components/schemas/{res_name}"
         assert len(schemas[res_name]["properties"]) > 0
 
@@ -100,6 +120,23 @@ def test_get_endpoints_and_multipart_upload_schema() -> None:
     assert (
         upload_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
         == "#/components/schemas/DocumentProcessResponse"
+    )
+
+    kb_upload_op = spec["paths"]["/api/knowledge-bases/{kb_id}/documents"]["post"]
+    assert kb_upload_op["tags"] == ["Knowledge Bases"]
+    kb_multipart = kb_upload_op["requestBody"]["content"]["multipart/form-data"]["schema"]
+    assert "file" in kb_multipart["required"]
+    assert kb_multipart["properties"]["file"]["format"] == "binary"
+    assert (
+        kb_upload_op["responses"]["201"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/KnowledgeBaseIngestResponse"
+    )
+
+    kb_list_op = spec["paths"]["/api/knowledge-bases"]["get"]
+    assert kb_list_op["tags"] == ["Knowledge Bases"]
+    assert (
+        kb_list_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/KnowledgeBaseListResponse"
     )
 
     # Confirm Swagger UI HTML renders cleanly.

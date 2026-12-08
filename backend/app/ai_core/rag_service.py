@@ -277,7 +277,7 @@ def deduplicate_retrieved_chunks(
     return deduplicated
 
 
-def _select_context_within_budget(
+def select_context_within_budget(
     question: str,
     candidates: Sequence[dict[str, Any]],
     tone: str | None,
@@ -410,7 +410,7 @@ async def answer_question_with_rag(
         }
 
     deduplicated = deduplicate_retrieved_chunks(relevant_ranked)[: validated["top_k"]]
-    used_chunks, context_str = _select_context_within_budget(
+    used_chunks, context_str = select_context_within_budget(
         validated["question"],
         deduplicated,
         validated["tone"],

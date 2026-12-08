@@ -50,3 +50,11 @@ class RetrievalServiceError(ServiceError):
 class RagServiceError(ServiceError):
     """Error raised for RAG input validation, context budget, or invalid citations."""
 
+
+class DatabaseServiceError(ServiceError):
+    """Error raised when DATABASE_URL is missing or a PostgreSQL operation fails."""
+
+
+class KnowledgeBaseServiceError(ServiceError):
+    """Error raised for knowledge base validation or missing KB/document resources."""
+

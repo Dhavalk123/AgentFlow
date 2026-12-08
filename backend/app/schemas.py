@@ -390,6 +390,163 @@ class RagAskResponse(BaseModel):
     insufficientContext: bool
 
 
+class KnowledgeBaseCreateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "name": "Engineering Docs",
+                "description": "Architecture notes and onboarding guides.",
+            }
+        },
+    )
+
+    name: StrictStr = Field(..., description="Knowledge base name (1 to 120 characters).")
+    description: StrictStr | None = Field(
+        default="",
+        description="Optional knowledge base description (max 1,000 characters).",
+    )
+
+
+class KnowledgeBaseResponse(BaseModel):
+    id: str
+    name: str
+    description: str
+    documentCount: int
+    chunkCount: int
+    createdAt: str
+    updatedAt: str
+
+
+class KnowledgeBaseListResponse(BaseModel):
+    knowledgeBases: list[KnowledgeBaseResponse]
+
+
+class DeleteResourceResponse(BaseModel):
+    deleted: bool
+    id: str
+
+
+class KnowledgeBaseDocumentResponse(BaseModel):
+    id: str
+    knowledgeBaseId: str
+    filename: str
+    fileType: Literal["pdf", "txt"]
+    fileSize: int
+    pageCount: int | None
+    characterCount: int
+    wordCount: int
+    chunkCount: int
+    metadata: dict[str, Any]
+    createdAt: str
+
+
+class KnowledgeBaseIngestResponse(KnowledgeBaseDocumentResponse):
+    embeddingModel: str
+    dimensions: int
+
+
+class KnowledgeBaseDocumentListResponse(BaseModel):
+    knowledgeBaseId: str
+    documents: list[KnowledgeBaseDocumentResponse]
+
+
+class KnowledgeBaseDocumentDeleteResponse(DeleteResourceResponse):
+    knowledgeBaseId: str
+
+
+class KnowledgeBaseSearchRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "query": "How does AgentFlow store document embeddings?",
+                "topK": 5,
+                "minScore": 0.25,
+            }
+        },
+    )
+
+    query: StrictStr = Field(..., description="Search query text.")
+    topK: StrictInt | None = Field(
+        default=None,
+        description="Maximum number of matching chunks to return (1 to 50, default 5).",
+    )
+    minScore: StrictInt | StrictFloat | None = Field(
+        default=None,
+        description="Optional minimum cosine similarity score in [-1, 1].",
+    )
+
+
+class KnowledgeBaseChunkResultSchema(BaseModel):
+    chunkId: str
+    documentId: str
+    filename: str
+    chunkIndex: int
+    text: str
+    startIndex: int
+    endIndex: int
+    characterCount: int
+    score: float
+    metadata: dict[str, Any]
+
+
+class KnowledgeBaseSearchResponse(BaseModel):
+    knowledgeBaseId: str
+    query: str
+    model: str
+    dimensions: int
+    totalResults: int
+    results: list[KnowledgeBaseChunkResultSchema]
+
+
+class KnowledgeBaseAskRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "question": "How does AgentFlow store document embeddings?",
+                "topK": 5,
+                "minScore": 0.25,
+                "tone": "concise",
+            }
+        },
+    )
+
+    question: StrictStr = Field(..., description="User question to answer from the knowledge base.")
+    topK: StrictInt | None = Field(
+        default=None,
+        description="Maximum number of retrieved chunks to include (1 to 50, default 5).",
+    )
+    minScore: StrictInt | StrictFloat | None = Field(
+        default=None,
+        description="Optional minimum cosine similarity score in [-1, 1].",
+    )
+    tone: Literal["neutral", "professional", "casual", "concise"] | None = Field(
+        default=None,
+        description="Optional writing tone (defaults to neutral).",
+    )
+
+
+class KnowledgeBaseRagSourceSchema(RagSourceSchema):
+    chunkId: str
+    documentId: str
+    filename: str
+    chunkIndex: int
+
+
+class KnowledgeBaseAskResponse(BaseModel):
+    knowledgeBaseId: str
+    answer: str
+    sources: list[KnowledgeBaseRagSourceSchema]
+    sourceReferences: list[str]
+    retrievedChunks: int
+    usedChunks: int
+    contextCharacterCount: int
+    model: str | None
+    insufficientContext: bool
+
+
 DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
     "requestBody": {
         "required": True,
@@ -433,5 +590,6 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Embeddings", "description": "Text embedding vector generation."},
     {"name": "Retrieval", "description": "Semantic chunk search using cosine similarity."},
     {"name": "RAG", "description": "Retrieval-Augmented Generation grounded in document context."},
+    {"name": "Knowledge Bases", "description": "Persistent knowledge bases, document ingestion, semantic search, and grounded RAG."},
 ]
 
