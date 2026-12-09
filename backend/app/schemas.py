@@ -8,6 +8,10 @@ ExtractedFieldValue = ScalarValue | list[ScalarValue]
 class ErrorResponse(BaseModel):
     error: str = Field(..., description="Human-readable error description.")
     code: str = Field(..., description="Machine-readable error code.")
+    execution: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional sanitized partial execution trace when a multi-step agent fails after prior steps.",
+    )
 
 
 class HealthResponse(BaseModel):
@@ -604,7 +608,7 @@ class AgentTraceStepSchema(BaseModel):
     iteration: int
     toolName: str
     arguments: dict[str, Any]
-    status: Literal["completed", "failed"]
+    status: Literal["completed", "failed", "timed_out"]
     resultSummary: str | None = None
     durationMs: int
     error: AgentTraceErrorSchema | None = None
@@ -790,6 +794,7 @@ class WorkflowAgentMetadataSchema(BaseModel):
     stepsExecuted: int | None = None
     totalToolCalls: int | None = None
     sourceReferences: list[str] = Field(default_factory=list)
+    trace: list[AgentTraceStepSchema] = Field(default_factory=list)
 
 
 class WorkflowNodeTraceSchema(BaseModel):

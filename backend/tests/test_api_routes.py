@@ -582,14 +582,57 @@ def test_tools_and_agent_run_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ok_body["trace"][0]["toolName"] == "ask_knowledge_base"
     assert ok_body["sourceReferences"] == ["[Source 1]"]
 
-    # Propagate provider unavailability -> 503 PROVIDER_UNAVAILABLE
+    # Propagate provider unavailability -> 503 PROVIDER_UNAVAILABLE (first-turn: no execution field)
     async def raise_provider_down(_params):
         raise LLMServiceError("AI provider unavailable.", 503, "PROVIDER_UNAVAILABLE")
 
     monkeypatch.setattr("app.routes.agents.run_agent", raise_provider_down)
     err_res = client.post("/api/agents/run", json={"task": "Run check"})
     assert err_res.status_code == 503
-    assert err_res.json()["code"] == "PROVIDER_UNAVAILABLE"
+    assert err_res.json() == {
+        "error": "AI provider unavailable.",
+        "code": "PROVIDER_UNAVAILABLE",
+    }
+
+    # Later-turn failure preserves partial execution inside HTTP 503 error response
+    async def raise_with_partial_trace(_params):
+        raise LLMServiceError(
+            "AI provider unavailable.",
+            503,
+            "PROVIDER_UNAVAILABLE",
+            partial_execution={
+                "status": "failed",
+                "model": "gemini-2.5-flash",
+                "knowledgeBaseId": None,
+                "stepsExecuted": 2,
+                "totalToolCalls": 1,
+                "durationMs": 22,
+                "sources": [],
+                "sourceReferences": [],
+                "trace": [
+                    {
+                        "step": 1,
+                        "iteration": 1,
+                        "toolName": "summarize_text",
+                        "arguments": {"text": "Input"},
+                        "status": "completed",
+                        "resultSummary": "Summary",
+                        "durationMs": 12,
+                        "error": None,
+                    }
+                ],
+                "error": {"code": "PROVIDER_UNAVAILABLE", "message": "AI provider unavailable."},
+            },
+        )
+
+    monkeypatch.setattr("app.routes.agents.run_agent", raise_with_partial_trace)
+    partial_http = client.post("/api/agents/run", json={"task": "Multi-step run"})
+    assert partial_http.status_code == 503
+    partial_body = partial_http.json()
+    assert partial_body["code"] == "PROVIDER_UNAVAILABLE"
+    assert partial_body["execution"]["status"] == "failed"
+    assert partial_body["execution"]["totalToolCalls"] == 1
+    assert partial_body["execution"]["trace"][0]["toolName"] == "summarize_text"
 
 
 def test_workflow_endpoints_validation_templates_and_execution(

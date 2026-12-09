@@ -132,9 +132,12 @@ def create_app() -> FastAPI:
     async def handle_service_error(
         _request: Request, exc: ServiceError
     ) -> JSONResponse:
+        content: dict[str, object] = {"error": exc.message, "code": exc.code}
+        if exc.partial_execution is not None:
+            content["execution"] = exc.partial_execution
         return JSONResponse(
             status_code=exc.status_code,
-            content={"error": exc.message, "code": exc.code},
+            content=content,
         )
 
     @app.exception_handler(Exception)

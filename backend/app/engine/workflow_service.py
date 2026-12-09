@@ -1,10 +1,12 @@
 import asyncio
+import inspect
 import json
 import logging
 import re
 import time
 from typing import Any, Awaitable, Callable
 from ..ai_core.agent_service import (
+    MAX_AGENT_DURATION_SECONDS,
     _clean_text_preview,
     _collect_kb_sources,
     _sanitize_trace_value,
@@ -156,6 +158,17 @@ def _validate_inputs(
     return inputs
 
 
+def _build_agent_metadata(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "status": payload.get("status"),
+        "model": payload.get("model"),
+        "stepsExecuted": payload.get("stepsExecuted"),
+        "totalToolCalls": payload.get("totalToolCalls"),
+        "sourceReferences": list(payload.get("sourceReferences") or []),
+        "trace": list(payload.get("trace") or []),
+    }
+
+
 def _collect_agent_sources(
     agent_result: dict[str, Any], collected: dict[str, dict[str, Any]]
 ) -> None:
@@ -255,6 +268,7 @@ async def run_workflow(
 
     current_node_id: str | None = definition.entry_node
     active_node: WorkflowNode | None = None
+    agent_meta: dict[str, Any] | None = None
     active_node_started = 0.0
     active_attempt = 0
     active_input_summary: str | None = None
@@ -485,30 +499,39 @@ async def run_workflow(
                             remaining = deadline - time.monotonic()
                             if remaining <= 0:
                                 raise TimeoutError("Workflow execution deadline exceeded.")
+                            nested_budget = min(remaining, MAX_AGENT_DURATION_SECONDS)
                             if run_agent_fn is run_agent:
                                 node_res = await run_agent_fn(
                                     agent_payload,
                                     registry=active_registry,
                                     verify_kb_fn=verify_kb_fn,
-                                    max_duration_seconds=min(remaining, 60.0),
+                                    max_duration_seconds=nested_budget,
+                                )
+                            elif "max_duration_seconds" in inspect.signature(run_agent_fn).parameters:
+                                node_res = await run_agent_fn(
+                                    agent_payload,
+                                    max_duration_seconds=nested_budget,
                                 )
                             else:
                                 node_res = await run_agent_fn(agent_payload)
 
+                            _collect_agent_sources(node_res, collected_sources)
+                            agent_meta = _build_agent_metadata(node_res)
+
                             if node_res.get("status") != "completed":
+                                if node_res.get("status") == "timed_out":
+                                    if (deadline - time.monotonic()) <= 0:
+                                        raise TimeoutError("Workflow execution deadline exceeded.")
+                                    raise WorkflowServiceError(
+                                        f'Agent node "{node.id}" exceeded its execution deadline before completing.',
+                                        504,
+                                        "AGENT_EXECUTION_TIMED_OUT",
+                                    )
                                 raise WorkflowServiceError(
                                     f'Agent node "{node.id}" ended with non-completed status "{node_res.get("status")}".',
                                     502,
                                     "AGENT_EXECUTION_INCOMPLETE",
                                 )
-                            _collect_agent_sources(node_res, collected_sources)
-                            agent_meta = {
-                                "status": node_res.get("status"),
-                                "model": node_res.get("model"),
-                                "stepsExecuted": node_res.get("stepsExecuted"),
-                                "totalToolCalls": node_res.get("totalToolCalls"),
-                                "sourceReferences": node_res.get("sourceReferences", []),
-                            }
 
                         node_outputs[node.id] = node_res
                         trace.append(
@@ -531,6 +554,11 @@ async def run_workflow(
                         succeeded = True
                         break
                     except Exception as exc:
+                        partial_exec = getattr(exc, "partial_execution", None)
+                        if isinstance(partial_exec, dict):
+                            _collect_agent_sources(partial_exec, collected_sources)
+                            agent_meta = _build_agent_metadata(partial_exec)
+
                         last_error = _sanitize_error(exc)
                         logger.warning(
                             "[Workflow] Node %s attempt %s/%s failed (%s)",
@@ -539,9 +567,14 @@ async def run_workflow(
                             max_attempts,
                             last_error["code"],
                         )
+                        partially_executed = (
+                            isinstance(partial_exec, dict)
+                            and int(partial_exec.get("totalToolCalls") or 0) > 0
+                        )
                         can_retry = (
                             attempt < max_attempts
                             and _is_transient_failure(exc)
+                            and not partially_executed
                             and time.monotonic() < deadline
                         )
                         if can_retry:
@@ -601,7 +634,7 @@ async def run_workflow(
                     "inputSummary": active_input_summary,
                     "outputSummary": None,
                     "selectedBranch": None,
-                    "agentMetadata": None,
+                    "agentMetadata": agent_meta,
                     "error": workflow_error,
                 }
             )

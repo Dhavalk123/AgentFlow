@@ -1,14 +1,23 @@
 """Shared domain error classes for AgentFlow AI core services."""
 
+from typing import Any
+
 
 class ServiceError(Exception):
     """Base error raised by core services with an HTTP-compatible status and code."""
 
-    def __init__(self, message: str, status_code: int, code: str) -> None:
+    def __init__(
+        self,
+        message: str,
+        status_code: int,
+        code: str,
+        partial_execution: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.code = code
+        self.partial_execution = partial_execution
 
 
 class LLMServiceError(ServiceError):

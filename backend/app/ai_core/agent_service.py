@@ -1,6 +1,8 @@
+import asyncio
 from dataclasses import dataclass
 import json
 import logging
+import math
 import re
 import time
 from typing import Any, Awaitable, Callable, Sequence
@@ -314,14 +316,17 @@ async def _default_gemini_step(
     contents: list[Any],
     declarations: Sequence[genai_types.FunctionDeclaration],
     system_instruction: str,
+    *,
+    timeout_ms: int = DEFAULT_REQUEST_TIMEOUT_MS,
 ) -> AgentModelStepResult:
     """Executes one explicit Gemini turn with declared tools and AFC disabled."""
     api_key = require_google_api_key()
     model_name = get_settings().gemini_model
 
+    bounded_timeout_ms = max(1, min(DEFAULT_REQUEST_TIMEOUT_MS, timeout_ms))
     client = genai.Client(
         api_key=api_key,
-        http_options=build_http_options(DEFAULT_REQUEST_TIMEOUT_MS),
+        http_options=build_http_options(bounded_timeout_ms),
     )
 
     try:
@@ -410,6 +415,49 @@ def _build_model_turn_content(step_result: AgentModelStepResult) -> genai_types.
     return genai_types.Content(role="model", parts=parts)
 
 
+def _build_sources_payload(
+    collected_sources: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    sources_list = list(collected_sources.values())
+    source_refs: list[str] = []
+    seen_refs: set[str] = set()
+    for src in sources_list:
+        ref = src.get("reference")
+        if isinstance(ref, str) and ref and ref not in seen_refs:
+            seen_refs.add(ref)
+            source_refs.append(ref)
+    return sources_list, source_refs
+
+
+def _build_partial_execution(
+    *,
+    status: str,
+    model: str | None,
+    knowledge_base_id: str | None,
+    steps_executed: int,
+    total_tool_calls: int,
+    started_at: float,
+    collected_sources: dict[str, dict[str, Any]],
+    trace: list[dict[str, Any]],
+    error: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    sources_list, source_refs = _build_sources_payload(collected_sources)
+    payload: dict[str, Any] = {
+        "status": status,
+        "model": model,
+        "knowledgeBaseId": knowledge_base_id,
+        "stepsExecuted": steps_executed,
+        "totalToolCalls": total_tool_calls,
+        "durationMs": max(0, int((time.monotonic() - started_at) * 1000)),
+        "sources": sources_list,
+        "sourceReferences": source_refs,
+        "trace": list(trace),
+    }
+    if error is not None:
+        payload["error"] = error
+    return payload
+
+
 async def run_agent(
     params: dict[str, Any],
     *,
@@ -422,9 +470,30 @@ async def run_agent(
     """Executes a bounded Gemini tool-calling loop and returns the answer with an execution trace."""
     task, kb_uuid, max_steps = _validate_agent_request(params)
 
-    if kb_uuid is not None:
-        kb_verifier = verify_kb_fn or get_knowledge_base
-        await kb_verifier(kb_uuid)
+    if (
+        isinstance(max_duration_seconds, bool)
+        or not isinstance(max_duration_seconds, (int, float))
+        or not math.isfinite(max_duration_seconds)
+    ):
+        raise AgentServiceError(
+            "max_duration_seconds must be a finite number.",
+            400,
+            "INVALID_AGENT_INPUT",
+        )
+
+    if max_duration_seconds <= 0:
+        return {
+            "answer": "Agent execution stopped after exceeding the maximum execution duration.",
+            "status": "timed_out",
+            "model": None,
+            "knowledgeBaseId": kb_uuid,
+            "stepsExecuted": 0,
+            "totalToolCalls": 0,
+            "durationMs": 0,
+            "sources": [],
+            "sourceReferences": [],
+            "trace": [],
+        }
 
     active_registry = registry or default_tool_registry
     include_kb_tools = kb_uuid is not None
@@ -434,6 +503,7 @@ async def run_agent(
     tool_context = ToolExecutionContext(knowledge_base_id=kb_uuid)
 
     started_at = time.monotonic()
+    deadline = started_at + float(max_duration_seconds)
     contents: list[Any] = [
         genai_types.Content(
             role="user",
@@ -449,133 +519,244 @@ async def run_agent(
     total_tool_calls = 0
     stop_status = "completed"
     final_answer = ""
+    active_tool_call: tuple[int, int, str, dict[str, Any], float] | None = None
 
-    for iteration in range(1, max_steps + 1):
-        if (time.monotonic() - started_at) >= max_duration_seconds:
-            stop_status = "timed_out"
-            break
+    try:
+        async with asyncio.timeout(float(max_duration_seconds)):
+            if kb_uuid is not None:
+                kb_verifier = verify_kb_fn or get_knowledge_base
+                await kb_verifier(kb_uuid)
 
-        iterations_executed = iteration
-        step_result = await step_runner(contents, declarations, _AGENT_SYSTEM_INSTRUCTION)
-        last_model = step_result.model
+            for iteration in range(1, max_steps + 1):
+                remaining_s = deadline - time.monotonic()
+                if remaining_s <= 0:
+                    stop_status = "timed_out"
+                    break
 
-        if not step_result.function_calls:
-            answer_text = (step_result.text or "").strip()
-            if not answer_text:
-                raise LLMServiceError(
-                    "AI provider returned an empty or blocked response.",
-                    502,
-                    "PROVIDER_ERROR",
-                )
-            final_answer = answer_text
-            stop_status = "completed"
-            break
+                iterations_executed = iteration
+                try:
+                    if step_runner is _default_gemini_step:
+                        remaining_ms = max(1, int(remaining_s * 1000))
+                        step_result = await step_runner(
+                            contents,
+                            declarations,
+                            _AGENT_SYSTEM_INSTRUCTION,
+                            timeout_ms=min(DEFAULT_REQUEST_TIMEOUT_MS, remaining_ms),
+                        )
+                    else:
+                        step_result = await step_runner(
+                            contents, declarations, _AGENT_SYSTEM_INSTRUCTION
+                        )
+                except ServiceError as exc:
+                    if trace:
+                        exc.partial_execution = _build_partial_execution(
+                            status="failed",
+                            model=last_model,
+                            knowledge_base_id=kb_uuid,
+                            steps_executed=iterations_executed,
+                            total_tool_calls=total_tool_calls,
+                            started_at=started_at,
+                            collected_sources=collected_sources,
+                            trace=trace,
+                            error={"code": exc.code, "message": exc.message},
+                        )
+                    raise
+                except Exception as exc:
+                    mapped = map_provider_error(exc)
+                    logger.error("[AgentService] %s (%s)", mapped.code, mapped.status_code)
+                    if trace:
+                        mapped.partial_execution = _build_partial_execution(
+                            status="failed",
+                            model=last_model,
+                            knowledge_base_id=kb_uuid,
+                            steps_executed=iterations_executed,
+                            total_tool_calls=total_tool_calls,
+                            started_at=started_at,
+                            collected_sources=collected_sources,
+                            trace=trace,
+                            error={"code": mapped.code, "message": mapped.message},
+                        )
+                    raise mapped from exc
 
-        contents.append(_build_model_turn_content(step_result))
-        response_parts: list[genai_types.Part] = []
-        limit_hit = False
+                last_model = step_result.model
 
-        for call in step_result.function_calls:
-            if total_tool_calls >= max_total_tool_calls:
-                stop_status = "max_tool_calls_reached"
-                limit_hit = True
-                break
-            if (time.monotonic() - started_at) >= max_duration_seconds:
-                stop_status = "timed_out"
-                limit_hit = True
-                break
+                if not step_result.function_calls:
+                    answer_text = (step_result.text or "").strip()
+                    if not answer_text:
+                        empty_err = LLMServiceError(
+                            "AI provider returned an empty or blocked response.",
+                            502,
+                            "PROVIDER_ERROR",
+                        )
+                        if trace:
+                            empty_err.partial_execution = _build_partial_execution(
+                                status="failed",
+                                model=last_model,
+                                knowledge_base_id=kb_uuid,
+                                steps_executed=iterations_executed,
+                                total_tool_calls=total_tool_calls,
+                                started_at=started_at,
+                                collected_sources=collected_sources,
+                                trace=trace,
+                                error={
+                                    "code": empty_err.code,
+                                    "message": empty_err.message,
+                                },
+                            )
+                        raise empty_err
+                    final_answer = answer_text
+                    stop_status = "completed"
+                    break
 
-            total_tool_calls += 1
-            step_number = len(trace) + 1
-            sanitized_args = _sanitize_arguments(call.args)
-            tool_started = time.perf_counter()
+                contents.append(_build_model_turn_content(step_result))
+                response_parts: list[genai_types.Part] = []
+                limit_hit = False
 
-            try:
-                tool_output = await active_registry.execute(
-                    call.name,
-                    call.args,
-                    context=tool_context,
-                )
-                tool_duration_ms = max(
-                    0, int((time.perf_counter() - tool_started) * 1000)
-                )
-                _collect_kb_sources(call.name, tool_output, collected_sources)
-                trace.append(
-                    {
-                        "step": step_number,
-                        "iteration": iteration,
-                        "toolName": call.name,
-                        "arguments": sanitized_args,
-                        "status": "completed",
-                        "resultSummary": _summarize_tool_result(call.name, tool_output),
-                        "durationMs": tool_duration_ms,
-                        "error": None,
-                    }
-                )
-                response_payload = {
-                    "status": "ok",
-                    "untrustedToolOutput": _bound_tool_output_for_model(tool_output),
-                }
-            except ServiceError as exc:
-                tool_duration_ms = max(
-                    0, int((time.perf_counter() - tool_started) * 1000)
-                )
-                safe_error = {"code": exc.code, "message": exc.message}
-                trace.append(
-                    {
-                        "step": step_number,
-                        "iteration": iteration,
-                        "toolName": call.name,
-                        "arguments": sanitized_args,
-                        "status": "failed",
-                        "resultSummary": None,
-                        "durationMs": tool_duration_ms,
-                        "error": safe_error,
-                    }
-                )
-                response_payload = {"status": "error", "error": safe_error}
-            except Exception as exc:
-                tool_duration_ms = max(
-                    0, int((time.perf_counter() - tool_started) * 1000)
-                )
-                logger.error(
-                    "[AgentService] Tool %s raised %s", call.name, type(exc).__name__
-                )
-                safe_error = {
-                    "code": "TOOL_EXECUTION_ERROR",
-                    "message": f'Tool "{call.name}" failed during execution.',
-                }
-                trace.append(
-                    {
-                        "step": step_number,
-                        "iteration": iteration,
-                        "toolName": call.name,
-                        "arguments": sanitized_args,
-                        "status": "failed",
-                        "resultSummary": None,
-                        "durationMs": tool_duration_ms,
-                        "error": safe_error,
-                    }
-                )
-                response_payload = {"status": "error", "error": safe_error}
+                for call in step_result.function_calls:
+                    if total_tool_calls >= max_total_tool_calls:
+                        stop_status = "max_tool_calls_reached"
+                        limit_hit = True
+                        break
+                    if (deadline - time.monotonic()) <= 0:
+                        stop_status = "timed_out"
+                        limit_hit = True
+                        break
 
-            response_parts.append(
-                genai_types.Part(
-                    function_response=genai_types.FunctionResponse(
-                        id=call.call_id,
-                        name=call.name,
-                        response=response_payload,
+                    total_tool_calls += 1
+                    step_number = len(trace) + 1
+                    sanitized_args = _sanitize_arguments(call.args)
+                    tool_started = time.perf_counter()
+                    active_tool_call = (
+                        step_number,
+                        iteration,
+                        call.name,
+                        sanitized_args,
+                        tool_started,
                     )
-                )
+
+                    try:
+                        tool_output = await active_registry.execute(
+                            call.name,
+                            call.args,
+                            context=tool_context,
+                        )
+                        active_tool_call = None
+                        tool_duration_ms = max(
+                            0, int((time.perf_counter() - tool_started) * 1000)
+                        )
+                        _collect_kb_sources(call.name, tool_output, collected_sources)
+                        trace.append(
+                            {
+                                "step": step_number,
+                                "iteration": iteration,
+                                "toolName": call.name,
+                                "arguments": sanitized_args,
+                                "status": "completed",
+                                "resultSummary": _summarize_tool_result(
+                                    call.name, tool_output
+                                ),
+                                "durationMs": tool_duration_ms,
+                                "error": None,
+                            }
+                        )
+                        response_payload = {
+                            "status": "ok",
+                            "untrustedToolOutput": _bound_tool_output_for_model(
+                                tool_output
+                            ),
+                        }
+                    except ServiceError as exc:
+                        active_tool_call = None
+                        tool_duration_ms = max(
+                            0, int((time.perf_counter() - tool_started) * 1000)
+                        )
+                        safe_error = {"code": exc.code, "message": exc.message}
+                        trace.append(
+                            {
+                                "step": step_number,
+                                "iteration": iteration,
+                                "toolName": call.name,
+                                "arguments": sanitized_args,
+                                "status": "failed",
+                                "resultSummary": None,
+                                "durationMs": tool_duration_ms,
+                                "error": safe_error,
+                            }
+                        )
+                        response_payload = {"status": "error", "error": safe_error}
+                    except Exception as exc:
+                        active_tool_call = None
+                        tool_duration_ms = max(
+                            0, int((time.perf_counter() - tool_started) * 1000)
+                        )
+                        if isinstance(exc, TimeoutError):
+                            safe_error = {
+                                "code": "TOOL_TIMEOUT",
+                                "message": f'Tool "{call.name}" timed out during execution.',
+                            }
+                        else:
+                            logger.error(
+                                "[AgentService] Tool %s raised %s",
+                                call.name,
+                                type(exc).__name__,
+                            )
+                            safe_error = {
+                                "code": "TOOL_EXECUTION_ERROR",
+                                "message": f'Tool "{call.name}" failed during execution.',
+                            }
+                        trace.append(
+                            {
+                                "step": step_number,
+                                "iteration": iteration,
+                                "toolName": call.name,
+                                "arguments": sanitized_args,
+                                "status": "failed",
+                                "resultSummary": None,
+                                "durationMs": tool_duration_ms,
+                                "error": safe_error,
+                            }
+                        )
+                        response_payload = {"status": "error", "error": safe_error}
+
+                    response_parts.append(
+                        genai_types.Part(
+                            function_response=genai_types.FunctionResponse(
+                                id=call.call_id,
+                                name=call.name,
+                                response=response_payload,
+                            )
+                        )
+                    )
+
+                if response_parts:
+                    contents.append(genai_types.Content(role="user", parts=response_parts))
+
+                if limit_hit:
+                    break
+            else:
+                stop_status = "max_steps_reached"
+    except TimeoutError:
+        stop_status = "timed_out"
+        if active_tool_call is not None:
+            step_num, iter_num, tool_name, sanitized_args, tool_started = active_tool_call
+            trace.append(
+                {
+                    "step": step_num,
+                    "iteration": iter_num,
+                    "toolName": tool_name,
+                    "arguments": sanitized_args,
+                    "status": "timed_out",
+                    "resultSummary": None,
+                    "durationMs": max(
+                        0, int((time.perf_counter() - tool_started) * 1000)
+                    ),
+                    "error": {
+                        "code": "AGENT_TIMEOUT",
+                        "message": f'Tool "{tool_name}" was interrupted by the agent execution deadline.',
+                    },
+                }
             )
-
-        if response_parts:
-            contents.append(genai_types.Content(role="user", parts=response_parts))
-
-        if limit_hit:
-            break
-    else:
-        stop_status = "max_steps_reached"
+            active_tool_call = None
 
     if not final_answer:
         if stop_status == "max_steps_reached":
@@ -593,15 +774,7 @@ async def run_agent(
                 "Agent execution stopped after exceeding the maximum execution duration."
             )
 
-    sources_list = list(collected_sources.values())
-    source_refs: list[str] = []
-    seen_refs: set[str] = set()
-    for src in sources_list:
-        ref = src.get("reference")
-        if isinstance(ref, str) and ref and ref not in seen_refs:
-            seen_refs.add(ref)
-            source_refs.append(ref)
-
+    sources_list, source_refs = _build_sources_payload(collected_sources)
     total_duration_ms = max(0, int((time.monotonic() - started_at) * 1000))
     return {
         "answer": final_answer,

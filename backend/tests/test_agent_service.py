@@ -390,3 +390,272 @@ async def test_default_gemini_step_configures_explicit_afc_disable_and_maps_erro
         await _default_gemini_step(["prompt"], decls, "sys")
     assert rate_err.value.status_code == 429
     assert rate_err.value.code == "RATE_LIMIT"
+
+
+@pytest.mark.anyio
+async def test_agent_interrupts_hanging_model_and_tool_awaits_and_shares_overall_budget() -> None:
+    import asyncio
+    from app.ai_core.tool_registry import ToolDefinition, ToolRegistry
+
+    # 1. Hanging model await interrupted by short overall deadline
+    async def hanging_model(_contents, _declarations, _sys):
+        await asyncio.sleep(0.5)
+        return AgentModelStepResult(model="gemini-2.5-flash", text="Too late")
+
+    res_model_timeout = await run_agent(
+        {"task": "Hang on model"},
+        model_step_fn=hanging_model,
+        max_duration_seconds=0.05,
+    )
+    assert res_model_timeout["status"] == "timed_out"
+    assert res_model_timeout["trace"] == []
+
+    # 2. Tool 1 completes, then hanging tool 2 interrupted & marked timed_out cleanly
+    async def slow_tool_fn(_args, _ctx):
+        await asyncio.sleep(0.5)
+        return {"summary": "never completed"}
+
+    async def fast_search_fn(_args, _ctx):
+        return {
+            "totalResults": 1,
+            "results": [
+                {
+                    "chunkId": "c1",
+                    "documentId": "d1",
+                    "filename": "policy.txt",
+                    "chunkIndex": 0,
+                    "score": 0.9,
+                    "reference": "[Source 1]",
+                }
+            ],
+        }
+
+    reg = ToolRegistry()
+    reg.register(
+        ToolDefinition(
+            name="search_knowledge_base",
+            description="Fast search",
+            input_schema={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+            handler=fast_search_fn,
+            requires_knowledge_base=True,
+        )
+    )
+    reg.register(
+        ToolDefinition(
+            name="summarize_text",
+            description="Slow tool",
+            input_schema={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+            handler=slow_tool_fn,
+        )
+    )
+
+    turn = 0
+
+    async def two_step_model(_contents, _declarations, _sys):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(
+                    AgentFunctionCall(call_id="c1", name="search_knowledge_base", args={"query": "leave"}),
+                ),
+            )
+        return AgentModelStepResult(
+            model="gemini-2.5-flash",
+            function_calls=(
+                AgentFunctionCall(call_id="c2", name="summarize_text", args={"text": "leave text"}),
+            ),
+        )
+
+    res_tool_timeout = await run_agent(
+        {"task": "Search then slow summarize", "knowledgeBaseId": "11111111-1111-1111-1111-111111111111"},
+        registry=reg,
+        model_step_fn=two_step_model,
+        verify_kb_fn=_kb_verifier_ok("11111111-1111-1111-1111-111111111111"),
+        max_duration_seconds=0.06,
+    )
+    assert res_tool_timeout["status"] == "timed_out"
+    assert res_tool_timeout["stepsExecuted"] == 2
+    assert res_tool_timeout["totalToolCalls"] == 2
+    assert len(res_tool_timeout["trace"]) == 2
+    assert res_tool_timeout["trace"][0]["status"] == "completed"
+    assert res_tool_timeout["trace"][1]["status"] == "timed_out"
+    assert res_tool_timeout["trace"][1]["error"]["code"] == "AGENT_TIMEOUT"
+    assert res_tool_timeout["sources"][0]["filename"] == "policy.txt"
+    assert res_tool_timeout["sourceReferences"] == ["[Source 1]"]
+
+    # 3. Multiple fast-enough-individually steps share ONE overall budget (2 x 0.04s > 0.06s)
+    async def shared_budget_tool(_args, _ctx):
+        await asyncio.sleep(0.04)
+        return {"summary": "ok"}
+
+    budget_reg = ToolRegistry()
+    budget_reg.register(
+        ToolDefinition(
+            name="summarize_text",
+            description="Delay 40ms",
+            input_schema={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+            handler=shared_budget_tool,
+        )
+    )
+
+    async def three_turns_model(_contents, _declarations, _sys):
+        await asyncio.sleep(0.025)
+        return AgentModelStepResult(
+            model="gemini-2.5-flash",
+            function_calls=(AgentFunctionCall(call_id="x", name="summarize_text", args={"text": "abc"}),),
+        )
+
+    shared_res = await run_agent(
+        {"task": "Share one budget", "maxSteps": 5},
+        registry=budget_reg,
+        model_step_fn=three_turns_model,
+        max_duration_seconds=0.08,
+    )
+    assert shared_res["status"] == "timed_out"
+    assert shared_res["stepsExecuted"] < 5
+
+
+@pytest.mark.anyio
+async def test_agent_preserves_partial_traces_on_later_provider_and_empty_errors() -> None:
+    kb_id = "11111111-1111-1111-1111-111111111111"
+
+    async def mock_ask(_scoped_id, _params):
+        return {
+            "answer": "Policy allows 20 days [Source 1].",
+            "sources": [
+                {
+                    "chunkId": "chunk-1",
+                    "documentId": "doc-1",
+                    "filename": "hr.txt",
+                    "chunkIndex": 0,
+                    "score": 0.95,
+                    "reference": "[Source 1]",
+                    "cited": True,
+                }
+            ],
+            "sourceReferences": ["[Source 1]"],
+            "usedChunks": 1,
+            "insufficientContext": False,
+        }
+
+    registry = create_default_tool_registry(kb_ask_fn=mock_ask)
+
+    # First-iteration provider error leaves partial_execution=None
+    async def fail_turn_one(_contents, _decls, _sys):
+        raise LLMServiceError("Provider down", 503, "PROVIDER_UNAVAILABLE")
+
+    with pytest.raises(LLMServiceError) as t1_err:
+        await run_agent({"task": "Hi"}, registry=registry, model_step_fn=fail_turn_one)
+    assert t1_err.value.partial_execution is None
+
+    # Turn 1 completes tool, turn 2 raises 503 provider error -> partial_execution populated cleanly
+    turns_provider = 0
+
+    async def fail_turn_two(_contents, _decls, _sys):
+        nonlocal turns_provider
+        turns_provider += 1
+        if turns_provider == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(
+                    AgentFunctionCall(call_id="c1", name="ask_knowledge_base", args={"question": "leave?"}),
+                ),
+            )
+        raise LLMServiceError("Service temporarily unavailable.", 503, "PROVIDER_UNAVAILABLE")
+
+    with pytest.raises(LLMServiceError) as t2_err:
+        await run_agent(
+            {"task": "Check policy", "knowledgeBaseId": kb_id},
+            registry=registry,
+            model_step_fn=fail_turn_two,
+            verify_kb_fn=_kb_verifier_ok(kb_id),
+        )
+    assert t2_err.value.status_code == 503
+    partial = t2_err.value.partial_execution
+    assert partial is not None
+    assert partial["status"] == "failed"
+    assert partial["stepsExecuted"] == 2
+    assert partial["totalToolCalls"] == 1
+    assert partial["model"] == "gemini-2.5-flash"
+    assert len(partial["trace"]) == 1
+    assert partial["trace"][0]["toolName"] == "ask_knowledge_base"
+    assert partial["sourceReferences"] == ["[Source 1]"]
+    assert partial["sources"][0]["filename"] == "hr.txt"
+    assert partial["error"] == {
+        "code": "PROVIDER_UNAVAILABLE",
+        "message": "Service temporarily unavailable.",
+    }
+
+    # Turn 1 completes tool, turn 2 returns empty output -> partial_execution populated
+    turns_empty = 0
+
+    async def empty_turn_two(_contents, _decls, _sys):
+        nonlocal turns_empty
+        turns_empty += 1
+        if turns_empty == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(
+                    AgentFunctionCall(call_id="c1", name="ask_knowledge_base", args={"question": "leave?"}),
+                ),
+            )
+        return AgentModelStepResult(model="gemini-2.5-flash", text="   ")
+
+    with pytest.raises(LLMServiceError) as empty_err:
+        await run_agent(
+            {"task": "Check policy", "knowledgeBaseId": kb_id},
+            registry=registry,
+            model_step_fn=empty_turn_two,
+            verify_kb_fn=_kb_verifier_ok(kb_id),
+        )
+    assert empty_err.value.status_code == 502
+    assert empty_err.value.partial_execution is not None
+    assert len(empty_err.value.partial_execution["trace"]) == 1
+    assert empty_err.value.partial_execution["error"]["code"] == "PROVIDER_ERROR"
+
+    # Raw unexpected exception on turn 2 hides credentials/secrets in both error and partial trace
+    turns_secret = 0
+
+    async def secret_leak_turn_two(_contents, _decls, _sys):
+        nonlocal turns_secret
+        turns_secret += 1
+        if turns_secret == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(
+                    AgentFunctionCall(call_id="c1", name="ask_knowledge_base", args={"question": "leave?"}),
+                ),
+            )
+        raise RuntimeError("postgresql://admin:topsecret@neon.tech/db AIzaFakeKey")
+
+    with pytest.raises(LLMServiceError) as secret_err:
+        await run_agent(
+            {"task": "Check policy", "knowledgeBaseId": kb_id},
+            registry=registry,
+            model_step_fn=secret_leak_turn_two,
+            verify_kb_fn=_kb_verifier_ok(kb_id),
+        )
+    assert "topsecret" not in secret_err.value.message
+    assert "AIzaFakeKey" not in secret_err.value.message
+    assert secret_err.value.partial_execution is not None
+    assert "topsecret" not in secret_err.value.partial_execution["error"]["message"]
+
+
+@pytest.mark.anyio
+async def test_agent_propagates_external_cancellation() -> None:
+    import asyncio
+
+    async def slow_model(_contents, _decls, _sys):
+        await asyncio.sleep(1.0)
+        return AgentModelStepResult(model="gemini-2.5-flash", text="Done")
+
+    task = asyncio.create_task(
+        run_agent({"task": "Wait"}, model_step_fn=slow_model, max_duration_seconds=5.0)
+    )
+    await asyncio.sleep(0.02)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task

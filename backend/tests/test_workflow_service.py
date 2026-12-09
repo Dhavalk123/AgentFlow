@@ -504,3 +504,172 @@ async def test_candidate_screening_regression_rejects_string_experience_from_liv
     assert ok_res["finalOutput"]["decision"] == "shortlisted"
     assert ok_res["finalOutput"]["candidate"]["yearsExperience"] == 5
     assert ok_res["trace"][2]["selectedBranch"] == "true"
+
+
+@pytest.mark.anyio
+async def test_nested_agent_receives_remaining_budget_preserves_metadata_and_blocks_downstream() -> None:
+    kb_id = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+    downstream_called = False
+
+    async def downstream_tool(_params):
+        nonlocal downstream_called
+        downstream_called = True
+        return {"summary": "should not run"}
+
+    reg = create_default_tool_registry(summarize_fn=downstream_tool)
+
+    wf = {
+        "name": "Nested Agent Failure Workflow",
+        "entryNode": "start",
+        "knowledgeBaseId": kb_id,
+        "nodes": [
+            {"id": "start", "type": "input", "config": {"requiredFields": ["topic"]}},
+            {
+                "id": "agent_node",
+                "type": "agent",
+                "config": {"task": "Research {{input.topic}}", "maxSteps": 4},
+                "retry": {"maxRetries": 2},
+            },
+            {
+                "id": "after_agent",
+                "type": "tool",
+                "config": {
+                    "toolName": "summarize_text",
+                    "arguments": {"text": "{{nodes.agent_node.output.answer}}"},
+                },
+            },
+            {
+                "id": "done",
+                "type": "output",
+                "config": {"outputs": {"summary": "{{nodes.after_agent.output.summary}}"}},
+            },
+        ],
+        "edges": [
+            {"source": "start", "target": "agent_node"},
+            {"source": "agent_node", "target": "after_agent"},
+            {"source": "after_agent", "target": "done"},
+        ],
+    }
+
+    # 1. Verify remaining workflow budget is passed cleanly and partial agent error does NOT replay
+    received_budgets: list[float] = []
+    attempts = 0
+
+    async def failing_partial_agent(_payload, *, max_duration_seconds: float):
+        nonlocal attempts
+        attempts += 1
+        received_budgets.append(max_duration_seconds)
+        raise LLMServiceError(
+            "AI provider is temporarily unavailable. Please try again later.",
+            503,
+            "PROVIDER_UNAVAILABLE",
+            partial_execution={
+                "status": "failed",
+                "model": "gemini-2.5-flash",
+                "knowledgeBaseId": kb_id,
+                "stepsExecuted": 2,
+                "totalToolCalls": 1,
+                "durationMs": 15,
+                "sources": [
+                    {
+                        "chunkId": "c1",
+                        "documentId": "d1",
+                        "filename": "policy.txt",
+                        "chunkIndex": 0,
+                        "score": 0.9,
+                        "reference": "[Source 1]",
+                    }
+                ],
+                "sourceReferences": ["[Source 1]"],
+                "trace": [
+                    {
+                        "step": 1,
+                        "iteration": 1,
+                        "toolName": "ask_knowledge_base",
+                        "arguments": {"question": "leave"},
+                        "status": "completed",
+                        "resultSummary": "20 days",
+                        "durationMs": 10,
+                        "error": None,
+                    }
+                ],
+            },
+        )
+
+    partial_fail_res = await run_workflow(
+        wf,
+        {"topic": "leave policy"},
+        registry=reg,
+        agent_runner=failing_partial_agent,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+        max_duration_seconds=12.0,
+        retry_backoff_seconds=0.0,
+    )
+    assert attempts == 1  # Partially executed agent must NOT replay even with maxRetries=2
+    assert len(received_budgets) == 1
+    assert 0.0 < received_budgets[0] <= 12.0
+    assert downstream_called is False
+    assert partial_fail_res["status"] == "failed"
+    assert partial_fail_res["error"]["code"] == "PROVIDER_UNAVAILABLE"
+    assert partial_fail_res["sourceReferences"] == ["[Source 1]"]
+    agent_step_trace = partial_fail_res["trace"][1]
+    assert agent_step_trace["status"] == "failed"
+    assert agent_step_trace["attemptCount"] == 1
+    assert agent_step_trace["agentMetadata"]["totalToolCalls"] == 1
+    assert agent_step_trace["agentMetadata"]["trace"][0]["toolName"] == "ask_knowledge_base"
+
+    # 2. Nested agent hits its own timeout while workflow budget remains -> AGENT_EXECUTION_TIMED_OUT
+    async def agent_own_timeout(_payload, *, max_duration_seconds: float):
+        assert max_duration_seconds > 1.0
+        return {
+            "answer": "Timed out internally.",
+            "status": "timed_out",
+            "model": "gemini-2.5-flash",
+            "stepsExecuted": 1,
+            "totalToolCalls": 1,
+            "sources": [],
+            "sourceReferences": [],
+            "trace": [
+                {
+                    "step": 1,
+                    "iteration": 1,
+                    "toolName": "ask_knowledge_base",
+                    "arguments": {"question": "leave"},
+                    "status": "timed_out",
+                    "resultSummary": None,
+                    "durationMs": 50,
+                    "error": {"code": "AGENT_TIMEOUT", "message": "Timed out"},
+                }
+            ],
+        }
+
+    nested_timeout_res = await run_workflow(
+        wf,
+        {"topic": "leave policy"},
+        registry=reg,
+        agent_runner=agent_own_timeout,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+        max_duration_seconds=10.0,
+    )
+    assert downstream_called is False
+    assert nested_timeout_res["status"] == "failed"
+    assert nested_timeout_res["error"]["code"] == "AGENT_EXECUTION_TIMED_OUT"
+    assert nested_timeout_res["trace"][1]["agentMetadata"]["status"] == "timed_out"
+
+    # 3. Workflow deadline expires mid-agent -> WORKFLOW_TIMEOUT
+    async def hanging_agent(_payload, *, max_duration_seconds: float):
+        await asyncio.sleep(0.5)
+        return {"status": "completed", "answer": "late"}
+
+    wf_timeout_res = await run_workflow(
+        wf,
+        {"topic": "leave policy"},
+        registry=reg,
+        agent_runner=hanging_agent,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+        max_duration_seconds=0.05,
+        retry_backoff_seconds=0.0,
+    )
+    assert downstream_called is False
+    assert wf_timeout_res["status"] == "timed_out"
+    assert wf_timeout_res["error"]["code"] == "WORKFLOW_TIMEOUT"
