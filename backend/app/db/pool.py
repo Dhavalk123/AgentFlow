@@ -10,6 +10,13 @@ from ..config.env import get_settings
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_POOL_MIN_SIZE = 1
+DEFAULT_POOL_MAX_SIZE = 5
+DEFAULT_POOL_TIMEOUT = 10.0
+DEFAULT_POOL_MAX_IDLE = 300.0
+DEFAULT_POOL_MAX_LIFETIME = 1800.0
+DEFAULT_POOL_RECONNECT_TIMEOUT = 10.0
+
 _pool: AsyncConnectionPool | None = None
 _pool_lock: asyncio.Lock | None = None
 _pool_dsn: str | None = None
@@ -79,14 +86,18 @@ async def get_db_pool() -> AsyncConnectionPool:
 
         pool = AsyncConnectionPool(
             conninfo=dsn,
-            min_size=1,
-            max_size=5,
-            timeout=10.0,
+            min_size=DEFAULT_POOL_MIN_SIZE,
+            max_size=DEFAULT_POOL_MAX_SIZE,
+            timeout=DEFAULT_POOL_TIMEOUT,
+            max_idle=DEFAULT_POOL_MAX_IDLE,
+            max_lifetime=DEFAULT_POOL_MAX_LIFETIME,
+            reconnect_timeout=DEFAULT_POOL_RECONNECT_TIMEOUT,
+            check=AsyncConnectionPool.check_connection,
             open=False,
             kwargs={"row_factory": dict_row},
         )
         try:
-            await pool.open(wait=True, timeout=10.0)
+            await pool.open(wait=True, timeout=DEFAULT_POOL_TIMEOUT)
         except Exception as exc:
             try:
                 await pool.close()

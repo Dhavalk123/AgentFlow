@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 import json
 import math
@@ -190,12 +191,19 @@ async def list_knowledge_bases(
                     kb.description,
                     kb.created_at,
                     kb.updated_at,
-                    COUNT(DISTINCT d.id) AS document_count,
-                    COUNT(dc.id) AS chunk_count
+                    COALESCE(doc_counts.document_count, 0) AS document_count,
+                    COALESCE(chunk_counts.chunk_count, 0) AS chunk_count
                 FROM knowledge_bases kb
-                LEFT JOIN documents d ON d.knowledge_base_id = kb.id
-                LEFT JOIN document_chunks dc ON dc.knowledge_base_id = kb.id
-                GROUP BY kb.id
+                LEFT JOIN (
+                    SELECT knowledge_base_id, COUNT(*) AS document_count
+                    FROM documents
+                    GROUP BY knowledge_base_id
+                ) AS doc_counts ON doc_counts.knowledge_base_id = kb.id
+                LEFT JOIN (
+                    SELECT knowledge_base_id, COUNT(*) AS chunk_count
+                    FROM document_chunks
+                    GROUP BY knowledge_base_id
+                ) AS chunk_counts ON chunk_counts.knowledge_base_id = kb.id
                 ORDER BY kb.created_at DESC;
                 """
             )
@@ -222,13 +230,18 @@ async def get_knowledge_base(
                     kb.description,
                     kb.created_at,
                     kb.updated_at,
-                    COUNT(DISTINCT d.id) AS document_count,
-                    COUNT(dc.id) AS chunk_count
+                    (
+                        SELECT COUNT(*)
+                        FROM documents d
+                        WHERE d.knowledge_base_id = kb.id
+                    ) AS document_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM document_chunks dc
+                        WHERE dc.knowledge_base_id = kb.id
+                    ) AS chunk_count
                 FROM knowledge_bases kb
-                LEFT JOIN documents d ON d.knowledge_base_id = kb.id
-                LEFT JOIN document_chunks dc ON dc.knowledge_base_id = kb.id
-                WHERE kb.id = %s
-                GROUP BY kb.id;
+                WHERE kb.id = %s;
                 """,
                 (kb_uuid,),
             )
@@ -287,7 +300,8 @@ async def ingest_document_to_knowledge_base(
     async with get_db_connection(db_pool) as conn:
         await _ensure_kb_exists(conn, kb_uuid)
 
-    processed = process_document(
+    processed = await asyncio.to_thread(
+        process_document,
         doc_input,
         chunk_size=chunk_size,
         overlap=overlap,
@@ -372,38 +386,41 @@ async def ingest_document_to_knowledge_base(
             ).fetchone()
 
             document_id = str(doc_row["id"])
-            for idx, (chunk, embedding) in enumerate(zip(chunks, all_embeddings)):
-                vector_literal = _format_vector_literal(embedding)
-                chunk_meta = {**doc_metadata, "chunkIndex": idx}
-                await conn.execute(
-                    """
-                    INSERT INTO document_chunks (
-                        knowledge_base_id,
-                        document_id,
-                        chunk_index,
-                        content,
-                        start_index,
-                        end_index,
-                        character_count,
-                        embedding_model,
-                        embedding,
-                        metadata
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s::jsonb);
-                    """,
-                    (
-                        kb_uuid,
-                        document_id,
-                        idx,
-                        chunk["text"],
-                        chunk["startIndex"],
-                        chunk["endIndex"],
-                        chunk["characterCount"],
-                        embedding_model,
-                        vector_literal,
-                        json.dumps(chunk_meta),
-                    ),
+            chunk_rows = [
+                (
+                    kb_uuid,
+                    document_id,
+                    idx,
+                    chunk["text"],
+                    chunk["startIndex"],
+                    chunk["endIndex"],
+                    chunk["characterCount"],
+                    embedding_model,
+                    _format_vector_literal(embedding),
+                    json.dumps({**doc_metadata, "chunkIndex": idx}),
                 )
+                for idx, (chunk, embedding) in enumerate(zip(chunks, all_embeddings))
+            ]
+            if chunk_rows:
+                async with conn.cursor() as cur:
+                    await cur.executemany(
+                        """
+                        INSERT INTO document_chunks (
+                            knowledge_base_id,
+                            document_id,
+                            chunk_index,
+                            content,
+                            start_index,
+                            end_index,
+                            character_count,
+                            embedding_model,
+                            embedding,
+                            metadata
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s::jsonb);
+                        """,
+                        chunk_rows,
+                    )
 
             await conn.execute(
                 "UPDATE knowledge_bases SET updated_at = NOW() WHERE id = %s;",

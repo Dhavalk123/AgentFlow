@@ -3,6 +3,9 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
 import math
+import os
+import sqlite3
+import time
 from typing import Any
 import uuid
 import psycopg
@@ -68,6 +71,16 @@ class _FakeResult:
         return list(self._rows)
 
 
+class _FakeCursor:
+    def __init__(self, pool: "FakePostgresPool") -> None:
+        self._pool = pool
+
+    async def executemany(
+        self, sql: str, params_seq: list[tuple[Any, ...]]
+    ) -> None:
+        self._pool._executemany(sql, list(params_seq))
+
+
 class _FakeConnection:
     def __init__(self, pool: "FakePostgresPool") -> None:
         self._pool = pool
@@ -89,6 +102,10 @@ class _FakeConnection:
             ) = snapshot
             raise
 
+    @asynccontextmanager
+    async def cursor(self):
+        yield _FakeCursor(self._pool)
+
     async def execute(self, sql: str, params: tuple[Any, ...] | None = None) -> _FakeResult:
         return self._pool._execute(sql, params or ())
 
@@ -101,6 +118,7 @@ class FakePostgresPool:
         self.documents: dict[str, dict[str, Any]] = {}
         self.document_chunks: list[dict[str, Any]] = []
         self.executed_queries: list[tuple[str, tuple[Any, ...]]] = []
+        self.executemany_calls: list[tuple[str, list[tuple[Any, ...]]]] = []
         self.fail_on_chunk_insert: Exception | None = None
         self.fail_on_connect: Exception | None = None
         self._clock = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -114,6 +132,12 @@ class FakePostgresPool:
         if self.fail_on_connect is not None:
             raise self.fail_on_connect
         yield _FakeConnection(self)
+
+    def _executemany(self, sql: str, params_seq: list[tuple[Any, ...]]) -> None:
+        normalized = " ".join(sql.split())
+        self.executemany_calls.append((normalized, params_seq))
+        for params in params_seq:
+            self._execute(sql, params)
 
     def _execute(self, sql: str, params: tuple[Any, ...]) -> _FakeResult:
         normalized = " ".join(sql.split())
@@ -658,3 +682,313 @@ async def test_ask_knowledge_base_grounded_and_error_cases() -> None:
         )
     assert prov_err.value.status_code == 503
     assert prov_err.value.code == "PROVIDER_UNAVAILABLE"
+
+
+@pytest.mark.anyio
+async def test_kb_count_sql_semantics_avoid_cartesian_product() -> None:
+    """Captures exact list/get SQL and executes it in sqlite3 relational SQL to verify counts."""
+    pool = FakePostgresPool()
+    await list_knowledge_bases(db_pool=pool)  # type: ignore[arg-type]
+    list_sql = pool.executed_queries[-1][0]
+
+    dummy_id = str(uuid.uuid4())
+    with pytest.raises(KnowledgeBaseServiceError):
+        await get_knowledge_base(dummy_id, db_pool=pool)  # type: ignore[arg-type]
+    get_sql = pool.executed_queries[-1][0].replace("%s", "?")
+
+    # Verify structural SQL separation (no simultaneous raw documents + document_chunks joins)
+    assert "LEFT JOIN documents d" not in list_sql
+    assert "LEFT JOIN documents d" not in get_sql
+    assert "COALESCE(doc_counts.document_count, 0)" in list_sql
+    assert "COALESCE(chunk_counts.chunk_count, 0)" in list_sql
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        """
+        CREATE TABLE knowledge_bases (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE documents (
+            id TEXT PRIMARY KEY,
+            knowledge_base_id TEXT NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE
+        );
+        CREATE TABLE document_chunks (
+            id TEXT PRIMARY KEY,
+            knowledge_base_id TEXT NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+            document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE
+        );
+        """
+    )
+    conn.execute("PRAGMA foreign_keys = ON;")
+
+    kb_empty, kb_one, kb_two = "kb-empty", "kb-one", "kb-two"
+    conn.executemany(
+        "INSERT INTO knowledge_bases VALUES (?, ?, ?, ?, ?);",
+        [
+            (kb_empty, "Empty KB", "", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+            (kb_one, "One Doc KB", "", "2026-01-02T00:00:00Z", "2026-01-02T00:00:00Z"),
+            (kb_two, "Two Docs KB", "", "2026-01-03T00:00:00Z", "2026-01-03T00:00:00Z"),
+        ],
+    )
+    # 1 doc x 3 chunks in kb_one; 2 docs x 5 chunks (= 10 chunks, NOT 20) in kb_two
+    conn.executemany(
+        "INSERT INTO documents VALUES (?, ?);",
+        [("d1", kb_one), ("d2", kb_two), ("d3", kb_two)],
+    )
+    chunks = [(f"c-one-{i}", kb_one, "d1") for i in range(3)]
+    chunks.extend([(f"c-two-a-{i}", kb_two, "d2") for i in range(5)])
+    chunks.extend([(f"c-two-b-{i}", kb_two, "d3") for i in range(5)])
+    conn.executemany("INSERT INTO document_chunks VALUES (?, ?, ?);", chunks)
+
+    rows = [dict(r) for r in conn.execute(list_sql).fetchall()]
+    by_id = {row["id"]: row for row in rows}
+    assert [row["id"] for row in rows] == [kb_two, kb_one, kb_empty]
+    assert (by_id[kb_empty]["document_count"], by_id[kb_empty]["chunk_count"]) == (0, 0)
+    assert (by_id[kb_one]["document_count"], by_id[kb_one]["chunk_count"]) == (1, 3)
+    assert (by_id[kb_two]["document_count"], by_id[kb_two]["chunk_count"]) == (2, 10)
+
+    single = dict(conn.execute(get_sql, (kb_two,)).fetchone())
+    assert (single["document_count"], single["chunk_count"]) == (2, 10)
+
+    # Deleting 1 doc from kb_two updates relational counts accurately (1 doc, 5 chunks)
+    conn.execute("DELETE FROM documents WHERE id = ?;", ("d2",))
+    after_del = dict(conn.execute(get_sql, (kb_two,)).fetchone())
+    assert (after_del["document_count"], after_del["chunk_count"]) == (1, 5)
+    conn.close()
+
+
+@pytest.mark.anyio
+async def test_db_pool_configuration_includes_check_connection_and_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from psycopg_pool import AsyncConnectionPool
+    from app.db import pool as pool_mod
+
+    await pool_mod.close_db_pool()
+    captured: dict[str, Any] = {}
+
+    class SpyPool:
+        check_connection = AsyncConnectionPool.check_connection
+
+        def __init__(self, **kwargs: Any) -> None:
+            captured["kwargs"] = kwargs
+            self.closed = False
+
+        async def open(self, *, wait: bool, timeout: float) -> None:
+            captured["open"] = {"wait": wait, "timeout": timeout}
+
+        async def close(self) -> None:
+            self.closed = True
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@localhost/agentflow?sslmode=require")
+    monkeypatch.setattr(pool_mod, "AsyncConnectionPool", SpyPool)
+
+    try:
+        active = await pool_mod.get_db_pool()
+        assert active is not None
+        kw = captured["kwargs"]
+        assert kw["check"] is AsyncConnectionPool.check_connection
+        assert kw["min_size"] == pool_mod.DEFAULT_POOL_MIN_SIZE
+        assert kw["max_size"] == pool_mod.DEFAULT_POOL_MAX_SIZE
+        assert kw["max_idle"] == pool_mod.DEFAULT_POOL_MAX_IDLE
+        assert kw["max_lifetime"] == pool_mod.DEFAULT_POOL_MAX_LIFETIME
+        assert kw["reconnect_timeout"] == pool_mod.DEFAULT_POOL_RECONNECT_TIMEOUT
+        assert kw["open"] is False
+        assert captured["open"] == {"wait": True, "timeout": pool_mod.DEFAULT_POOL_TIMEOUT}
+    finally:
+        await pool_mod.close_db_pool()
+
+    # PoolTimeout during open maps safely to 503 DATABASE_UNAVAILABLE without leaking DSN
+    class FailingPool:
+        check_connection = AsyncConnectionPool.check_connection
+
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        async def open(self, **_kwargs: Any) -> None:
+            raise PoolTimeout("secret_dsn_must_not_appear")
+
+        async def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(pool_mod, "AsyncConnectionPool", FailingPool)
+    with pytest.raises(DatabaseServiceError) as exc_info:
+        await pool_mod.get_db_pool()
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.code == "DATABASE_UNAVAILABLE"
+    assert "secret_dsn_must_not_appear" not in exc_info.value.message
+    await pool_mod.close_db_pool()
+
+
+@pytest.mark.anyio
+async def test_batch_chunk_insert_uses_executemany_and_preserves_order() -> None:
+    pool = FakePostgresPool()
+    kb = await create_knowledge_base("Batch KB", db_pool=pool)  # type: ignore[arg-type]
+
+    async def mock_embed(payload: EmbeddingProviderInput) -> list[list[float]]:
+        return [_unit_vector(1.0, float(idx) * 0.05) for idx, _ in enumerate(payload.values)]
+
+    text = ("Segment data block for batch insertion testing. " * 6).encode("utf-8")
+    doc_res = await ingest_document_to_knowledge_base(
+        kb["id"],
+        DocumentInput(content=text, filename="batch.txt", mime_type="text/plain"),
+        chunk_size=50,
+        overlap=0,
+        embed_batch_fn=mock_embed,
+        db_pool=pool,  # type: ignore[arg-type]
+    )
+
+    assert doc_res["chunkCount"] >= 4
+    assert len(pool.executemany_calls) == 1
+    _sql, batch_rows = pool.executemany_calls[0]
+    assert len(batch_rows) == doc_res["chunkCount"]
+    assert [ch["chunk_index"] for ch in pool.document_chunks] == list(range(doc_res["chunkCount"]))
+    assert all(ch["document_id"] == doc_res["id"] for ch in pool.document_chunks)
+
+
+@pytest.mark.anyio
+async def test_ingest_document_offloads_processing_without_blocking_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    from app.ai_core import knowledge_base_service as kb_mod
+
+    pool = FakePostgresPool()
+    kb = await create_knowledge_base("NonBlocking KB", db_pool=pool)  # type: ignore[arg-type]
+    real_process = kb_mod.process_document
+
+    def slow_sync_process(doc_input: DocumentInput, *, chunk_size=None, overlap=None):
+        time.sleep(0.12)
+        return real_process(doc_input, chunk_size=chunk_size, overlap=overlap)
+
+    monkeypatch.setattr(kb_mod, "process_document", slow_sync_process)
+
+    async def mock_embed(payload: EmbeddingProviderInput) -> list[list[float]]:
+        return [_unit_vector(1.0, 0.0) for _ in payload.values]
+
+    ticks = 0
+    done = False
+
+    async def background_ticker() -> None:
+        nonlocal ticks
+        while not done:
+            ticks += 1
+            await asyncio.sleep(0.01)
+
+    async def run_ingest() -> dict[str, Any]:
+        nonlocal done
+        try:
+            return await ingest_document_to_knowledge_base(
+                kb["id"],
+                DocumentInput(content=b"Concurrent async execution check.", filename="nb.txt", mime_type="text/plain"),
+                embed_batch_fn=mock_embed,
+                db_pool=pool,  # type: ignore[arg-type]
+            )
+        finally:
+            done = True
+
+    ingest_res, _ = await asyncio.gather(run_ingest(), background_ticker())
+    assert ingest_res["chunkCount"] == 1
+    assert ticks >= 3
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_POSTGRES_INTEGRATION_TESTS") != "1",
+    reason="Opt-in live PostgreSQL integration test; set RUN_POSTGRES_INTEGRATION_TESTS=1 to run.",
+)
+def test_opt_in_postgres_kb_counts_and_batch_ingest() -> None:
+    import asyncio
+    import sys
+    from app.db.pool import close_db_pool
+
+    async def _run_integration() -> None:
+        if sys.platform == "win32":
+            assert isinstance(asyncio.get_running_loop(), asyncio.SelectorEventLoop)
+
+        await close_db_pool()
+
+        async def deterministic_embed(payload: EmbeddingProviderInput) -> list[list[float]]:
+            return [_unit_vector(1.0, float(idx) * 0.1) for idx, _ in enumerate(payload.values)]
+
+        kb_id: str | None = None
+        try:
+            kb = await create_knowledge_base(
+                f"Phase10.5A-Integration-{uuid.uuid4()}",
+                "Isolated opt-in verification KB",
+            )
+            kb_id = kb["id"]
+
+            # 1. Verify empty KB counts via detail and list services
+            empty_fetched = await get_knowledge_base(kb_id)
+            assert empty_fetched["documentCount"] == 0
+            assert empty_fetched["chunkCount"] == 0
+            empty_listed = {row["id"]: row for row in await list_knowledge_bases()}
+            assert empty_listed[kb_id]["documentCount"] == 0
+            assert empty_listed[kb_id]["chunkCount"] == 0
+
+            # 2. Ingest two documents and verify counts via detail and list services
+            doc1 = await ingest_document_to_knowledge_base(
+                kb_id,
+                DocumentInput(
+                    content=("Alpha section. " * 12).encode("utf-8"),
+                    filename="doc1.txt",
+                    mime_type="text/plain",
+                ),
+                chunk_size=50,
+                overlap=0,
+                embed_batch_fn=deterministic_embed,
+            )
+            doc2 = await ingest_document_to_knowledge_base(
+                kb_id,
+                DocumentInput(
+                    content=("Beta section. " * 12).encode("utf-8"),
+                    filename="doc2.txt",
+                    mime_type="text/plain",
+                ),
+                chunk_size=50,
+                overlap=0,
+                embed_batch_fn=deterministic_embed,
+            )
+            expected_chunks = doc1["chunkCount"] + doc2["chunkCount"]
+            assert doc1["chunkCount"] >= 2
+            assert doc2["chunkCount"] >= 2
+
+            fetched = await get_knowledge_base(kb_id)
+            assert fetched["documentCount"] == 2
+            assert fetched["chunkCount"] == expected_chunks
+            listed = {row["id"]: row for row in await list_knowledge_bases()}
+            assert listed[kb_id]["documentCount"] == 2
+            assert listed[kb_id]["chunkCount"] == expected_chunks
+
+            # 3. Delete one document and verify updated counts
+            await delete_knowledge_base_document(kb_id, doc1["id"])
+            after_first = await get_knowledge_base(kb_id)
+            assert after_first["documentCount"] == 1
+            assert after_first["chunkCount"] == doc2["chunkCount"]
+            listed_after_first = {row["id"]: row for row in await list_knowledge_bases()}
+            assert listed_after_first[kb_id]["documentCount"] == 1
+            assert listed_after_first[kb_id]["chunkCount"] == doc2["chunkCount"]
+
+            # 4. Delete remaining document and verify zero counts
+            await delete_knowledge_base_document(kb_id, doc2["id"])
+            after_second = await get_knowledge_base(kb_id)
+            assert after_second["documentCount"] == 0
+            assert after_second["chunkCount"] == 0
+            listed_after_second = {row["id"]: row for row in await list_knowledge_bases()}
+            assert listed_after_second[kb_id]["documentCount"] == 0
+            assert listed_after_second[kb_id]["chunkCount"] == 0
+        finally:
+            try:
+                if kb_id is not None:
+                    await delete_knowledge_base(kb_id)
+            finally:
+                await close_db_pool()
+
+    loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    with asyncio.Runner(loop_factory=loop_factory) as runner:
+        runner.run(_run_integration())

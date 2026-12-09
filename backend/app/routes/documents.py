@@ -1,3 +1,4 @@
+import asyncio
 import re
 from fastapi import APIRouter, Request
 from ..ai_core.chunking_service import chunk_text
@@ -50,7 +51,8 @@ async def process_document_route(request: Request) -> DocumentProcessResponse:
     )
     overlap = _parse_multipart_int(uploaded.form_fields.get("overlap"), "overlap")
 
-    result = process_document(
+    result = await asyncio.to_thread(
+        process_document,
         DocumentInput(
             content=uploaded.content,
             filename=uploaded.filename,

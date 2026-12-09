@@ -670,4 +670,40 @@ def test_workflow_endpoints_validation_templates_and_execution(
     assert [step["nodeId"] for step in run_body["trace"]] == ["start", "summarize", "finish"]
 
 
+@pytest.mark.anyio
+async def test_documents_process_route_uses_asyncio_to_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    import threading
+    from app.routes import documents as docs_route
 
+    caller_thread_id = threading.get_ident()
+    worker_thread_ids: list[int] = []
+    real_process = docs_route.process_document
+
+    def tracked_process(doc_input, *, chunk_size=None, overlap=None):
+        worker_thread_ids.append(threading.get_ident())
+        return real_process(doc_input, chunk_size=chunk_size, overlap=overlap)
+
+    monkeypatch.setattr(docs_route, "process_document", tracked_process)
+
+    # Invoke the async route handler directly on the active asyncio loop
+    class _FakeUploadRequest:
+        headers = {"content-type": "multipart/form-data; boundary=x"}
+
+    from app.middleware.upload import UploadedDocumentPayload
+
+    async def fake_extract(_request):
+        return UploadedDocumentPayload(
+            content=b"Threaded document processing test.",
+            filename="threaded.txt",
+            mime_type="text/plain",
+            form_fields={},
+        )
+
+    monkeypatch.setattr(docs_route, "extract_single_upload", fake_extract)
+    res = await docs_route.process_document_route(_FakeUploadRequest())  # type: ignore[arg-type]
+    assert res.fileType == "txt"
+    assert len(worker_thread_ids) == 1
+    assert worker_thread_ids[0] != caller_thread_id
