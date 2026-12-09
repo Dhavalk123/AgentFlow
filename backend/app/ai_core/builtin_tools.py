@@ -2,7 +2,7 @@ from typing import Any, Awaitable, Callable
 from .extractor_service import MAX_FIELD_NAME_LENGTH, MAX_FIELDS_COUNT, extract_data
 from .knowledge_base_service import ask_knowledge_base, search_knowledge_base
 from .prompt_service import MAX_PROMPT_LENGTH
-from .prompts.types import SUMMARY_FORMATS, SUMMARY_LENGTHS, TONE_OPTIONS
+from .prompts.types import EXTRACTION_FIELD_TYPES, SUMMARY_FORMATS, SUMMARY_LENGTHS, TONE_OPTIONS
 from .summarizer_service import summarize_text
 from .tool_registry import ToolDefinition, ToolExecutionContext, ToolRegistry
 
@@ -117,6 +117,15 @@ def create_default_tool_registry(
                             "maxLength": MAX_FIELD_NAME_LENGTH,
                         },
                         "description": "List of field names to extract from the text.",
+                    },
+                    "fieldTypes": {
+                        "type": "object",
+                        "maxProperties": MAX_FIELDS_COUNT,
+                        "additionalProperties": {
+                            "type": "string",
+                            "enum": list(EXTRACTION_FIELD_TYPES),
+                        },
+                        "description": "Optional mapping from field name to expected JSON type (string, number, or boolean).",
                     },
                     "tone": {
                         "type": "string",

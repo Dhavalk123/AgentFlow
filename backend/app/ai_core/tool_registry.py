@@ -176,6 +176,49 @@ def _validate_property_value(
             ]
         return list(value)
 
+    if expected_type == "object":
+        if not isinstance(value, dict):
+            raise ToolRegistryError(
+                f'Tool argument "{field_name}" must be a JSON object.',
+                400,
+                "INVALID_TOOL_ARGUMENTS",
+            )
+        max_props = prop_schema.get("maxProperties")
+        if max_props is not None and len(value) > max_props:
+            raise ToolRegistryError(
+                f'Tool argument "{field_name}" cannot contain more than {max_props} entries.',
+                400,
+                "INVALID_TOOL_ARGUMENTS",
+            )
+        obj_props = prop_schema.get("properties")
+        additional_schema = prop_schema.get("additionalProperties", True)
+        validated_obj: dict[str, Any] = {}
+        for raw_key, raw_val in value.items():
+            if not isinstance(raw_key, str) or not raw_key.strip():
+                raise ToolRegistryError(
+                    f'Keys in tool argument "{field_name}" must be non-empty strings.',
+                    400,
+                    "INVALID_TOOL_ARGUMENTS",
+                )
+            key = raw_key.strip()
+            if isinstance(obj_props, dict) and key in obj_props:
+                validated_obj[key] = _validate_property_value(
+                    f"{field_name}.{key}", raw_val, obj_props[key]
+                )
+            elif additional_schema is False:
+                raise ToolRegistryError(
+                    f'Unsupported key "{key}" in tool argument "{field_name}".',
+                    400,
+                    "INVALID_TOOL_ARGUMENTS",
+                )
+            elif isinstance(additional_schema, dict):
+                validated_obj[key] = _validate_property_value(
+                    f"{field_name}.{key}", raw_val, additional_schema
+                )
+            else:
+                validated_obj[key] = raw_val
+        return validated_obj
+
     return value
 
 

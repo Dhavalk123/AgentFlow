@@ -110,6 +110,19 @@ async def test_registry_rejects_unknown_tools_and_invalid_arguments() -> None:
     assert scope_err.value.status_code == 400
     assert scope_err.value.code == "KNOWLEDGE_BASE_SCOPE_REQUIRED"
 
+    # Invalid fieldTypes value in extract_structured_data
+    with pytest.raises(ToolRegistryError) as bad_ft:
+        await default_tool_registry.execute(
+            "extract_structured_data",
+            {
+                "text": "Alice has 4 years experience.",
+                "fields": ["yearsExperience"],
+                "fieldTypes": {"yearsExperience": "date"},
+            },
+        )
+    assert bad_ft.value.status_code == 400
+    assert bad_ft.value.code == "INVALID_TOOL_ARGUMENTS"
+
 
 @pytest.mark.anyio
 async def test_builtin_tools_execute_underlying_services_cleanly() -> None:

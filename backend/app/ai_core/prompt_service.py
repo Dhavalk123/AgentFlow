@@ -71,6 +71,15 @@ def _validate_parameter_value(spec: TemplateParameterSpec, value: Any) -> None:
                 400,
                 "INVALID_PARAMETERS",
             )
+        return
+
+    if spec.type == "object":
+        if not isinstance(value, dict):
+            raise PromptServiceError(
+                f'Parameter "{spec.name}" must be a JSON object.',
+                400,
+                "INVALID_PARAMETERS",
+            )
 
 
 def _validate_parameters_for_template(

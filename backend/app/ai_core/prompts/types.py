@@ -13,6 +13,9 @@ SummaryOutputFormat = Literal["paragraph", "bullets"]
 EXTRACTION_FORMATS: tuple[str, ...] = ("json", "markdown", "bullets")
 ExtractionOutputFormat = Literal["json", "markdown", "bullets"]
 
+EXTRACTION_FIELD_TYPES: tuple[str, ...] = ("string", "number", "boolean")
+ExtractionFieldType = Literal["string", "number", "boolean"]
+
 GENERAL_FORMATS: tuple[str, ...] = ("text", "bullets", "json")
 GeneralOutputFormat = Literal["text", "bullets", "json"]
 
@@ -28,7 +31,7 @@ class RenderedPrompt:
 @dataclass(frozen=True)
 class TemplateParameterSpec:
     name: str
-    type: Literal["string", "string[]", "enum"]
+    type: Literal["string", "string[]", "enum", "object"]
     required: bool
     description: str
     allowed_values: tuple[str, ...] | None = None

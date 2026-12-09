@@ -66,3 +66,7 @@ class ToolRegistryError(ServiceError):
 class AgentServiceError(ServiceError):
     """Error raised for invalid agent inputs, unsafe tool calls, or execution failures."""
 
+
+class WorkflowServiceError(ServiceError):
+    """Error raised for invalid workflow definitions, references, conditions, or execution."""
+

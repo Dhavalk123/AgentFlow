@@ -44,7 +44,7 @@ class GenerateTextResponse(BaseModel):
 
 class TemplateParameterSchema(BaseModel):
     name: str
-    type: Literal["string", "string[]", "enum"]
+    type: Literal["string", "string[]", "enum", "object"]
     required: bool
     description: str
     allowedValues: list[str] | None = None
@@ -142,6 +142,11 @@ class ExtractRequest(BaseModel):
                     "total_amount",
                     "shipping_tracking",
                 ],
+                "fieldTypes": {
+                    "order_id": "string",
+                    "customer_name": "string",
+                    "total_amount": "number",
+                },
                 "tone": "concise",
             }
         },
@@ -151,6 +156,10 @@ class ExtractRequest(BaseModel):
     fields: list[StrictStr] = Field(
         ...,
         description="List of field names to extract (1 to 25 unique safe names).",
+    )
+    fieldTypes: dict[StrictStr, Literal["string", "number", "boolean"]] | None = Field(
+        default=None,
+        description="Optional mapping from requested field names to native JSON types (string, number, boolean).",
     )
     tone: Literal["neutral", "professional", "casual", "concise"] | None = Field(
         default=None,
@@ -628,6 +637,201 @@ class AgentRunResponse(BaseModel):
     trace: list[AgentTraceStepSchema]
 
 
+class WorkflowPositionSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x: StrictInt | StrictFloat
+    y: StrictInt | StrictFloat
+
+
+class WorkflowRetryPolicySchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    maxRetries: StrictInt = Field(
+        default=0,
+        description="Additional retry count for eligible transient errors (0 to 2, default 0).",
+    )
+
+
+class WorkflowNodeSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: StrictStr = Field(..., description="Unique node identifier.")
+    type: Literal["input", "tool", "agent", "condition", "output"] = Field(
+        ..., description="Workflow node type."
+    )
+    label: StrictStr | None = Field(default=None, description="Optional visual display label.")
+    position: WorkflowPositionSchema | None = Field(
+        default=None, description="Optional UI canvas coordinates for future visual editor."
+    )
+    config: dict[str, Any] = Field(
+        default_factory=dict, description="Node-type-specific configuration."
+    )
+    retry: WorkflowRetryPolicySchema | None = Field(
+        default=None, description="Optional bounded retry policy for tool and agent nodes."
+    )
+
+
+class WorkflowEdgeSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: StrictStr | None = Field(default=None, description="Optional edge identifier.")
+    source: StrictStr = Field(..., description="Source node ID.")
+    target: StrictStr = Field(..., description="Target node ID.")
+    condition: Literal["true", "false"] | None = Field(
+        default=None,
+        description='Required branch selector ("true" or "false") when source is a condition node.',
+    )
+
+
+_EXAMPLE_WORKFLOW_DEFINITION: dict[str, Any] = {
+    "name": "Text Summarization Workflow",
+    "description": "Summarize supplied text into concise bullet points.",
+    "entryNode": "start",
+    "nodes": [
+        {
+            "id": "start",
+            "type": "input",
+            "config": {"requiredFields": ["text"]},
+        },
+        {
+            "id": "summarize",
+            "type": "tool",
+            "config": {
+                "toolName": "summarize_text",
+                "arguments": {
+                    "text": "{{input.text}}",
+                    "length": "short",
+                    "tone": "concise",
+                    "format": "bullets",
+                },
+            },
+            "retry": {"maxRetries": 1},
+        },
+        {
+            "id": "finish",
+            "type": "output",
+            "config": {
+                "outputs": {
+                    "summary": "{{nodes.summarize.output.summary}}",
+                    "model": "{{nodes.summarize.output.model}}",
+                }
+            },
+        },
+    ],
+    "edges": [
+        {"source": "start", "target": "summarize"},
+        {"source": "summarize", "target": "finish"},
+    ],
+}
+
+
+class WorkflowDefinitionSchema(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"example": _EXAMPLE_WORKFLOW_DEFINITION},
+    )
+
+    name: StrictStr = Field(..., description="Workflow name (max 120 characters).")
+    description: StrictStr | None = Field(
+        default=None, description="Optional workflow description (max 1,000 characters)."
+    )
+    entryNode: StrictStr = Field(..., description='Unique ID of the "input" entry node.')
+    knowledgeBaseId: StrictStr | None = Field(
+        default=None,
+        description="Optional knowledge base UUID scoping all KB tools and agents in this workflow.",
+    )
+    nodes: list[WorkflowNodeSchema] = Field(..., description="Workflow nodes (1 to 20).")
+    edges: list[WorkflowEdgeSchema] = Field(default_factory=list, description="Directed edges (max 40).")
+
+
+class WorkflowValidateResponse(BaseModel):
+    valid: bool
+    name: str
+    entryNode: str
+    knowledgeBaseId: str | None
+    nodeCount: int
+    edgeCount: int
+    reachableNodes: list[str]
+    warnings: list[str]
+
+
+class WorkflowRunRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "workflow": _EXAMPLE_WORKFLOW_DEFINITION,
+                "inputs": {
+                    "text": (
+                        "AgentFlow provides a modular AI platform with document processing, "
+                        "vector search, persistent knowledge bases, tool calling, and deterministic workflows."
+                    )
+                },
+            }
+        },
+    )
+
+    workflow: WorkflowDefinitionSchema = Field(..., description="Workflow DAG definition to execute.")
+    inputs: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Initial workflow inputs resolved via {{input.<field>}} references.",
+    )
+
+
+class WorkflowErrorSchema(BaseModel):
+    code: str
+    message: str
+
+
+class WorkflowAgentMetadataSchema(BaseModel):
+    status: str | None = None
+    model: str | None = None
+    stepsExecuted: int | None = None
+    totalToolCalls: int | None = None
+    sourceReferences: list[str] = Field(default_factory=list)
+
+
+class WorkflowNodeTraceSchema(BaseModel):
+    nodeId: str
+    nodeType: Literal["input", "tool", "agent", "condition", "output"]
+    status: Literal["completed", "failed", "timed_out"]
+    attemptCount: int
+    durationMs: int
+    inputSummary: str | None = None
+    outputSummary: str | None = None
+    selectedBranch: Literal["true", "false"] | None = None
+    agentMetadata: WorkflowAgentMetadataSchema | None = None
+    error: WorkflowErrorSchema | None = None
+
+
+class WorkflowRunResponse(BaseModel):
+    status: Literal["completed", "failed", "timed_out"]
+    workflowName: str
+    knowledgeBaseId: str | None
+    finalOutput: dict[str, Any] | None
+    executedNodes: int
+    durationMs: int
+    sources: list[AgentSourceSchema]
+    sourceReferences: list[str]
+    error: WorkflowErrorSchema | None = None
+    trace: list[WorkflowNodeTraceSchema]
+
+
+class WorkflowTemplateSchema(BaseModel):
+    id: str
+    title: str
+    description: str
+    requiredInputs: list[str]
+    requiresKnowledgeBase: bool
+    definition: WorkflowDefinitionSchema
+
+
+class WorkflowTemplateListResponse(BaseModel):
+    templates: list[WorkflowTemplateSchema]
+    totalTemplates: int
+
+
 DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
     "requestBody": {
         "required": True,
@@ -674,5 +878,6 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Knowledge Bases", "description": "Persistent knowledge bases, document ingestion, semantic search, and grounded RAG."},
     {"name": "Tools", "description": "Discovery of registered AI tool definitions and input schemas."},
     {"name": "Agents", "description": "Bounded Gemini function-calling agent execution with trace output."},
+    {"name": "Workflows", "description": "Deterministic DAG workflow validation, templates, and execution engine."},
 ]
 

@@ -200,6 +200,9 @@ def map_provider_error(error: Exception) -> LLMServiceError:
 async def generate_ai_response(
     prompt: str,
     system_instruction: str | None = None,
+    *,
+    response_mime_type: str | None = None,
+    response_json_schema: dict[str, Any] | None = None,
 ) -> LLMResponse:
     """Generates text using Google Gemini via the official google-genai Python SDK."""
     trimmed_prompt, trimmed_system = _validate_inputs(prompt, system_instruction)
@@ -212,11 +215,14 @@ async def generate_ai_response(
     )
 
     try:
-        config = (
-            genai_types.GenerateContentConfig(system_instruction=trimmed_system)
-            if trimmed_system
-            else None
-        )
+        config_kwargs: dict[str, Any] = {}
+        if trimmed_system:
+            config_kwargs["system_instruction"] = trimmed_system
+        if response_mime_type:
+            config_kwargs["response_mime_type"] = response_mime_type
+        if response_json_schema is not None:
+            config_kwargs["response_json_schema"] = response_json_schema
+        config = genai_types.GenerateContentConfig(**config_kwargs) if config_kwargs else None
         response = await client.aio.models.generate_content(
             model=model_name,
             contents=trimmed_prompt,

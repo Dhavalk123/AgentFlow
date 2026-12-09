@@ -80,6 +80,17 @@ def test_llm_summarize_extract_validation_endpoints() -> None:
     assert ext_res.status_code == 400
     assert ext_res.json()["code"] == "INVALID_PARAMETERS"
 
+    ext_bad_type = client.post(
+        "/api/extract",
+        json={
+            "text": "Alice has 5 years.",
+            "fields": ["yearsExperience"],
+            "fieldTypes": {"yearsExperience": "float"},
+        },
+    )
+    assert ext_bad_type.status_code == 400
+    assert ext_bad_type.json()["code"] == "INVALID_PARAMETERS"
+
 
 def test_documents_chunk_and_process_endpoints() -> None:
     chunk_res = client.post(
@@ -579,5 +590,84 @@ def test_tools_and_agent_run_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     err_res = client.post("/api/agents/run", json={"task": "Run check"})
     assert err_res.status_code == 503
     assert err_res.json()["code"] == "PROVIDER_UNAVAILABLE"
+
+
+def test_workflow_endpoints_validation_templates_and_execution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    templates_res = client.get("/api/workflows/templates")
+    assert templates_res.status_code == 200
+    templates_body = templates_res.json()
+    assert templates_body["totalTemplates"] == 3
+    assert [t["id"] for t in templates_body["templates"]] == [
+        "text-summarization",
+        "candidate-screening",
+        "kb-research-summary",
+    ]
+
+    seq_def = templates_body["templates"][0]["definition"]
+
+    val_res = client.post("/api/workflows/validate", json=seq_def)
+    assert val_res.status_code == 200
+    val_body = val_res.json()
+    assert val_body["valid"] is True
+    assert val_body["nodeCount"] == 3
+    assert val_body["edgeCount"] == 2
+
+    # Invalid workflow (cycle) -> 400 WORKFLOW_CYCLE_DETECTED
+    cyclic_def = {
+        "name": "Cyclic",
+        "entryNode": "start",
+        "nodes": [
+            {"id": "start", "type": "input", "config": {}},
+            {"id": "t1", "type": "tool", "config": {"toolName": "summarize_text", "arguments": {"text": "hi"}}},
+            {"id": "end", "type": "output", "config": {"outputs": {"x": "1"}}},
+        ],
+        "edges": [
+            {"source": "start", "target": "t1"},
+            {"source": "t1", "target": "start"},
+        ],
+    }
+    bad_val = client.post("/api/workflows/validate", json=cyclic_def)
+    assert bad_val.status_code == 400
+    assert bad_val.json()["code"] in ("INVALID_WORKFLOW_EDGE", "WORKFLOW_CYCLE_DETECTED")
+
+    # Missing required workflow input -> 400 INVALID_WORKFLOW_INPUT
+    missing_input_run = client.post(
+        "/api/workflows/run",
+        json={"workflow": seq_def, "inputs": {}},
+    )
+    assert missing_input_run.status_code == 400
+    assert missing_input_run.json()["code"] == "INVALID_WORKFLOW_INPUT"
+
+    # Mocked execution of POST /api/workflows/run through FastAPI route
+    async def mock_summarize_in_route(params):
+        return {
+            "summary": "Concise bullet summary.",
+            "model": "gemini-2.5-flash",
+            "originalWordCount": 8,
+            "summaryWordCount": 3,
+            "reductionPercentage": 62.5,
+        }
+
+    from app.ai_core.builtin_tools import create_default_tool_registry
+
+    mock_registry = create_default_tool_registry(summarize_fn=mock_summarize_in_route)
+    monkeypatch.setattr("app.engine.workflow_service.default_tool_registry", mock_registry)
+
+    run_res = client.post(
+        "/api/workflows/run",
+        json={
+            "workflow": seq_def,
+            "inputs": {"text": "AgentFlow executes validated deterministic DAG workflows."},
+        },
+    )
+    assert run_res.status_code == 200
+    run_body = run_res.json()
+    assert run_body["status"] == "completed"
+    assert run_body["executedNodes"] == 3
+    assert run_body["finalOutput"]["summary"] == "Concise bullet summary."
+    assert [step["nodeId"] for step in run_body["trace"]] == ["start", "summarize", "finish"]
+
 
 

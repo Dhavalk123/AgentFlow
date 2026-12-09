@@ -5,11 +5,12 @@ from typing import Any, Awaitable, Callable, Sequence
 from .errors import ExtractorServiceError, PromptServiceError
 from .llm_service import LLMResponse, generate_ai_response
 from .prompt_service import render_prompt
+from .prompts.types import EXTRACTION_FIELD_TYPES
 
 MAX_FIELDS_COUNT = 25
 MAX_FIELD_NAME_LENGTH = 64
 UNSAFE_FIELD_NAMES = frozenset({"__proto__", "constructor", "prototype"})
-ALLOWED_PARAM_KEYS = frozenset({"text", "fields", "tone"})
+ALLOWED_PARAM_KEYS = frozenset({"text", "fields", "fieldTypes", "tone"})
 _SINGLE_MARKDOWN_JSON_BLOCK = re.compile(
     r"^```(?:json|JSON)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$"
 )
@@ -103,6 +104,76 @@ def _validate_field_names(raw_fields: Any) -> list[str]:
     return normalized
 
 
+def _validate_field_types(
+    raw_field_types: Any, requested_fields: Sequence[str]
+) -> dict[str, str]:
+    if raw_field_types is None:
+        return {}
+    if not isinstance(raw_field_types, dict):
+        raise PromptServiceError(
+            'Parameter "fieldTypes" must be a JSON object mapping field names to types.',
+            400,
+            "INVALID_PARAMETERS",
+        )
+
+    requested_set = set(requested_fields)
+    normalized: dict[str, str] = {}
+    for raw_field, raw_type in raw_field_types.items():
+        if not isinstance(raw_field, str) or not raw_field.strip():
+            raise PromptServiceError(
+                'Keys in "fieldTypes" must be non-empty requested field names.',
+                400,
+                "INVALID_PARAMETERS",
+            )
+        field_name = raw_field.strip()
+        if field_name in UNSAFE_FIELD_NAMES or field_name not in requested_set:
+            raise PromptServiceError(
+                f'Field "{field_name}" in "fieldTypes" must be included in "fields".',
+                400,
+                "INVALID_PARAMETERS",
+            )
+        if not isinstance(raw_type, str) or raw_type.strip() not in EXTRACTION_FIELD_TYPES:
+            raise PromptServiceError(
+                f'Unsupported field type "{raw_type}" for field "{field_name}". Allowed types: {", ".join(EXTRACTION_FIELD_TYPES)}.',
+                400,
+                "INVALID_PARAMETERS",
+            )
+        normalized[field_name] = raw_type.strip()
+
+    return normalized
+
+
+def _build_extraction_json_schema(
+    requested_fields: Sequence[str], field_types: dict[str, str]
+) -> dict[str, Any]:
+    """Builds a Gemini-compatible JSON Schema enforcing requested native field types."""
+    properties: dict[str, Any] = {}
+    for field in requested_fields:
+        expected_type = field_types.get(field)
+        if expected_type in EXTRACTION_FIELD_TYPES:
+            properties[field] = {"type": [expected_type, "null"]}
+        else:
+            properties[field] = {
+                "anyOf": [
+                    {"type": "string"},
+                    {"type": "number"},
+                    {"type": "boolean"},
+                    {
+                        "type": "array",
+                        "items": {"type": ["string", "number", "boolean", "null"]},
+                    },
+                    {"type": "null"},
+                ]
+            }
+
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(requested_fields),
+        "additionalProperties": False,
+    }
+
+
 def _validate_extraction_input(raw_params: Any) -> dict[str, Any]:
     if not isinstance(raw_params, dict):
         raise PromptServiceError(
@@ -120,11 +191,16 @@ def _validate_extraction_input(raw_params: Any) -> dict[str, Any]:
         )
 
     normalized_fields = _validate_field_names(raw_params.get("fields"))
+    normalized_types = _validate_field_types(
+        raw_params.get("fieldTypes"), normalized_fields
+    )
 
     validated: dict[str, Any] = {
         "text": raw_params.get("text"),
         "fields": normalized_fields,
     }
+    if normalized_types:
+        validated["fieldTypes"] = normalized_types
     if "tone" in raw_params and raw_params["tone"] is not None:
         validated["tone"] = raw_params["tone"]
     return validated
@@ -157,10 +233,28 @@ def parse_extraction_json(raw_text: str) -> dict[str, Any]:
     return parsed
 
 
+def _matches_expected_type(value: Any, expected_type: str) -> bool:
+    if value is None:
+        return True
+    if expected_type == "string":
+        return isinstance(value, str)
+    if expected_type == "number":
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+        )
+    if expected_type == "boolean":
+        return isinstance(value, bool)
+    return False
+
+
 def validate_extracted_output(
-    parsed: dict[str, Any], requested_fields: Sequence[str]
+    parsed: dict[str, Any],
+    requested_fields: Sequence[str],
+    field_types: dict[str, str] | None = None,
 ) -> dict[str, ExtractedValue]:
-    """Validates exact requested keys and primitive / primitive-array value types."""
+    """Validates exact requested keys, primitive/array shapes, and optional native field types."""
     requested_set = set(requested_fields)
     actual_keys = list(parsed.keys())
 
@@ -179,11 +273,17 @@ def validate_extracted_output(
         )
 
     validated_data: dict[str, ExtractedValue] = {}
+    type_map = field_types or {}
     for field in requested_fields:
         value = parsed[field]
         if not _is_valid_extracted_value(value):
             raise ExtractorServiceError(
                 f'AI output field "{field}" has an unsupported value type. Only primitives and primitive arrays are supported.'
+            )
+        expected_type = type_map.get(field)
+        if expected_type is not None and not _matches_expected_type(value, expected_type):
+            raise ExtractorServiceError(
+                f'AI output field "{field}" must be a native JSON {expected_type} or null.'
             )
         validated_data[field] = value
 
@@ -197,12 +297,25 @@ async def extract_data(
     """Extracts requested fields as JSON using the extraction template and LLM service."""
     validated = _validate_extraction_input(params)
     rendered = render_prompt("extraction", {**validated, "format": "json"})
+    field_types: dict[str, str] = validated.get("fieldTypes") or {}
 
-    generator = generate_fn or generate_ai_response
-    llm_response = await generator(rendered.prompt, rendered.system_instruction)
+    if generate_fn is not None:
+        llm_response = await generate_fn(rendered.prompt, rendered.system_instruction)
+    else:
+        schema = (
+            _build_extraction_json_schema(validated["fields"], field_types)
+            if field_types
+            else None
+        )
+        llm_response = await generate_ai_response(
+            rendered.prompt,
+            rendered.system_instruction,
+            response_mime_type="application/json",
+            response_json_schema=schema,
+        )
 
     parsed_object = parse_extraction_json(llm_response.text)
-    data = validate_extracted_output(parsed_object, validated["fields"])
+    data = validate_extracted_output(parsed_object, validated["fields"], field_types)
 
     missing_fields = [field for field in validated["fields"] if data[field] is None]
     extracted_fields = len(validated["fields"]) - len(missing_fields)
