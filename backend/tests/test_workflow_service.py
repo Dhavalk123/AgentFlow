@@ -611,7 +611,9 @@ async def test_nested_agent_receives_remaining_budget_preserves_metadata_and_blo
     assert downstream_called is False
     assert partial_fail_res["status"] == "failed"
     assert partial_fail_res["error"]["code"] == "PROVIDER_UNAVAILABLE"
-    assert partial_fail_res["sourceReferences"] == ["[Source 1]"]
+    assert partial_fail_res["sources"][0]["filename"] == "policy.txt"
+    assert partial_fail_res["sources"][0]["cited"] is False
+    assert partial_fail_res["sourceReferences"] == []
     agent_step_trace = partial_fail_res["trace"][1]
     assert agent_step_trace["status"] == "failed"
     assert agent_step_trace["attemptCount"] == 1
@@ -673,3 +675,441 @@ async def test_nested_agent_receives_remaining_budget_preserves_metadata_and_blo
     assert downstream_called is False
     assert wf_timeout_res["status"] == "timed_out"
     assert wf_timeout_res["error"]["code"] == "WORKFLOW_TIMEOUT"
+
+
+@pytest.mark.anyio
+async def test_workflow_aggregates_multi_node_and_nested_agent_citations_without_collisions() -> None:
+    kb_id = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+
+    async def mock_search(_scoped_id, _params):
+        return {
+            "totalResults": 2,
+            "results": [
+                {"chunkId": "c1", "documentId": "d1", "filename": "f1.txt", "chunkIndex": 0, "score": 0.75, "text": "Uncited 1"},
+                {"chunkId": "c2", "documentId": "d1", "filename": "f2.txt", "chunkIndex": 1, "score": 0.85, "text": "Shared 2"},
+            ],
+        }
+
+    async def mock_ask(_scoped_id, _params):
+        # Local [Source 1] refers to c2 (cited=True); c3 is uncited
+        return {
+            "knowledgeBaseId": kb_id,
+            "answer": "Fact from ask node [Source 1].",
+            "sources": [
+                {"id": 1, "chunkId": "c2", "documentId": "d1", "filename": "f2.txt", "chunkIndex": 1, "score": 0.90, "reference": "[Source 1]", "cited": True},
+                {"id": 2, "chunkId": "c3", "documentId": "d2", "filename": "f3.txt", "chunkIndex": 0, "score": 0.70, "reference": "[Source 2]", "cited": False},
+            ],
+            "sourceReferences": ["[Source 1]"],
+            "retrievedChunks": 2,
+            "usedChunks": 2,
+            "contextCharacterCount": 40,
+            "model": "mock-gemini",
+            "insufficientContext": False,
+        }
+
+    async def mock_agent(payload, *, max_duration_seconds: float):
+        # Agent locally cites c4 as [Source 1] and passes c2 as cited=False (must NOT overwrite True!)
+        return {
+            "answer": "Agent conclusion [Source 1].",
+            "status": "completed",
+            "model": "mock-gemini",
+            "knowledgeBaseId": kb_id,
+            "stepsExecuted": 2,
+            "totalToolCalls": 1,
+            "durationMs": 20,
+            "sources": [
+                {"chunkId": "c4", "documentId": "d3", "filename": "f4.txt", "chunkIndex": 0, "score": 0.94, "reference": "[Source 1]", "cited": True},
+                {"chunkId": "c2", "documentId": "d1", "filename": "f2.txt", "chunkIndex": 1, "score": 0.80, "reference": "[Source 2]", "cited": False},
+            ],
+            "sourceReferences": ["[Source 1]"],
+            "trace": [
+                {
+                    "step": 1,
+                    "iteration": 1,
+                    "toolName": "ask_knowledge_base",
+                    "arguments": {"question": payload["task"]},
+                    "status": "completed",
+                    "resultSummary": "Agent conclusion [Source 1].",
+                    "durationMs": 10,
+                    "error": None,
+                }
+            ],
+        }
+
+    reg = create_default_tool_registry(kb_search_fn=mock_search, kb_ask_fn=mock_ask)
+    wf = {
+        "name": "Multi-Source Citation Workflow",
+        "entryNode": "start",
+        "knowledgeBaseId": kb_id,
+        "nodes": [
+            {"id": "start", "type": "input", "config": {"requiredFields": ["q"]}},
+            {"id": "step_search", "type": "tool", "config": {"toolName": "search_knowledge_base", "arguments": {"query": "{{input.q}}"}}},
+            {"id": "step_ask", "type": "tool", "config": {"toolName": "ask_knowledge_base", "arguments": {"question": "{{input.q}}"}}},
+            {"id": "step_agent", "type": "agent", "config": {"task": "Verify {{nodes.step_ask.output.answer}}"}},
+            {
+                "id": "finish",
+                "type": "output",
+                "config": {
+                    "outputs": {
+                        "askAnswer": "{{nodes.step_ask.output.answer}}",
+                        "agentAnswer": "{{nodes.step_agent.output.answer}}",
+                    }
+                },
+            },
+        ],
+        "edges": [
+            {"source": "start", "target": "step_search"},
+            {"source": "step_search", "target": "step_ask"},
+            {"source": "step_ask", "target": "step_agent"},
+            {"source": "step_agent", "target": "finish"},
+        ],
+    }
+
+    res = await run_workflow(
+        wf,
+        {"q": "annual leave"},
+        registry=reg,
+        agent_runner=mock_agent,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+    )
+    assert res["status"] == "completed"
+    # Node outputs and finalOutput are remapped into workflow-wide citation numbering
+    assert res["finalOutput"]["askAnswer"] == "Fact from ask node [Source 2]."
+    assert res["finalOutput"]["agentAnswer"] == "Agent conclusion [Source 4]."
+    # Nested agentMetadata sourceReferences & KB trace summaries match workflow-wide IDs
+    agent_step_meta = res["trace"][3]["agentMetadata"]
+    assert agent_step_meta["sourceReferences"] == ["[Source 4]"]
+    assert agent_step_meta["trace"][0]["resultSummary"] == "Agent conclusion [Source 4]."
+    # Workflow-level sources are deduplicated by chunkId with unique references, preserving True cited flags
+    assert [s["chunkId"] for s in res["sources"]] == ["c1", "c2", "c3", "c4"]
+    assert [s["reference"] for s in res["sources"]] == ["[Source 1]", "[Source 2]", "[Source 3]", "[Source 4]"]
+    assert [s["cited"] for s in res["sources"]] == [False, True, False, True]
+    assert res["sources"][1]["score"] == 0.90  # Highest score kept on c2
+    # Only cited sources (c2 -> Source 2, c4 -> Source 4) appear in workflow sourceReferences
+    assert res["sourceReferences"] == ["[Source 2]", "[Source 4]"]
+
+
+@pytest.mark.anyio
+async def test_workflow_two_rag_nodes_remaps_colliding_source_1_for_downstream_and_final_output() -> None:
+    kb_id = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+    ask_calls: list[str] = []
+    summarized_inputs: list[str] = []
+
+    raw_leave_output = {
+        "knowledgeBaseId": kb_id,
+        "answer": "Annual paid leave is 20 days per year [Source 1].",
+        "sources": [
+            {
+                "id": 1,
+                "reference": "[Source 1]",
+                "chunkId": "chunk-leave-0",
+                "documentId": "doc-1",
+                "filename": "handbook.txt",
+                "chunkIndex": 0,
+                "score": 0.91,
+                "cited": True,
+                "text": "Annual paid leave: 20 days.",
+            }
+        ],
+        "sourceReferences": ["[Source 1]"],
+        "retrievedChunks": 1,
+        "usedChunks": 1,
+        "contextCharacterCount": 27,
+        "model": "mock-gemini",
+        "insufficientContext": False,
+    }
+    raw_benefits_output = {
+        "knowledgeBaseId": kb_id,
+        "answer": "Benefits include health insurance and learning allowance [Source 1]; see data source 1 for HR portal.",
+        "sources": [
+            {
+                "id": 1,
+                "reference": "[Source 1]",
+                "chunkId": "chunk-benefits-2",
+                "documentId": "doc-1",
+                "filename": "handbook.txt",
+                "chunkIndex": 2,
+                "score": 0.89,
+                "cited": True,
+                "text": "Health insurance and learning allowance details.",
+            }
+        ],
+        "sourceReferences": ["[Source 1]"],
+        "citationMapping": [{"id": 1, "reference": "[Source 1]", "chunkId": "chunk-benefits-2"}],
+        "retrievedChunks": 1,
+        "usedChunks": 1,
+        "contextCharacterCount": 48,
+        "model": "mock-gemini",
+        "insufficientContext": False,
+    }
+
+    async def mock_ask(_scoped_id, params):
+        q = params["question"]
+        ask_calls.append(q)
+        return raw_leave_output if "leave" in q.lower() else raw_benefits_output
+
+    async def mock_summarize(params):
+        summarized_inputs.append(params["text"])
+        return {
+            "summary": f"Digest: {params['text']}",
+            "originalCharacters": len(params["text"]),
+            "summaryCharacters": len(params["text"]) + 8,
+            "reductionPercentage": 0,
+            "model": "mock-gemini",
+        }
+
+    reg = create_default_tool_registry(summarize_fn=mock_summarize, kb_ask_fn=mock_ask)
+
+    wf = {
+        "name": "Leave and Benefits Sequential Workflow",
+        "entryNode": "start",
+        "knowledgeBaseId": kb_id,
+        "nodes": [
+            {"id": "start", "type": "input", "config": {"requiredFields": ["leaveQ", "benefitsQ"]}},
+            {"id": "leave_qa", "type": "tool", "config": {"toolName": "ask_knowledge_base", "arguments": {"question": "{{input.leaveQ}}", "topK": 1}}},
+            {"id": "benefits_qa", "type": "tool", "config": {"toolName": "ask_knowledge_base", "arguments": {"question": "{{input.benefitsQ}}", "topK": 1}}},
+            {"id": "digest", "type": "tool", "config": {"toolName": "summarize_text", "arguments": {"text": "{{nodes.benefits_qa.output.answer}}"}}},
+            {
+                "id": "finish",
+                "type": "output",
+                "config": {
+                    "outputs": {
+                        "leaveAnswer": "{{nodes.leave_qa.output.answer}}",
+                        "leaveReferences": "{{nodes.leave_qa.output.sourceReferences}}",
+                        "benefitsAnswer": "{{nodes.benefits_qa.output.answer}}",
+                        "benefitsReferences": "{{nodes.benefits_qa.output.sourceReferences}}",
+                        "benefitsCitationMapping": "{{nodes.benefits_qa.output.citationMapping}}",
+                        "benefitsSourceId": "{{nodes.benefits_qa.output.sources.0.id}}",
+                        "digestSummary": "{{nodes.digest.output.summary}}",
+                    }
+                },
+            },
+        ],
+        "edges": [
+            {"source": "start", "target": "leave_qa"},
+            {"source": "leave_qa", "target": "benefits_qa"},
+            {"source": "benefits_qa", "target": "digest"},
+            {"source": "digest", "target": "finish"},
+        ],
+    }
+
+    res = await run_workflow(
+        wf,
+        {"leaveQ": "What is the annual leave?", "benefitsQ": "What are the benefits?"},
+        registry=reg,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+    )
+
+    assert res["status"] == "completed"
+    # Original input dicts returned by tools must remain unmutated
+    assert raw_benefits_output["answer"].startswith("Benefits include health insurance and learning allowance [Source 1]")
+    assert raw_benefits_output["sourceReferences"] == ["[Source 1]"]
+
+    # Expected workflow-remapped outputs
+    assert res["finalOutput"]["leaveAnswer"] == "Annual paid leave is 20 days per year [Source 1]."
+    assert res["finalOutput"]["leaveReferences"] == ["[Source 1]"]
+    assert (
+        res["finalOutput"]["benefitsAnswer"]
+        == "Benefits include health insurance and learning allowance [Source 2]; see data source 1 for HR portal."
+    )
+    assert res["finalOutput"]["benefitsReferences"] == ["[Source 2]"]
+    assert res["finalOutput"]["benefitsSourceId"] == 2
+    assert res["finalOutput"]["benefitsCitationMapping"] == [
+        {"id": 2, "reference": "[Source 2]", "chunkId": "chunk-benefits-2"}
+    ]
+    # Downstream summarize_text node received the remapped [Source 2] answer!
+    assert summarized_inputs == [
+        "Benefits include health insurance and learning allowance [Source 2]; see data source 1 for HR portal."
+    ]
+    assert "[Source 2]" in res["finalOutput"]["digestSummary"]
+    assert "data source 1" in res["finalOutput"]["digestSummary"]
+
+    assert [s["chunkIndex"] for s in res["sources"]] == [0, 2]
+    assert [s["reference"] for s in res["sources"]] == ["[Source 1]", "[Source 2]"]
+    assert [s["cited"] for s in res["sources"]] == [True, True]
+    assert res["sourceReferences"] == ["[Source 1]", "[Source 2]"]
+
+
+@pytest.mark.anyio
+async def test_workflow_repeated_chunk_and_non_cascading_swap_remapping() -> None:
+    kb_id = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    call_idx = 0
+
+    async def mock_ask(_scoped_id, _params):
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 1:
+            # Establishes global Source 1 = c1, Source 2 = c2
+            return {
+                "knowledgeBaseId": kb_id,
+                "answer": "Initial facts [Source 1] and [Source 2].",
+                "sources": [
+                    {"id": 1, "reference": "[Source 1]", "chunkId": "c1", "documentId": "d1", "filename": "a.txt", "chunkIndex": 0, "score": 0.80, "cited": True},
+                    {"id": 2, "reference": "[Source 2]", "chunkId": "c2", "documentId": "d1", "filename": "a.txt", "chunkIndex": 1, "score": 0.70, "cited": False},
+                ],
+                "sourceReferences": ["[Source 1]"],
+            }
+        # Reuses c2 locally as Source 1 (-> global 2) and c1 locally as Source 2 (-> global 1),
+        # plus new chunk c3 as Source 3 (-> global 3). Mapping {1: 2, 2: 1, 3: 3} must NOT cascade!
+        return {
+            "knowledgeBaseId": kb_id,
+            "answer": "Swapped compare [Source 1] with [Source 2] and paired [Source 1, Source 2] plus [Source 3].",
+            "sources": [
+                {"id": 1, "reference": "[Source 1]", "chunkId": "c2", "documentId": "d1", "filename": "a.txt", "chunkIndex": 1, "score": 0.92, "cited": True},
+                {"id": 2, "reference": "[Source 2]", "chunkId": "c1", "documentId": "d1", "filename": "a.txt", "chunkIndex": 0, "score": 0.85, "cited": True},
+                {"id": 3, "reference": "[Source 3]", "chunkId": "c3", "documentId": "d2", "filename": "b.txt", "chunkIndex": 0, "score": 0.75, "cited": False},
+            ],
+            "sourceReferences": ["[Source 1]", "[Source 2]"],
+            "citationMapping": {
+                "[Source 1]": {"chunkId": "c2", "reference": "[Source 1]"},
+                "[Source 2]": {"chunkId": "c1", "reference": "[Source 2]"},
+            },
+        }
+
+    reg = create_default_tool_registry(kb_ask_fn=mock_ask)
+    wf = {
+        "name": "Repeated Chunk and Non-Cascading Swap",
+        "entryNode": "start",
+        "knowledgeBaseId": kb_id,
+        "nodes": [
+            {"id": "start", "type": "input", "config": {"requiredFields": ["q"]}},
+            {"id": "step_1", "type": "tool", "config": {"toolName": "ask_knowledge_base", "arguments": {"question": "{{input.q}}"}}},
+            {"id": "step_2", "type": "tool", "config": {"toolName": "ask_knowledge_base", "arguments": {"question": "{{input.q}} again"}}},
+            {
+                "id": "finish",
+                "type": "output",
+                "config": {
+                    "outputs": {
+                        "step2Answer": "{{nodes.step_2.output.answer}}",
+                        "step2Refs": "{{nodes.step_2.output.sourceReferences}}",
+                        "step2Mapping": "{{nodes.step_2.output.citationMapping}}",
+                    }
+                },
+            },
+        ],
+        "edges": [
+            {"source": "start", "target": "step_1"},
+            {"source": "step_1", "target": "step_2"},
+            {"source": "step_2", "target": "finish"},
+        ],
+    }
+
+    res = await run_workflow(
+        wf,
+        {"q": "check overlap"},
+        registry=reg,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+    )
+
+    assert res["status"] == "completed"
+    # 1->2 and 2->1 swap must occur in a single pass with zero cascading!
+    assert (
+        res["finalOutput"]["step2Answer"]
+        == "Swapped compare [Source 2] with [Source 1] and paired [Source 2, Source 1] plus [Source 3]."
+    )
+    assert res["finalOutput"]["step2Refs"] == ["[Source 2]", "[Source 1]"]
+    assert res["finalOutput"]["step2Mapping"] == {
+        "[Source 2]": {"chunkId": "c2", "reference": "[Source 2]"},
+        "[Source 1]": {"chunkId": "c1", "reference": "[Source 1]"},
+    }
+    assert [s["chunkId"] for s in res["sources"]] == ["c1", "c2", "c3"]
+    assert [s["reference"] for s in res["sources"]] == ["[Source 1]", "[Source 2]", "[Source 3]"]
+    assert [s["cited"] for s in res["sources"]] == [True, True, False]
+    assert res["sources"][0]["score"] == 0.85
+    assert res["sources"][1]["score"] == 0.92
+    assert res["sourceReferences"] == ["[Source 1]", "[Source 2]"]
+
+
+@pytest.mark.anyio
+async def test_workflow_partial_nested_agent_failure_remaps_trace_and_sources() -> None:
+    kb_id = "12121212-1212-1212-1212-121212121212"
+
+    async def mock_ask(_scoped_id, _params):
+        return {
+            "knowledgeBaseId": kb_id,
+            "answer": "First node [Source 1].",
+            "sources": [
+                {"id": 1, "reference": "[Source 1]", "chunkId": "chunk-first", "documentId": "d1", "filename": "first.txt", "chunkIndex": 0, "score": 0.91, "cited": True}
+            ],
+            "sourceReferences": ["[Source 1]"],
+        }
+
+    async def partial_agent(_payload, *, max_duration_seconds: float):
+        assert max_duration_seconds > 0
+        raise LLMServiceError(
+            "Provider unavailable",
+            503,
+            "PROVIDER_UNAVAILABLE",
+            partial_execution={
+                "status": "failed",
+                "model": "mock-gemini",
+                "knowledgeBaseId": kb_id,
+                "stepsExecuted": 2,
+                "totalToolCalls": 2,
+                "durationMs": 25,
+                "sources": [
+                    {"chunkId": "chunk-agent-new", "documentId": "d2", "filename": "second.txt", "chunkIndex": 1, "score": 0.88, "reference": "[Source 1]", "cited": True}
+                ],
+                "sourceReferences": ["[Source 1]"],
+                "trace": [
+                    {
+                        "step": 1,
+                        "iteration": 1,
+                        "toolName": "ask_knowledge_base",
+                        "arguments": {"question": "benefits"},
+                        "status": "completed",
+                        "resultSummary": "Answered using 1 chunk(s). Sources: [Source 1]. Partial detail.",
+                        "durationMs": 12,
+                        "error": None,
+                    },
+                    {
+                        "step": 2,
+                        "iteration": 1,
+                        "toolName": "summarize_text",
+                        "arguments": {"text": "Keep [Source 1] user string"},
+                        "status": "completed",
+                        "resultSummary": "Summary: Keep [Source 1] user string",
+                        "durationMs": 8,
+                        "error": None,
+                    },
+                ],
+            },
+        )
+
+    reg = create_default_tool_registry(kb_ask_fn=mock_ask)
+    wf = {
+        "name": "Partial Agent Trace Remapping",
+        "entryNode": "start",
+        "knowledgeBaseId": kb_id,
+        "nodes": [
+            {"id": "start", "type": "input", "config": {"requiredFields": ["q"]}},
+            {"id": "first_ask", "type": "tool", "config": {"toolName": "ask_knowledge_base", "arguments": {"question": "{{input.q}}"}}},
+            {"id": "nested_agent", "type": "agent", "config": {"task": "Check {{nodes.first_ask.output.answer}}"}},
+            {"id": "finish", "type": "output", "config": {"outputs": {"ans": "{{nodes.nested_agent.output.answer}}"}}},
+        ],
+        "edges": [
+            {"source": "start", "target": "first_ask"},
+            {"source": "first_ask", "target": "nested_agent"},
+            {"source": "nested_agent", "target": "finish"},
+        ],
+    }
+
+    res = await run_workflow(
+        wf,
+        {"q": "leave"},
+        registry=reg,
+        agent_runner=partial_agent,
+        verify_kb_fn=lambda kid: _async_val({"id": kid}),
+    )
+
+    assert res["status"] == "failed"
+    assert [s["chunkId"] for s in res["sources"]] == ["chunk-first", "chunk-agent-new"]
+    assert [s["reference"] for s in res["sources"]] == ["[Source 1]", "[Source 2]"]
+    assert [s["cited"] for s in res["sources"]] == [True, False]
+    assert res["sourceReferences"] == ["[Source 1]"]
+
+    agent_meta = res["trace"][2]["agentMetadata"]
+    assert agent_meta["sourceReferences"] == []
+    # KB trace summary remapped [Source 1] -> [Source 2]; non-KB summarize_text left untouched
+    assert "Sources: [Source 2]." in agent_meta["trace"][0]["resultSummary"]
+    assert agent_meta["trace"][1]["resultSummary"] == "Summary: Keep [Source 1] user string"

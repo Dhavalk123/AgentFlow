@@ -621,6 +621,7 @@ class AgentSourceSchema(BaseModel):
     chunkIndex: int | None = None
     score: float | None = None
     reference: str | None = None
+    cited: bool = False
 
 
 class AgentRunResponse(BaseModel):

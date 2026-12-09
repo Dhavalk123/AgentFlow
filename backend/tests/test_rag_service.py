@@ -322,3 +322,41 @@ async def test_rag_chunks_raw_text_and_validates_multi_source_citations() -> Non
     assert result["usedChunks"] == 2
     assert result["sourceReferences"] == ["[Source 1]", "[Source 2]"]
     assert all(src["cited"] is True for src in result["sources"])
+
+
+@pytest.mark.anyio
+async def test_rag_ignores_prose_source_mentions_and_unrelated_brackets() -> None:
+    async def mock_embed(provider_input: EmbeddingProviderInput) -> list[list[float]]:
+        if provider_input.task_type == "RETRIEVAL_QUERY":
+            return [[1.0, 0.0]]
+        return [[1.0, 0.0]]
+
+    async def prose_llm(_p: str, _s: str | None) -> LLMResponse:
+        return LLMResponse(
+            text=(
+                "According to data source 2 and open source 2024 notes [internal note: check source], "
+                "employees get 20 days [Source 1], repeated again [Source 1]."
+            ),
+            model="mock-gemini",
+        )
+
+    result = await answer_question_with_rag(
+        {"question": "Leave?", "chunks": [{"id": 1, "text": "20 days annual leave."}]},
+        generate_fn=prose_llm,
+        embed_batch_fn=mock_embed,
+    )
+    assert result["sourceReferences"] == ["[Source 1]"]
+    assert result["sources"][0]["cited"] is True
+
+    # Malformed formal bracket [Source foo] is still rejected cleanly
+    async def malformed_cite(_p: str, _s: str | None) -> LLMResponse:
+        return LLMResponse(text="Claim [Source foo].", model="mock-gemini")
+
+    with pytest.raises(RagServiceError) as exc_info:
+        await answer_question_with_rag(
+            {"question": "Leave?", "chunks": [{"id": 1, "text": "20 days annual leave."}]},
+            generate_fn=malformed_cite,
+            embed_batch_fn=mock_embed,
+        )
+    assert exc_info.value.code == "INVALID_SOURCE_REFERENCE"
+    assert exc_info.value.status_code == 502

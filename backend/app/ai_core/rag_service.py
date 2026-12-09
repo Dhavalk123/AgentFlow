@@ -3,6 +3,7 @@ import math
 import re
 from typing import Any, Awaitable, Callable, Sequence
 from .chunking_service import TextChunk, chunk_text
+from .citations import parse_formal_citations
 from .embedding_service import EmbedBatchFn, MAX_EMBEDDING_TEXT_LENGTH, generate_embedding
 from .llm_service import LLMResponse, generate_ai_response
 from .errors import LLMServiceError, RagServiceError
@@ -25,8 +26,6 @@ LLMGeneratorFn = Callable[[str, str | None], Awaitable[LLMResponse]]
 _ALLOWED_RAG_KEYS = frozenset(
     {"question", "chunks", "text", "chunkSize", "overlap", "topK", "minScore", "tone"}
 )
-_BRACKETED_SOURCE_RE = re.compile(r"\[[^\]]*\bsource\b[^\]]*\]", re.IGNORECASE)
-_SOURCE_ID_RE = re.compile(r"\bsource\s+(\d+)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -320,42 +319,16 @@ def select_context_within_budget(
 def validate_source_references(
     answer: str, valid_source_ids: set[int]
 ) -> list[int]:
-    """Validates that every cited source reference in the answer exists in supplied context."""
-    cited_ids: list[int] = []
-    seen_cited: set[int] = set()
-
-    for bracket in _BRACKETED_SOURCE_RE.findall(answer):
-        ids_in_bracket = [int(match) for match in _SOURCE_ID_RE.findall(bracket)]
-        if not ids_in_bracket:
-            raise RagServiceError(
-                f"Generated answer contained an unrecognized source citation: {bracket}",
-                502,
-                "INVALID_SOURCE_REFERENCE",
-            )
-        for src_id in ids_in_bracket:
-            if src_id not in valid_source_ids:
-                raise RagServiceError(
-                    f"Generated answer referenced unknown source [Source {src_id}].",
-                    502,
-                    "INVALID_SOURCE_REFERENCE",
-                )
-            if src_id not in seen_cited:
-                seen_cited.add(src_id)
-                cited_ids.append(src_id)
-
-    for raw_id in _SOURCE_ID_RE.findall(answer):
-        src_id = int(raw_id)
-        if src_id not in valid_source_ids:
-            raise RagServiceError(
-                f"Generated answer referenced unknown source [Source {src_id}].",
-                502,
-                "INVALID_SOURCE_REFERENCE",
-            )
-        if src_id not in seen_cited:
-            seen_cited.add(src_id)
-            cited_ids.append(src_id)
-
-    return cited_ids
+    """Validates that every cited formal [Source N] reference in the answer exists in context."""
+    return parse_formal_citations(
+        answer,
+        valid_source_ids,
+        error_factory=lambda msg: RagServiceError(
+            msg,
+            502,
+            "INVALID_SOURCE_REFERENCE",
+        ),
+    )
 
 
 async def answer_question_with_rag(

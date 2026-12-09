@@ -483,7 +483,8 @@ async def test_agent_interrupts_hanging_model_and_tool_awaits_and_shares_overall
     assert res_tool_timeout["trace"][1]["status"] == "timed_out"
     assert res_tool_timeout["trace"][1]["error"]["code"] == "AGENT_TIMEOUT"
     assert res_tool_timeout["sources"][0]["filename"] == "policy.txt"
-    assert res_tool_timeout["sourceReferences"] == ["[Source 1]"]
+    assert res_tool_timeout["sources"][0]["cited"] is False
+    assert res_tool_timeout["sourceReferences"] == []
 
     # 3. Multiple fast-enough-individually steps share ONE overall budget (2 x 0.04s > 0.06s)
     async def shared_budget_tool(_args, _ctx):
@@ -581,7 +582,8 @@ async def test_agent_preserves_partial_traces_on_later_provider_and_empty_errors
     assert partial["model"] == "gemini-2.5-flash"
     assert len(partial["trace"]) == 1
     assert partial["trace"][0]["toolName"] == "ask_knowledge_base"
-    assert partial["sourceReferences"] == ["[Source 1]"]
+    assert partial["sourceReferences"] == []
+    assert partial["sources"][0]["cited"] is False
     assert partial["sources"][0]["filename"] == "hr.txt"
     assert partial["error"] == {
         "code": "PROVIDER_UNAVAILABLE",
@@ -659,3 +661,313 @@ async def test_agent_propagates_external_cancellation() -> None:
 
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+@pytest.mark.anyio
+async def test_agent_distinguishes_retrieved_from_cited_sources() -> None:
+    kb_id = "11111111-1111-1111-1111-111111111111"
+
+    async def mock_search(_scoped_id, _params):
+        return {
+            "totalResults": 4,
+            "results": [
+                {"chunkId": "c1", "documentId": "d1", "filename": "f1.txt", "chunkIndex": 0, "score": 0.95, "text": "Chunk 1"},
+                {"chunkId": "c2", "documentId": "d1", "filename": "f1.txt", "chunkIndex": 1, "score": 0.88, "text": "Chunk 2"},
+                {"chunkId": "c3", "documentId": "d2", "filename": "f2.txt", "chunkIndex": 0, "score": 0.82, "text": "Chunk 3"},
+                {"chunkId": "c4", "documentId": "d2", "filename": "f2.txt", "chunkIndex": 1, "score": 0.70, "text": "Chunk 4"},
+            ],
+        }
+
+    reg = create_default_tool_registry(kb_search_fn=mock_search)
+    turn = 0
+
+    async def partial_cite_model(_contents, _decls, _sys):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(AgentFunctionCall(call_id="c1", name="search_knowledge_base", args={"query": "leave"}),),
+            )
+        # Cites only Sources 1 and 3 out of 4 retrieved sources, mentioning prose "data source 2"
+        return AgentModelStepResult(
+            model="gemini-2.5-flash",
+            text="Confirmed by data source 2: Policy A [Source 1] and Policy B [Source 3], plus [Source 1] again.",
+        )
+
+    res = await run_agent(
+        {"task": "Summarize policy", "knowledgeBaseId": kb_id},
+        registry=reg,
+        model_step_fn=partial_cite_model,
+        verify_kb_fn=_kb_verifier_ok(kb_id),
+    )
+    assert res["sourceReferences"] == ["[Source 1]", "[Source 3]"]
+    assert len(res["sources"]) == 4
+    assert [s["cited"] for s in res["sources"]] == [True, False, True, False]
+    assert [s["reference"] for s in res["sources"]] == [
+        "[Source 1]",
+        "[Source 2]",
+        "[Source 3]",
+        "[Source 4]",
+    ]
+
+    # When final answer contains no citations, no citations are fabricated
+    turn_no_cite = 0
+
+    async def uncited_answer_model(_contents, _decls, _sys):
+        nonlocal turn_no_cite
+        turn_no_cite += 1
+        if turn_no_cite == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(AgentFunctionCall(call_id="c1", name="search_knowledge_base", args={"query": "leave"}),),
+            )
+        return AgentModelStepResult(model="gemini-2.5-flash", text="General summary without source brackets.")
+
+    uncited_res = await run_agent(
+        {"task": "Summarize policy", "knowledgeBaseId": kb_id},
+        registry=reg,
+        model_step_fn=uncited_answer_model,
+        verify_kb_fn=_kb_verifier_ok(kb_id),
+    )
+    assert uncited_res["sourceReferences"] == []
+    assert len(uncited_res["sources"]) == 4
+    assert all(s["cited"] is False for s in uncited_res["sources"])
+
+
+@pytest.mark.anyio
+async def test_agent_remaps_colliding_tool_citations_and_reuses_chunk_ids() -> None:
+    kb_id = "11111111-1111-1111-1111-111111111111"
+    ask_call = 0
+
+    original_first_ask = {
+        "answer": "Policy X from call 1 [Source 1] and data source 1 in prose.",
+        "sources": [
+            {"id": 1, "chunkId": "chunk-a", "documentId": "d1", "filename": "a.txt", "chunkIndex": 0, "score": 0.9, "reference": "[Source 1]", "cited": True},
+            {"id": 2, "chunkId": "chunk-b", "documentId": "d1", "filename": "b.txt", "chunkIndex": 1, "score": 0.8, "reference": "[Source 2]", "cited": False},
+        ],
+        "sourceReferences": ["[Source 1]"],
+    }
+    original_second_ask = {
+        "answer": "Policy Y from call 2 [Source 1] corroborated by [Source 2].",
+        "sources": [
+            # Same local [Source 1] label as call 1, but different chunk-c!
+            {"id": 1, "chunkId": "chunk-c", "documentId": "d2", "filename": "c.txt", "chunkIndex": 0, "score": 0.92, "reference": "[Source 1]", "cited": True},
+            # Repeated chunk-a -> must reuse global [Source 1] instead of creating Source 4!
+            {"id": 2, "chunkId": "chunk-a", "documentId": "d1", "filename": "a.txt", "chunkIndex": 0, "score": 0.95, "reference": "[Source 2]", "cited": True},
+        ],
+        "sourceReferences": ["[Source 1]", "[Source 2]"],
+    }
+
+    async def mock_ask(_scoped_id, _params):
+        nonlocal ask_call
+        ask_call += 1
+        return original_first_ask if ask_call == 1 else original_second_ask
+
+    async def mock_search(_scoped_id, _params):
+        return {
+            "totalResults": 2,
+            "results": [
+                {"chunkId": "chunk-c", "documentId": "d2", "filename": "c.txt", "chunkIndex": 0, "score": 0.93, "text": "Repeated C"},
+                {"chunkId": "chunk-d", "documentId": "d3", "filename": "d.txt", "chunkIndex": 0, "score": 0.77, "text": "New D"},
+            ],
+        }
+
+    reg = create_default_tool_registry(kb_ask_fn=mock_ask, kb_search_fn=mock_search)
+    captured_tool_responses: list[dict] = []
+    turn = 0
+
+    async def multi_turn_model(contents, _decls, _sys):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(AgentFunctionCall(call_id="c1", name="ask_knowledge_base", args={"question": "q1"}),),
+            )
+        if turn == 2:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(
+                    AgentFunctionCall(call_id="c2", name="ask_knowledge_base", args={"question": "q2"}),
+                    AgentFunctionCall(call_id="c3", name="search_knowledge_base", args={"query": "q3"}),
+                ),
+            )
+        # Inspect remapped function responses passed back to Gemini on turn 2
+        for part in contents[-1].parts:
+            captured_tool_responses.append(part.function_response.response["untrustedToolOutput"])
+        return AgentModelStepResult(
+            model="gemini-2.5-flash",
+            text="Combined answer [Source 1], [Source 3], and [Source 4].",
+        )
+
+    res = await run_agent(
+        {"task": "Multi-tool check", "knowledgeBaseId": kb_id},
+        registry=reg,
+        model_step_fn=multi_turn_model,
+        verify_kb_fn=_kb_verifier_ok(kb_id),
+    )
+
+    # Original caller/tool dicts must not be mutated
+    assert original_second_ask["sources"][0]["reference"] == "[Source 1]"
+    assert original_second_ask["answer"].startswith("Policy Y from call 2 [Source 1]")
+
+    # Model-visible Ask 2 had its answer remapped to [Source 3] and [Source 1], leaving prose untouched!
+    ask2_model = captured_tool_responses[0]
+    assert "[Source 3]" in ask2_model["answer"]
+    assert "[Source 1]" in ask2_model["answer"]
+    assert ask2_model["sourceReferences"] == ["[Source 3]", "[Source 1]"]
+    search_model = captured_tool_responses[1]
+    assert [hit["reference"] for hit in search_model["results"]] == ["[Source 3]", "[Source 4]"]
+
+    assert [s["chunkId"] for s in res["sources"]] == ["chunk-a", "chunk-b", "chunk-c", "chunk-d"]
+    assert [s["reference"] for s in res["sources"]] == ["[Source 1]", "[Source 2]", "[Source 3]", "[Source 4]"]
+    assert res["sources"][0]["score"] == 0.95  # Keeps highest score on dedup
+    assert res["sourceReferences"] == ["[Source 1]", "[Source 3]", "[Source 4]"]
+    assert [s["cited"] for s in res["sources"]] == [True, False, True, True]
+
+
+@pytest.mark.anyio
+async def test_agent_validates_final_citations_and_allows_non_kb_tasks() -> None:
+    kb_id = "11111111-1111-1111-1111-111111111111"
+
+    async def mock_search(_scoped_id, _params):
+        return {
+            "totalResults": 1,
+            "results": [{"chunkId": "c1", "documentId": "d1", "filename": "f1.txt", "chunkIndex": 0, "score": 0.9, "text": "Only source 1"}],
+        }
+
+    reg = create_default_tool_registry(kb_search_fn=mock_search)
+    turn = 0
+
+    async def fabricated_cite_model(_contents, _decls, _sys):
+        nonlocal turn
+        turn += 1
+        if turn == 1:
+            return AgentModelStepResult(
+                model="gemini-2.5-flash",
+                function_calls=(AgentFunctionCall(call_id="c1", name="search_knowledge_base", args={"query": "leave"}),),
+            )
+        return AgentModelStepResult(model="gemini-2.5-flash", text="Unsupported fact [Source 99].")
+
+    with pytest.raises(AgentServiceError) as cite_err:
+        await run_agent(
+            {"task": "Check leave", "knowledgeBaseId": kb_id},
+            registry=reg,
+            model_step_fn=fabricated_cite_model,
+            verify_kb_fn=_kb_verifier_ok(kb_id),
+        )
+    assert cite_err.value.code == "INVALID_SOURCE_REFERENCE"
+    assert cite_err.value.status_code == 502
+    assert cite_err.value.partial_execution is not None
+    assert len(cite_err.value.partial_execution["sources"]) == 1
+    assert cite_err.value.partial_execution["sourceReferences"] == []
+
+    # Non-KB task does not require or fail on literal text "[Source 1]"
+    async def non_kb_model(_contents, _decls, _sys):
+        return AgentModelStepResult(model="gemini-2.5-flash", text="Echo of user text [Source 1] with no KB.")
+
+    non_kb_res = await run_agent({"task": "Echo"}, model_step_fn=non_kb_model)
+    assert non_kb_res["status"] == "completed"
+    assert non_kb_res["sources"] == []
+    assert non_kb_res["sourceReferences"] == []
+
+
+def test_bound_tool_output_for_model_preserves_valid_json_and_citations() -> None:
+    import json
+    from app.ai_core.agent_service import MAX_TOOL_RESULT_CHARS, _bound_tool_output_for_model
+
+    oversized_results = [
+        {
+            "chunkId": f"chunk-{i}",
+            "documentId": "doc-1",
+            "filename": f"file_{i}.txt",
+            "chunkIndex": i,
+            "score": round(0.95 - i * 0.02, 2),
+            "reference": f"[Source {i + 1}]",
+            "text": f"Unicode content üñîçødë 🚀 chunk {i}: " + ("A" * 1800),
+            "metadata": {"extra": "X" * 500},
+        }
+        for i in range(10)
+    ]
+    original = {
+        "knowledgeBaseId": "kb-1",
+        "query": "large query",
+        "totalResults": 10,
+        "results": oversized_results,
+        "citationMapping": [{"reference": f"[Source {i + 1}]", "chunkId": f"chunk-{i}"} for i in range(10)],
+        "api_key": "must_be_redacted",
+    }
+
+    bounded = _bound_tool_output_for_model(original)
+    serialized = json.dumps(bounded, ensure_ascii=False, default=str)
+    assert len(serialized) <= MAX_TOOL_RESULT_CHARS
+    assert bounded["truncated"] is True
+    assert bounded["originalCharacters"] > MAX_TOOL_RESULT_CHARS
+    assert bounded["api_key"] == "[REDACTED]"
+    assert isinstance(bounded["citationMapping"], list) and len(bounded["citationMapping"]) > 0
+    assert bounded["results"][0]["reference"] == "[Source 1]"
+    # Original application dict must remain completely untouched
+    assert original["api_key"] == "must_be_redacted"
+    assert len(original["results"]) == 10
+    assert "truncated" not in original
+
+    # Tight budget falls back cleanly to valid minimal JSON within budget
+    tiny = _bound_tool_output_for_model(
+        {"status": "ok", "sourceReferences": ["[Source 1]"], "results": oversized_results},
+        max_chars=100,
+    )
+    assert len(json.dumps(tiny, ensure_ascii=False, default=str)) <= 100
+    assert tiny["truncated"] is True
+
+
+@pytest.mark.anyio
+async def test_concurrent_agent_executions_do_not_share_citation_state() -> None:
+    import asyncio
+
+    kb_id = "11111111-1111-1111-1111-111111111111"
+
+    async def mock_search(_scoped_id, params):
+        query = params["query"]
+        await asyncio.sleep(0.01)
+        return {
+            "totalResults": 1,
+            "results": [
+                {
+                    "chunkId": f"chunk-{query}",
+                    "documentId": f"doc-{query}",
+                    "filename": f"{query}.txt",
+                    "chunkIndex": 0,
+                    "score": 0.9,
+                    "text": f"Text for {query}",
+                }
+            ],
+        }
+
+    reg = create_default_tool_registry(kb_search_fn=mock_search)
+
+    def make_model(query_label: str):
+        turn = 0
+
+        async def model_fn(_contents, _decls, _sys):
+            nonlocal turn
+            turn += 1
+            if turn == 1:
+                return AgentModelStepResult(
+                    model="gemini-2.5-flash",
+                    function_calls=(
+                        AgentFunctionCall(call_id="c1", name="search_knowledge_base", args={"query": query_label}),
+                    ),
+                )
+            return AgentModelStepResult(model="gemini-2.5-flash", text=f"Answer for {query_label} [Source 1].")
+
+        return model_fn
+
+    res_a, res_b = await asyncio.gather(
+        run_agent({"task": "A", "knowledgeBaseId": kb_id}, registry=reg, model_step_fn=make_model("alpha"), verify_kb_fn=_kb_verifier_ok(kb_id)),
+        run_agent({"task": "B", "knowledgeBaseId": kb_id}, registry=reg, model_step_fn=make_model("beta"), verify_kb_fn=_kb_verifier_ok(kb_id)),
+    )
+    assert res_a["sources"][0]["chunkId"] == "chunk-alpha"
+    assert res_a["sources"][0]["reference"] == "[Source 1]"
+    assert res_b["sources"][0]["chunkId"] == "chunk-beta"
+    assert res_b["sources"][0]["reference"] == "[Source 1]"

@@ -1,4 +1,5 @@
 import asyncio
+from copy import deepcopy
 from dataclasses import dataclass
 import json
 import logging
@@ -11,6 +12,11 @@ from google import genai
 from google.genai import types as genai_types
 from ..config.env import get_settings
 from .builtin_tools import default_tool_registry
+from .citations import (
+    SourceCitationTracker,
+    parse_formal_citations,
+    remap_kb_tool_output,
+)
 from .errors import AgentServiceError, LLMServiceError, ServiceError
 from .knowledge_base_service import get_knowledge_base
 from .llm_service import (
@@ -130,20 +136,136 @@ def _sanitize_arguments(raw_args: Any) -> dict[str, Any]:
     return sanitized if isinstance(sanitized, dict) else {}
 
 
-def _bound_tool_output_for_model(result: dict[str, Any]) -> dict[str, Any]:
-    try:
-        serialized = json.dumps(result, ensure_ascii=False, default=str)
-    except TypeError:
-        serialized = str(result)
+def _redact_sensitive_fields(value: Any, depth: int = 0) -> Any:
+    if depth >= 6:
+        return value
+    if isinstance(value, list):
+        return [_redact_sensitive_fields(item, depth + 1) for item in value]
+    if isinstance(value, dict):
+        redacted: dict[str, Any] = {}
+        for k, v in value.items():
+            key_str = str(k)
+            if _SENSITIVE_KEY_PATTERN.search(key_str):
+                redacted[key_str] = "[REDACTED]"
+            else:
+                redacted[key_str] = _redact_sensitive_fields(v, depth + 1)
+        return redacted
+    return value
 
-    if len(serialized) <= MAX_TOOL_RESULT_CHARS:
-        return result
 
-    return {
-        "truncated": True,
-        "originalCharacters": len(serialized),
-        "preview": serialized[:MAX_TOOL_RESULT_CHARS],
-    }
+def _serialize_json_len(payload: Any) -> int:
+    return len(json.dumps(payload, ensure_ascii=False, default=str))
+
+
+def _shorten_text(value: str, max_chars: int) -> str:
+    if len(value) <= max_chars:
+        return value
+    if max_chars <= 3:
+        return value[:max(0, max_chars)]
+    return value[: max_chars - 3].rstrip() + "..."
+
+
+def _bound_tool_output_for_model(
+    result: dict[str, Any], *, max_chars: int = MAX_TOOL_RESULT_CHARS
+) -> dict[str, Any]:
+    """Bounds model-facing tool output cleanly while preserving valid JSON and citation metadata."""
+    redacted = _redact_sensitive_fields(deepcopy(result))
+    if not isinstance(redacted, dict):
+        redacted = {"value": redacted}
+
+    raw_len = _serialize_json_len(redacted)
+    if raw_len <= max_chars:
+        return redacted
+
+    bounded = deepcopy(redacted)
+    bounded["truncated"] = True
+    bounded["originalCharacters"] = raw_len
+
+    # Priority 1: Shorten bulky text fields & trim secondary metadata on list items.
+    for list_text_cap, top_text_cap, strip_meta in (
+        (600, 1500, False),
+        (250, 600, True),
+        (100, 250, True),
+    ):
+        for list_key in ("results", "sources"):
+            items = bounded.get(list_key)
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if strip_meta and "metadata" in item:
+                    item.pop("metadata", None)
+                text_val = item.get("text")
+                if isinstance(text_val, str) and len(text_val) > list_text_cap:
+                    item["text"] = _shorten_text(text_val, list_text_cap)
+                    item["textTruncated"] = True
+
+        for key, val in list(bounded.items()):
+            if key in ("truncated", "originalCharacters", "status", "model", "knowledgeBaseId", "error"):
+                continue
+            if isinstance(val, str) and len(val) > top_text_cap:
+                bounded[key] = _shorten_text(val, top_text_cap)
+
+        if _serialize_json_len(bounded) <= max_chars:
+            return bounded
+
+    # Priority 2: Drop trailing items from list collections (retaining top-ranked hits & citations).
+    dropped_items = 0
+    list_keys = [k for k, v in bounded.items() if isinstance(v, list) and k != "citationMapping" and k != "sourceReferences"]
+    # Prioritize trimming results/sources before citationMapping/sourceReferences
+    ordered_list_keys = sorted(
+        list_keys,
+        key=lambda k: (0 if k in ("results", "sources") else 1),
+    )
+    for key in ordered_list_keys:
+        items = bounded[key]
+        while items and _serialize_json_len(bounded) > max_chars:
+            items.pop()
+            dropped_items += 1
+            bounded["droppedItems"] = dropped_items
+        if _serialize_json_len(bounded) <= max_chars:
+            return bounded
+
+    # Priority 3: Shorten any remaining nested dicts/lists/strings while protecting citationMapping/error.
+    for key in list(bounded.keys()):
+        if key in ("truncated", "originalCharacters", "droppedItems", "status", "model", "error", "sourceReferences", "citationMapping"):
+            continue
+        bounded.pop(key, None)
+        if _serialize_json_len(bounded) <= max_chars:
+            return bounded
+
+    for key in ("citationMapping", "sourceReferences"):
+        if isinstance(bounded.get(key), list):
+            while bounded[key] and _serialize_json_len(bounded) > max_chars:
+                bounded[key].pop()
+                dropped_items += 1
+                bounded["droppedItems"] = dropped_items
+            if _serialize_json_len(bounded) <= max_chars:
+                return bounded
+
+    # Priority 4: Minimal valid fallback guaranteed <= max_chars.
+    fallback: dict[str, Any] = {"truncated": True, "originalCharacters": raw_len}
+    if "status" in redacted:
+        fallback["status"] = redacted["status"]
+    if isinstance(redacted.get("sourceReferences"), list):
+        kept_refs: list[Any] = []
+        for ref in redacted["sourceReferences"]:
+            candidate = {**fallback, "sourceReferences": [*kept_refs, ref]}
+            if _serialize_json_len(candidate) <= max_chars:
+                kept_refs.append(ref)
+            else:
+                break
+        if kept_refs:
+            fallback["sourceReferences"] = kept_refs
+
+    if _serialize_json_len(fallback) <= max_chars:
+        return fallback
+
+    minimal: dict[str, Any] = {"truncated": True}
+    if _serialize_json_len(minimal) <= max_chars:
+        return minimal
+    return {}
 
 
 def _summarize_tool_result(tool_name: str, result: dict[str, Any]) -> str:
@@ -192,59 +314,19 @@ def _summarize_tool_result(tool_name: str, result: dict[str, Any]) -> str:
     return _clean_text_preview(fallback, MAX_TRACE_SUMMARY_CHARS)
 
 
-def _collect_kb_sources(
+def _remap_tool_result_for_agent(
     tool_name: str,
-    result: dict[str, Any],
-    collected: dict[str, dict[str, Any]],
-) -> None:
-    if tool_name == "search_knowledge_base":
-        items = result.get("results")
-        if not isinstance(items, list):
-            return
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            chunk_id = str(item.get("chunkId", ""))
-            doc_id = str(item.get("documentId", ""))
-            key = chunk_id or f"{doc_id}:{item.get('chunkIndex', '')}"
-            if not key:
-                continue
-            entry = {
-                "chunkId": chunk_id or None,
-                "documentId": doc_id or None,
-                "filename": item.get("filename"),
-                "chunkIndex": item.get("chunkIndex"),
-                "score": item.get("score"),
-                "reference": item.get("reference"),
-            }
-            existing = collected.get(key)
-            if existing is None or (
-                entry["score"] is not None
-                and (existing.get("score") is None or entry["score"] > existing["score"])
-            ):
-                collected[key] = entry
-        return
-
-    if tool_name == "ask_knowledge_base":
-        items = result.get("sources")
-        if not isinstance(items, list):
-            return
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            chunk_id = str(item.get("chunkId", ""))
-            doc_id = str(item.get("documentId", ""))
-            key = chunk_id or f"{doc_id}:{item.get('chunkIndex', '')}"
-            if not key:
-                continue
-            collected[key] = {
-                "chunkId": chunk_id or None,
-                "documentId": doc_id or None,
-                "filename": item.get("filename"),
-                "chunkIndex": item.get("chunkIndex"),
-                "score": item.get("score"),
-                "reference": item.get("reference"),
-            }
+    tool_output: dict[str, Any],
+    tracker: SourceCitationTracker,
+) -> dict[str, Any]:
+    """Registers retrieved chunks in execution scope and remaps citations without mutating original output."""
+    return remap_kb_tool_output(
+        tool_name,
+        tool_output,
+        tracker,
+        preserve_cited_flags=False,
+        add_citation_mapping=True,
+    )
 
 
 def _validate_agent_request(raw_params: Any) -> tuple[str, str | None, int]:
@@ -416,17 +498,15 @@ def _build_model_turn_content(step_result: AgentModelStepResult) -> genai_types.
 
 
 def _build_sources_payload(
-    collected_sources: dict[str, dict[str, Any]],
+    source_tracker: SourceCitationTracker,
+    *,
+    cited_ids_override: set[int] | None = None,
+    cited_order: list[int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    sources_list = list(collected_sources.values())
-    source_refs: list[str] = []
-    seen_refs: set[str] = set()
-    for src in sources_list:
-        ref = src.get("reference")
-        if isinstance(ref, str) and ref and ref not in seen_refs:
-            seen_refs.add(ref)
-            source_refs.append(ref)
-    return sources_list, source_refs
+    return source_tracker.finalize(
+        cited_ids_override=cited_ids_override,
+        cited_order=cited_order,
+    )
 
 
 def _build_partial_execution(
@@ -437,11 +517,15 @@ def _build_partial_execution(
     steps_executed: int,
     total_tool_calls: int,
     started_at: float,
-    collected_sources: dict[str, dict[str, Any]],
+    source_tracker: SourceCitationTracker,
     trace: list[dict[str, Any]],
     error: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    sources_list, source_refs = _build_sources_payload(collected_sources)
+    sources_list, source_refs = _build_sources_payload(
+        source_tracker,
+        cited_ids_override=set(),
+        cited_order=[],
+    )
     payload: dict[str, Any] = {
         "status": status,
         "model": model,
@@ -513,7 +597,9 @@ async def run_agent(
 
     step_runner = model_step_fn or _default_gemini_step
     trace: list[dict[str, Any]] = []
-    collected_sources: dict[str, dict[str, Any]] = {}
+    source_tracker = SourceCitationTracker()
+    cited_order: list[int] | None = None
+    cited_ids_override: set[int] | None = None
     last_model: str | None = None
     iterations_executed = 0
     total_tool_calls = 0
@@ -556,7 +642,7 @@ async def run_agent(
                             steps_executed=iterations_executed,
                             total_tool_calls=total_tool_calls,
                             started_at=started_at,
-                            collected_sources=collected_sources,
+                            source_tracker=source_tracker,
                             trace=trace,
                             error={"code": exc.code, "message": exc.message},
                         )
@@ -572,7 +658,7 @@ async def run_agent(
                             steps_executed=iterations_executed,
                             total_tool_calls=total_tool_calls,
                             started_at=started_at,
-                            collected_sources=collected_sources,
+                            source_tracker=source_tracker,
                             trace=trace,
                             error={"code": mapped.code, "message": mapped.message},
                         )
@@ -596,7 +682,7 @@ async def run_agent(
                                 steps_executed=iterations_executed,
                                 total_tool_calls=total_tool_calls,
                                 started_at=started_at,
-                                collected_sources=collected_sources,
+                                source_tracker=source_tracker,
                                 trace=trace,
                                 error={
                                     "code": empty_err.code,
@@ -604,6 +690,35 @@ async def run_agent(
                                 },
                             )
                         raise empty_err
+
+                    if source_tracker.has_sources:
+                        try:
+                            cited_order = parse_formal_citations(
+                                answer_text,
+                                source_tracker.valid_citation_ids,
+                                error_factory=lambda msg: AgentServiceError(
+                                    msg, 502, "INVALID_SOURCE_REFERENCE"
+                                ),
+                            )
+                        except AgentServiceError as cite_err:
+                            if trace:
+                                cite_err.partial_execution = _build_partial_execution(
+                                    status="failed",
+                                    model=last_model,
+                                    knowledge_base_id=kb_uuid,
+                                    steps_executed=iterations_executed,
+                                    total_tool_calls=total_tool_calls,
+                                    started_at=started_at,
+                                    source_tracker=source_tracker,
+                                    trace=trace,
+                                    error={
+                                        "code": cite_err.code,
+                                        "message": cite_err.message,
+                                    },
+                                )
+                            raise
+                        cited_ids_override = set(cited_order)
+
                     final_answer = answer_text
                     stop_status = "completed"
                     break
@@ -644,7 +759,9 @@ async def run_agent(
                         tool_duration_ms = max(
                             0, int((time.perf_counter() - tool_started) * 1000)
                         )
-                        _collect_kb_sources(call.name, tool_output, collected_sources)
+                        model_tool_output = _remap_tool_result_for_agent(
+                            call.name, tool_output, source_tracker
+                        )
                         trace.append(
                             {
                                 "step": step_number,
@@ -653,7 +770,7 @@ async def run_agent(
                                 "arguments": sanitized_args,
                                 "status": "completed",
                                 "resultSummary": _summarize_tool_result(
-                                    call.name, tool_output
+                                    call.name, model_tool_output
                                 ),
                                 "durationMs": tool_duration_ms,
                                 "error": None,
@@ -662,7 +779,7 @@ async def run_agent(
                         response_payload = {
                             "status": "ok",
                             "untrustedToolOutput": _bound_tool_output_for_model(
-                                tool_output
+                                model_tool_output
                             ),
                         }
                     except ServiceError as exc:
@@ -774,7 +891,18 @@ async def run_agent(
                 "Agent execution stopped after exceeding the maximum execution duration."
             )
 
-    sources_list, source_refs = _build_sources_payload(collected_sources)
+    if stop_status == "completed" and source_tracker.has_sources:
+        sources_list, source_refs = _build_sources_payload(
+            source_tracker,
+            cited_ids_override=cited_ids_override or set(),
+            cited_order=cited_order or [],
+        )
+    else:
+        sources_list, source_refs = _build_sources_payload(
+            source_tracker,
+            cited_ids_override=set(),
+            cited_order=[],
+        )
     total_duration_ms = max(0, int((time.monotonic() - started_at) * 1000))
     return {
         "answer": final_answer,

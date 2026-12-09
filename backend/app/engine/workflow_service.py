@@ -8,9 +8,13 @@ from typing import Any, Awaitable, Callable
 from ..ai_core.agent_service import (
     MAX_AGENT_DURATION_SECONDS,
     _clean_text_preview,
-    _collect_kb_sources,
     _sanitize_trace_value,
     run_agent,
+)
+from ..ai_core.citations import (
+    SourceCitationTracker,
+    remap_agent_output,
+    remap_kb_tool_output,
 )
 from ..ai_core.builtin_tools import default_tool_registry
 from ..ai_core.errors import ServiceError, WorkflowServiceError
@@ -169,30 +173,6 @@ def _build_agent_metadata(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _collect_agent_sources(
-    agent_result: dict[str, Any], collected: dict[str, dict[str, Any]]
-) -> None:
-    items = agent_result.get("sources")
-    if not isinstance(items, list):
-        return
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        chunk_id = str(item.get("chunkId") or "")
-        doc_id = str(item.get("documentId") or "")
-        key = chunk_id or f"{doc_id}:{item.get('chunkIndex', '')}"
-        if not key or key == ":":
-            continue
-        collected[key] = {
-            "chunkId": item.get("chunkId"),
-            "documentId": item.get("documentId"),
-            "filename": item.get("filename"),
-            "chunkIndex": item.get("chunkIndex"),
-            "score": item.get("score"),
-            "reference": item.get("reference"),
-        }
-
-
 def _select_next_node(
     node: WorkflowNode,
     outgoing: dict[str, list[WorkflowEdge]],
@@ -260,7 +240,7 @@ async def run_workflow(
     deadline = started_at + float(max_duration_seconds)
 
     node_outputs: dict[str, Any] = {}
-    collected_sources: dict[str, dict[str, Any]] = {}
+    source_tracker = SourceCitationTracker()
     trace: list[dict[str, Any]] = []
     final_output: dict[str, Any] | None = None
     overall_status = "completed"
@@ -489,33 +469,41 @@ async def run_workflow(
                     active_attempt = attempt
                     try:
                         if node.type == "tool":
-                            node_res = await active_registry.execute(
+                            raw_node_res = await active_registry.execute(
                                 tool_name,
                                 resolved_args,
                                 context=tool_context,
                             )
-                            _collect_kb_sources(tool_name, node_res, collected_sources)
+                            # Remap KB tool outputs into the workflow-wide citation namespace
+                            # before storing in node_outputs or resolving downstream references.
+                            node_res = remap_kb_tool_output(
+                                tool_name,
+                                raw_node_res,
+                                source_tracker,
+                                preserve_cited_flags=True,
+                                add_citation_mapping=False,
+                            )
                         else:
                             remaining = deadline - time.monotonic()
                             if remaining <= 0:
                                 raise TimeoutError("Workflow execution deadline exceeded.")
                             nested_budget = min(remaining, MAX_AGENT_DURATION_SECONDS)
                             if run_agent_fn is run_agent:
-                                node_res = await run_agent_fn(
+                                raw_node_res = await run_agent_fn(
                                     agent_payload,
                                     registry=active_registry,
                                     verify_kb_fn=verify_kb_fn,
                                     max_duration_seconds=nested_budget,
                                 )
                             elif "max_duration_seconds" in inspect.signature(run_agent_fn).parameters:
-                                node_res = await run_agent_fn(
+                                raw_node_res = await run_agent_fn(
                                     agent_payload,
                                     max_duration_seconds=nested_budget,
                                 )
                             else:
-                                node_res = await run_agent_fn(agent_payload)
+                                raw_node_res = await run_agent_fn(agent_payload)
 
-                            _collect_agent_sources(node_res, collected_sources)
+                            node_res = remap_agent_output(raw_node_res, source_tracker)
                             agent_meta = _build_agent_metadata(node_res)
 
                             if node_res.get("status") != "completed":
@@ -556,8 +544,10 @@ async def run_workflow(
                     except Exception as exc:
                         partial_exec = getattr(exc, "partial_execution", None)
                         if isinstance(partial_exec, dict):
-                            _collect_agent_sources(partial_exec, collected_sources)
-                            agent_meta = _build_agent_metadata(partial_exec)
+                            remapped_partial = remap_agent_output(
+                                partial_exec, source_tracker
+                            )
+                            agent_meta = _build_agent_metadata(remapped_partial)
 
                         last_error = _sanitize_error(exc)
                         logger.warning(
@@ -639,14 +629,9 @@ async def run_workflow(
                 }
             )
 
-    sources_list = list(collected_sources.values())
-    source_refs: list[str] = []
-    seen_refs: set[str] = set()
-    for src in sources_list:
-        ref = src.get("reference")
-        if isinstance(ref, str) and ref and ref not in seen_refs:
-            seen_refs.add(ref)
-            source_refs.append(ref)
+    # Workflow-level cited flags and sourceReferences aggregate citations across all
+    # completed KB tool and completed agent nodes (partial/failed runs stay cited=False).
+    sources_list, source_refs = source_tracker.finalize()
 
     total_duration_ms = max(0, int((time.monotonic() - started_at) * 1000))
     return {
