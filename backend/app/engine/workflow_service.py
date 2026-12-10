@@ -11,9 +11,16 @@ from ..ai_core.agent_service import (
     _sanitize_trace_value,
     run_agent,
 )
+from ..ai_core.agent_team_service import (
+    MAX_TEAM_DURATION_SECONDS,
+    MAX_TEAM_TASK_LENGTH,
+    _verified_kb_noop,
+    run_agent_team,
+)
 from ..ai_core.citations import (
     SourceCitationTracker,
     remap_agent_output,
+    remap_agent_team_output,
     remap_kb_tool_output,
 )
 from ..ai_core.builtin_tools import default_tool_registry
@@ -51,6 +58,7 @@ _PREVIEW_CAP = 160
 _SECRET_LEAK_RE = re.compile(r"(postgresql://|postgres://|AIza[0-9A-Za-z_-]+)", re.IGNORECASE)
 
 AgentRunnerFn = Callable[..., Awaitable[dict[str, Any]]]
+TeamRunnerFn = Callable[..., Awaitable[dict[str, Any]]]
 VerifyKbFn = Callable[[str], Awaitable[dict[str, Any]]]
 
 
@@ -201,6 +209,64 @@ def _build_agent_metadata(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _build_team_agent_metadata(payload: dict[str, Any]) -> dict[str, Any]:
+    """Maps a multi-agent team execution payload into WorkflowAgentMetadataSchema shape."""
+    flattened_trace: list[dict[str, Any]] = []
+    last_model: str | None = None
+    step_counter = 0
+
+    for member in payload.get("agentResults") or []:
+        if not isinstance(member, dict):
+            continue
+        if member.get("model"):
+            last_model = member.get("model")
+        agent_id = str(member.get("agentId") or "agent")
+        member_trace = member.get("trace") or []
+        for raw_step in member_trace:
+            if not isinstance(raw_step, dict):
+                continue
+            step_counter += 1
+            flattened_trace.append(
+                {
+                    "step": step_counter,
+                    "iteration": int(raw_step.get("iteration") or 1),
+                    "toolName": f"{agent_id}:{raw_step.get('toolName', '')}",
+                    "arguments": dict(raw_step.get("arguments") or {}),
+                    "status": str(raw_step.get("status") or "completed"),
+                    "resultSummary": raw_step.get("resultSummary"),
+                    "durationMs": int(raw_step.get("durationMs") or 0),
+                    "error": raw_step.get("error"),
+                }
+            )
+        if not member_trace and (member.get("error") or member.get("answer")):
+            step_counter += 1
+            flattened_trace.append(
+                {
+                    "step": step_counter,
+                    "iteration": 1,
+                    "toolName": f"{agent_id}:response",
+                    "arguments": {},
+                    "status": "completed" if member.get("status") == "completed" else "failed",
+                    "resultSummary": _clean_text_preview(
+                        str(member.get("answer") or ""), MAX_WORKFLOW_TRACE_PREVIEW_CHARS
+                    )
+                    if member.get("status") == "completed"
+                    else None,
+                    "durationMs": int(member.get("durationMs") or 0),
+                    "error": member.get("error"),
+                }
+            )
+
+    return {
+        "status": payload.get("status"),
+        "model": last_model,
+        "stepsExecuted": payload.get("totalStepsExecuted"),
+        "totalToolCalls": payload.get("totalToolCalls"),
+        "sourceReferences": list(payload.get("sourceReferences") or []),
+        "trace": flattened_trace,
+    }
+
+
 def _select_next_node(
     node: WorkflowNode,
     outgoing: dict[str, list[WorkflowEdge]],
@@ -227,6 +293,7 @@ async def run_workflow(
     *,
     registry: ToolRegistry | None = None,
     agent_runner: AgentRunnerFn | None = None,
+    team_runner: TeamRunnerFn | None = None,
     verify_kb_fn: VerifyKbFn | None = None,
     max_executed_nodes: int = MAX_EXECUTED_NODES,
     max_duration_seconds: float = DEFAULT_WORKFLOW_DURATION_SECONDS,
@@ -265,6 +332,7 @@ async def run_workflow(
 
     tool_context = ToolExecutionContext(knowledge_base_id=definition.knowledge_base_id)
     run_agent_fn = agent_runner or run_agent
+    run_team_fn = team_runner or run_agent_team
 
     started_at = time.monotonic()
     deadline = started_at + float(max_duration_seconds)
@@ -490,7 +558,7 @@ async def run_workflow(
                         active_input_summary = _safe_summary_payload(
                             {"toolName": tool_name, "arguments": resolved_args}
                         )
-                    else:
+                    elif node.type == "agent":
                         resolved_task = resolve_value(
                             node.config["task"],
                             inputs,
@@ -509,6 +577,38 @@ async def run_workflow(
                         if node.config.get("maxSteps") is not None:
                             agent_payload["maxSteps"] = node.config["maxSteps"]
                         active_input_summary = _safe_summary_payload(agent_payload)
+                    else:
+                        resolved_team_task = resolve_value(
+                            node.config["task"],
+                            inputs,
+                            node_outputs,
+                            allow_missing_leaf=False,
+                        )
+                        if not isinstance(resolved_team_task, str) or not resolved_team_task.strip():
+                            raise WorkflowServiceError(
+                                f'Agent team node "{node.id}" resolved to an empty task string.',
+                                400,
+                                "INVALID_WORKFLOW_INPUT",
+                            )
+                        resolved_team_task_str = resolved_team_task.strip()
+                        if len(resolved_team_task_str) > MAX_TEAM_TASK_LENGTH:
+                            raise WorkflowServiceError(
+                                f'Agent team node "{node.id}" task exceeds {MAX_TEAM_TASK_LENGTH} characters.',
+                                400,
+                                "INVALID_WORKFLOW_INPUT",
+                            )
+                        team_payload: dict[str, Any] = dict(node.config["team"])
+                        if definition.knowledge_base_id is not None:
+                            team_payload["knowledgeBaseId"] = definition.knowledge_base_id
+                        else:
+                            team_payload.pop("knowledgeBaseId", None)
+                        active_input_summary = _safe_summary_payload(
+                            {
+                                "teamName": team_payload.get("name"),
+                                "task": resolved_team_task_str,
+                                "knowledgeBaseId": definition.knowledge_base_id,
+                            }
+                        )
                 except Exception as exc:
                     input_resolve_failed = True
                     overall_status = "failed"
@@ -538,6 +638,7 @@ async def run_workflow(
                 max_attempts = 1 + node.retry.max_retries
                 succeeded = False
                 last_error: dict[str, str] | None = None
+                team_had_execution = False
 
                 for attempt in range(1, max_attempts + 1):
                     if cancel_event is not None and cancel_event.is_set():
@@ -565,7 +666,7 @@ async def run_workflow(
                                 preserve_cited_flags=True,
                                 add_citation_mapping=False,
                             )
-                        else:
+                        elif node.type == "agent":
                             remaining = deadline - time.monotonic()
                             if remaining <= 0:
                                 raise TimeoutError("Workflow execution deadline exceeded.")
@@ -601,6 +702,63 @@ async def run_workflow(
                                     f'Agent node "{node.id}" ended with non-completed status "{node_res.get("status")}".',
                                     502,
                                     "AGENT_EXECUTION_INCOMPLETE",
+                                )
+                        else:
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise TimeoutError("Workflow execution deadline exceeded.")
+                            nested_budget = min(remaining, MAX_TEAM_DURATION_SECONDS)
+                            if run_team_fn is run_agent_team:
+                                raw_node_res = await run_team_fn(
+                                    team_payload,
+                                    resolved_team_task_str,
+                                    registry=active_registry,
+                                    agent_runner=agent_runner,
+                                    verify_kb_fn=_verified_kb_noop
+                                    if definition.knowledge_base_id is not None
+                                    else None,
+                                    max_duration_seconds=nested_budget,
+                                )
+                            else:
+                                sig_params = inspect.signature(run_team_fn).parameters
+                                team_kwargs: dict[str, Any] = {}
+                                if "max_duration_seconds" in sig_params:
+                                    team_kwargs["max_duration_seconds"] = nested_budget
+                                if "registry" in sig_params:
+                                    team_kwargs["registry"] = active_registry
+                                raw_node_res = await run_team_fn(
+                                    team_payload, resolved_team_task_str, **team_kwargs
+                                )
+
+                            team_had_execution = True
+                            node_res = remap_agent_team_output(raw_node_res, source_tracker)
+                            agent_meta = _build_team_agent_metadata(node_res)
+
+                            if node_res.get("status") != "completed":
+                                team_err = node_res.get("error") or {}
+                                err_code = str(team_err.get("code") or "")
+                                err_msg = str(
+                                    team_err.get("message")
+                                    or f'Agent team node "{node.id}" ended with status "{node_res.get("status")}".'
+                                )
+                                if node_res.get("status") == "timed_out":
+                                    if (deadline - time.monotonic()) <= 0:
+                                        raise TimeoutError("Workflow execution deadline exceeded.")
+                                    raise WorkflowServiceError(
+                                        err_msg,
+                                        504,
+                                        err_code or "AGENT_TEAM_EXECUTION_TIMED_OUT",
+                                    )
+                                if node_res.get("status") == "budget_exhausted":
+                                    raise WorkflowServiceError(
+                                        err_msg,
+                                        429,
+                                        err_code or "TEAM_BUDGET_EXHAUSTED",
+                                    )
+                                raise WorkflowServiceError(
+                                    err_msg,
+                                    502,
+                                    err_code or "AGENT_TEAM_EXECUTION_FAILED",
                                 )
 
                         node_outputs[node.id] = node_res
@@ -639,8 +797,11 @@ async def run_workflow(
                             last_error["code"],
                         )
                         partially_executed = (
-                            isinstance(partial_exec, dict)
-                            and int(partial_exec.get("totalToolCalls") or 0) > 0
+                            team_had_execution
+                            or (
+                                isinstance(partial_exec, dict)
+                                and int(partial_exec.get("totalToolCalls") or 0) > 0
+                            )
                         )
                         can_retry = (
                             attempt < max_attempts

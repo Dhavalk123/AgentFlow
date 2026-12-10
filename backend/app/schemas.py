@@ -662,7 +662,7 @@ class WorkflowNodeSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: StrictStr = Field(..., description="Unique node identifier.")
-    type: Literal["input", "tool", "agent", "condition", "output"] = Field(
+    type: Literal["input", "tool", "agent", "agent_team", "condition", "output"] = Field(
         ..., description="Workflow node type."
     )
     label: StrictStr | None = Field(default=None, description="Optional visual display label.")
@@ -800,7 +800,7 @@ class WorkflowAgentMetadataSchema(BaseModel):
 
 class WorkflowNodeTraceSchema(BaseModel):
     nodeId: str
-    nodeType: Literal["input", "tool", "agent", "condition", "output"]
+    nodeType: Literal["input", "tool", "agent", "agent_team", "condition", "output"]
     status: Literal["completed", "failed", "timed_out"]
     attemptCount: int
     durationMs: int
@@ -884,7 +884,7 @@ class WorkflowRunStepSchema(BaseModel):
     id: str
     runId: str
     nodeId: str
-    nodeType: Literal["input", "tool", "agent", "condition", "output"]
+    nodeType: Literal["input", "tool", "agent", "agent_team", "condition", "output"]
     executionSequence: int
     status: WorkflowStepStatus
     attemptCount: int
@@ -910,6 +910,159 @@ class WorkflowRunCancelResponse(BaseModel):
     cancelRequestedAt: str | None = None
     completedAt: str | None = None
     error: WorkflowErrorSchema | None = None
+
+
+_EXAMPLE_AGENT_TEAM_DEFINITION: dict[str, Any] = {
+    "name": "Document Analysis Team",
+    "description": "Extract structured facts, analyze implications, and produce an executive summary.",
+    "agents": [
+        {
+            "id": "extractor",
+            "name": "Information Extraction Agent",
+            "role": "Structured Extractor",
+            "instructions": "Extract key entities, dates, metrics, and core topics using extract_structured_data.",
+            "allowedTools": ["extract_structured_data"],
+            "maxSteps": 3,
+        },
+        {
+            "id": "analyst",
+            "name": "Analysis Agent",
+            "role": "Domain Analyst",
+            "instructions": "Analyze the extracted facts and input text for risks and actionable insights.",
+            "allowedTools": [],
+            "maxSteps": 3,
+        },
+        {
+            "id": "summarizer",
+            "name": "Summary Agent",
+            "role": "Executive Summarizer",
+            "instructions": "Summarize the verified findings concisely using summarize_text.",
+            "allowedTools": ["summarize_text"],
+            "maxSteps": 2,
+        },
+    ],
+}
+
+
+class AgentTeamMemberSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: StrictStr = Field(..., description="Unique team member identifier.")
+    name: StrictStr = Field(..., description="Display name of the specialized agent.")
+    role: StrictStr = Field(..., description="Role/responsibility of this agent.")
+    instructions: StrictStr = Field(..., description="Agent-specific operating instructions.")
+    allowedTools: list[StrictStr] = Field(
+        default_factory=list,
+        description="Registered tools permitted for this agent.",
+    )
+    maxSteps: StrictInt | None = Field(
+        default=None,
+        description="Maximum reasoning steps for this agent (1 to 5, default 3).",
+    )
+
+
+class AgentTeamDefinitionSchema(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"example": _EXAMPLE_AGENT_TEAM_DEFINITION},
+    )
+
+    name: StrictStr = Field(..., description="Agent team name (1 to 120 characters).")
+    description: StrictStr | None = Field(
+        default=None, description="Optional team description (max 1,000 characters)."
+    )
+    knowledgeBaseId: StrictStr | None = Field(
+        default=None,
+        description="Optional team-level knowledge base UUID inherited by KB-enabled agents.",
+    )
+    agents: list[AgentTeamMemberSchema] = Field(
+        ..., description="Ordered list of specialized agents (1 to 4)."
+    )
+
+
+class AgentTeamValidateResponse(BaseModel):
+    valid: bool
+    name: str
+    description: str
+    knowledgeBaseId: str | None
+    agentCount: int
+    agentIds: list[str]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AgentTeamRunRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "team": _EXAMPLE_AGENT_TEAM_DEFINITION,
+                "task": (
+                    "Analyze Q4 release readiness: backend tests reached 136 passing cases, migration 002 "
+                    "was added on Dec 10, and team lead Priya Nair targets launch on Jan 15."
+                ),
+            }
+        },
+    )
+
+    team: AgentTeamDefinitionSchema = Field(
+        ..., description="Sequential multi-agent team definition."
+    )
+    task: StrictStr = Field(
+        ..., description="User task to collaborate on (max 4,000 characters)."
+    )
+
+
+class AgentTeamHandoffMetadataSchema(BaseModel):
+    truncated: bool
+    handoffCharacters: int
+    originalCharacters: int
+    includedAgentIds: list[str]
+
+
+class AgentTeamMemberResultSchema(BaseModel):
+    agentId: str
+    name: str
+    role: str
+    status: str
+    model: str | None = None
+    answer: str
+    allowedTools: list[str]
+    stepsExecuted: int
+    totalToolCalls: int
+    durationMs: int
+    handoffMetadata: AgentTeamHandoffMetadataSchema | None = None
+    sources: list[AgentSourceSchema] = Field(default_factory=list)
+    sourceReferences: list[str] = Field(default_factory=list)
+    trace: list[AgentTraceStepSchema] = Field(default_factory=list)
+    error: WorkflowErrorSchema | None = None
+
+
+class AgentTeamRunResponse(BaseModel):
+    teamName: str
+    status: Literal["completed", "failed", "timed_out", "budget_exhausted"]
+    finalAnswer: str
+    knowledgeBaseId: str | None
+    agentResults: list[AgentTeamMemberResultSchema]
+    agentsExecuted: int
+    totalStepsExecuted: int
+    totalToolCalls: int
+    durationMs: int
+    sources: list[AgentSourceSchema]
+    sourceReferences: list[str]
+    error: WorkflowErrorSchema | None = None
+
+
+class AgentTeamTemplateSchema(BaseModel):
+    id: str
+    title: str
+    description: str
+    requiresKnowledgeBase: bool
+    definition: AgentTeamDefinitionSchema
+
+
+class AgentTeamTemplateListResponse(BaseModel):
+    templates: list[AgentTeamTemplateSchema]
+    totalTemplates: int
 
 
 class WorkflowTemplateSchema(BaseModel):
@@ -972,6 +1125,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Knowledge Bases", "description": "Persistent knowledge bases, document ingestion, semantic search, and grounded RAG."},
     {"name": "Tools", "description": "Discovery of registered AI tool definitions and input schemas."},
     {"name": "Agents", "description": "Bounded Gemini function-calling agent execution with trace output."},
+    {"name": "Agent Teams", "description": "Bounded sequential multi-agent orchestration, validation, and team templates."},
     {"name": "Workflows", "description": "Deterministic DAG workflow validation, templates, and execution engine."},
 ]
 

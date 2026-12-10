@@ -76,6 +76,10 @@ class AgentServiceError(ServiceError):
     """Error raised for invalid agent inputs, unsafe tool calls, or execution failures."""
 
 
+class AgentTeamServiceError(ServiceError):
+    """Error raised for invalid agent team definitions, limits, or orchestration errors."""
+
+
 class WorkflowServiceError(ServiceError):
     """Error raised for invalid workflow definitions, references, conditions, or execution."""
 

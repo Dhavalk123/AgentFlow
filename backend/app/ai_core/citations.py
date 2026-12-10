@@ -507,3 +507,102 @@ def remap_agent_output(
                 )
 
     return remapped
+
+
+def remap_agent_team_output(
+    team_result: dict[str, Any],
+    tracker: SourceCitationTracker,
+) -> dict[str, Any]:
+    """Remaps a completed or partial agent-team result into the workflow citation namespace."""
+    if not isinstance(team_result, dict):
+        return team_result
+
+    remapped = deepcopy(team_result)
+    is_completed = remapped.get("status") == "completed"
+    cited_refs = {str(ref) for ref in (remapped.get("sourceReferences") or [])}
+    local_to_global: dict[int, int] = {}
+    chunk_key_to_entry: dict[str, dict[str, Any]] = {}
+
+    raw_sources = remapped.get("sources")
+    if isinstance(raw_sources, list):
+        for idx, item in enumerate(raw_sources, start=1):
+            if not isinstance(item, dict):
+                continue
+            local_id = extract_local_source_id(item, idx)
+            ref_matched = (item.get("reference") in cited_refs) or (
+                local_id is not None and f"[Source {local_id}]" in cited_refs
+            )
+            item_cited = bool(item["cited"]) if "cited" in item else ref_matched
+            is_cited = item_cited and is_completed
+            entry = tracker.register(
+                item,
+                cited=is_cited,
+                fallback_key=f"team:{idx}:{item.get('chunkId') or item.get('filename') or ''}",
+            )
+            global_id = int(entry["citationId"])
+            if local_id is not None:
+                local_to_global[local_id] = global_id
+            ckey = stable_chunk_identity_key(item)
+            if ckey:
+                chunk_key_to_entry[ckey] = entry
+            if "id" in item:
+                item["id"] = global_id
+            item["reference"] = entry["reference"]
+            if "cited" in item and not is_completed:
+                item["cited"] = False
+
+    if is_completed:
+        if isinstance(remapped.get("finalAnswer"), str) and local_to_global:
+            remapped["finalAnswer"] = remap_formal_citations_in_text(
+                remapped["finalAnswer"], local_to_global
+            )
+        if isinstance(remapped.get("sourceReferences"), list):
+            remapped["sourceReferences"] = _remap_source_refs_list(
+                remapped["sourceReferences"], local_to_global
+            )
+    else:
+        if isinstance(remapped.get("sourceReferences"), list):
+            remapped["sourceReferences"] = []
+
+    raw_members = remapped.get("agentResults")
+    if isinstance(raw_members, list) and local_to_global:
+        for member in raw_members:
+            if not isinstance(member, dict):
+                continue
+            if isinstance(member.get("answer"), str):
+                member["answer"] = remap_formal_citations_in_text(
+                    member["answer"], local_to_global
+                )
+            if isinstance(member.get("sourceReferences"), list):
+                member["sourceReferences"] = _remap_source_refs_list(
+                    member["sourceReferences"], local_to_global
+                )
+            if isinstance(member.get("sources"), list):
+                for src in member["sources"]:
+                    if not isinstance(src, dict):
+                        continue
+                    ckey = stable_chunk_identity_key(src)
+                    matched = chunk_key_to_entry.get(ckey) if ckey else None
+                    if matched is not None:
+                        src["reference"] = matched["reference"]
+                        if "id" in src:
+                            src["id"] = int(matched["citationId"])
+                    else:
+                        lid = extract_local_source_id(src, 0)
+                        if lid is not None and lid in local_to_global:
+                            gid = local_to_global[lid]
+                            src["reference"] = f"[Source {gid}]"
+                            if "id" in src:
+                                src["id"] = gid
+            if isinstance(member.get("trace"), list):
+                for step in member["trace"]:
+                    if (
+                        isinstance(step, dict)
+                        and step.get("toolName") in KB_TRACE_TOOL_NAMES
+                        and isinstance(step.get("resultSummary"), str)
+                    ):
+                        step["resultSummary"] = remap_formal_citations_in_text(
+                            step["resultSummary"], local_to_global
+                        )
+
+    return remapped

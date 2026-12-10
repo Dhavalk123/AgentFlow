@@ -29,6 +29,9 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/knowledge-bases/{kb_id}/ask",
         "/api/tools",
         "/api/agents/run",
+        "/api/agent-teams/templates",
+        "/api/agent-teams/validate",
+        "/api/agent-teams/run",
         "/api/workflows/templates",
         "/api/workflows/validate",
         "/api/workflows/run",
@@ -59,6 +62,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "Knowledge Bases",
         "Tools",
         "Agents",
+        "Agent Teams",
         "Workflows",
     ]
 
@@ -90,6 +94,13 @@ def test_json_post_endpoints_have_request_schemas_examples_and_typed_responses()
             "200",
         ),
         "/api/agents/run": ("AgentRunRequest", "AgentRunResponse", "Agents", "200"),
+        "/api/agent-teams/validate": (
+            "AgentTeamDefinitionSchema",
+            "AgentTeamValidateResponse",
+            "Agent Teams",
+            "200",
+        ),
+        "/api/agent-teams/run": ("AgentTeamRunRequest", "AgentTeamRunResponse", "Agent Teams", "200"),
         "/api/workflows/validate": (
             "WorkflowDefinitionSchema",
             "WorkflowValidateResponse",
@@ -172,6 +183,13 @@ def test_get_endpoints_and_multipart_upload_schema() -> None:
     assert (
         wf_templates_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
         == "#/components/schemas/WorkflowTemplateListResponse"
+    )
+
+    team_templates_op = spec["paths"]["/api/agent-teams/templates"]["get"]
+    assert team_templates_op["tags"] == ["Agent Teams"]
+    assert (
+        team_templates_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/AgentTeamTemplateListResponse"
     )
 
     # Confirm Swagger UI HTML renders cleanly.

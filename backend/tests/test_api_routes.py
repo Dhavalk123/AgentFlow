@@ -862,3 +862,96 @@ def test_persistent_workflow_run_routes_lifecycle_and_validation(
         "/api/workflows/runs/{run_id}/cancel",
     ):
         assert path in schema["paths"]
+
+
+def test_agent_team_endpoints_templates_validation_and_execution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tpl_res = client.get("/api/agent-teams/templates")
+    assert tpl_res.status_code == 200
+    tpl_body = tpl_res.json()
+    assert tpl_body["totalTemplates"] == 3
+    assert [t["id"] for t in tpl_body["templates"]] == [
+        "research-and-review",
+        "customer-support",
+        "document-analysis",
+    ]
+
+    doc_team = tpl_body["templates"][2]["definition"]
+
+    val_res = client.post("/api/agent-teams/validate", json=doc_team)
+    assert val_res.status_code == 200
+    val_body = val_res.json()
+    assert val_body["valid"] is True
+    assert val_body["agentCount"] == 3
+    assert val_body["agentIds"] == ["extractor", "analyst", "summarizer"]
+
+    # Invalid team (unknown tool) -> 400 UNKNOWN_TOOL
+    bad_team = {
+        "name": "Bad Team",
+        "agents": [
+            {
+                "id": "a1",
+                "name": "Agent 1",
+                "role": "Test",
+                "instructions": "Test",
+                "allowedTools": ["nonexistent_tool"],
+            }
+        ],
+    }
+    bad_val = client.post("/api/agent-teams/validate", json=bad_team)
+    assert bad_val.status_code == 400
+    assert bad_val.json()["code"] == "UNKNOWN_TOOL"
+
+    # Empty task -> 400 INVALID_AGENT_TEAM
+    bad_run = client.post("/api/agent-teams/run", json={"team": doc_team, "task": "   "})
+    assert bad_run.status_code == 400
+    assert bad_run.json()["code"] == "INVALID_AGENT_TEAM"
+
+    async def mock_run_team(team_payload, task_text):
+        assert team_payload["name"] == "Document Analysis Team"
+        assert "Q4 release" in task_text
+        return {
+            "teamName": "Document Analysis Team",
+            "status": "completed",
+            "finalAnswer": "Executive summary of Q4 release readiness.",
+            "knowledgeBaseId": None,
+            "agentResults": [
+                {
+                    "agentId": "extractor",
+                    "name": "Information Extraction Agent",
+                    "role": "Structured Extractor",
+                    "status": "completed",
+                    "model": "gemini-2.5-flash",
+                    "answer": "Extracted launch target Jan 15.",
+                    "allowedTools": ["extract_structured_data"],
+                    "stepsExecuted": 2,
+                    "totalToolCalls": 1,
+                    "durationMs": 12,
+                    "handoffMetadata": None,
+                    "sources": [],
+                    "sourceReferences": [],
+                    "trace": [],
+                    "error": None,
+                }
+            ],
+            "agentsExecuted": 1,
+            "totalStepsExecuted": 2,
+            "totalToolCalls": 1,
+            "durationMs": 15,
+            "sources": [],
+            "sourceReferences": [],
+            "error": None,
+        }
+
+    monkeypatch.setattr("app.routes.agent_teams.run_agent_team", mock_run_team)
+    run_res = client.post(
+        "/api/agent-teams/run",
+        json={"team": doc_team, "task": "Analyze Q4 release readiness."},
+    )
+    assert run_res.status_code == 200
+    run_body = run_res.json()
+    assert run_body["status"] == "completed"
+    assert run_body["teamName"] == "Document Analysis Team"
+    assert run_body["agentsExecuted"] == 1
+    assert run_body["finalAnswer"] == "Executive summary of Q4 release readiness."

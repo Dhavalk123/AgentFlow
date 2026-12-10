@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-WorkflowNodeType = Literal["input", "tool", "agent", "condition", "output"]
-SUPPORTED_NODE_TYPES: tuple[str, ...] = ("input", "tool", "agent", "condition", "output")
+WorkflowNodeType = Literal["input", "tool", "agent", "agent_team", "condition", "output"]
+SUPPORTED_NODE_TYPES: tuple[str, ...] = ("input", "tool", "agent", "agent_team", "condition", "output")
 
 ConditionOperator = Literal[
     "equals",

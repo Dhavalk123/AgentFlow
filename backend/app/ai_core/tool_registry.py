@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 import math
 import re
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Sequence
 from google.genai import types as genai_types
 from .errors import ToolRegistryError
 
@@ -277,6 +277,17 @@ class ToolRegistry:
             for tool in self._tools.values()
             if include_kb_tools or not tool.requires_knowledge_base
         ]
+
+    def subset(self, allowed_names: Sequence[str]) -> "ToolRegistry":
+        """Creates a restricted registry containing only the specified registered tools."""
+        scoped = ToolRegistry()
+        seen: set[str] = set()
+        for raw_name in allowed_names:
+            tool = self.get(raw_name)
+            if tool.name not in seen:
+                seen.add(tool.name)
+                scoped.register(tool)
+        return scoped
 
     def to_public_specs(self, *, include_kb_tools: bool = True) -> list[dict[str, Any]]:
         return [

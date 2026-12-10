@@ -11,6 +11,7 @@ from .config.env import get_settings
 from .db.pool import close_db_pool
 from .engine.workflow_run_manager import workflow_run_manager
 from .routes import (
+    agent_teams,
     agents,
     documents,
     embeddings,
@@ -72,6 +73,9 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
 
     if path.startswith("/api/agents"):
         return "INVALID_AGENT_INPUT"
+
+    if path.startswith("/api/agent-teams"):
+        return "INVALID_AGENT_TEAM"
 
     if path.startswith("/api/workflows"):
         if path.endswith("/run") or path.endswith("/runs"):
@@ -171,6 +175,7 @@ def create_app() -> FastAPI:
     app.include_router(knowledge_bases.router, prefix="/api/knowledge-bases")
     app.include_router(tools.router, prefix="/api/tools")
     app.include_router(agents.router, prefix="/api/agents")
+    app.include_router(agent_teams.router, prefix="/api/agent-teams")
     app.include_router(workflows.router, prefix="/api/workflows")
 
     return app

@@ -2,8 +2,9 @@ import re
 from typing import Any
 import uuid
 from ..ai_core.agent_service import MAX_AGENT_STEPS_LIMIT, MAX_AGENT_TASK_LENGTH
+from ..ai_core.agent_team_service import MAX_TEAM_TASK_LENGTH, validate_agent_team
 from ..ai_core.builtin_tools import default_tool_registry
-from ..ai_core.errors import ToolRegistryError, WorkflowServiceError
+from ..ai_core.errors import AgentTeamServiceError, ToolRegistryError, WorkflowServiceError
 from ..ai_core.tool_registry import ToolDefinition, ToolRegistry, _validate_property_value
 from .errors_helper import UNSAFE_SEGMENT_NAMES
 from .models import (
@@ -33,6 +34,7 @@ _ALLOWED_EDGE_KEYS = frozenset({"id", "source", "target", "condition"})
 _ALLOWED_INPUT_CONFIG_KEYS = frozenset({"requiredFields", "description"})
 _ALLOWED_TOOL_CONFIG_KEYS = frozenset({"toolName", "arguments"})
 _ALLOWED_AGENT_CONFIG_KEYS = frozenset({"task", "maxSteps"})
+_ALLOWED_AGENT_TEAM_CONFIG_KEYS = frozenset({"team", "task"})
 _ALLOWED_CONDITION_CONFIG_KEYS = frozenset({"left", "operator", "right"})
 _ALLOWED_OUTPUT_CONFIG_KEYS = frozenset({"outputs"})
 
@@ -45,7 +47,7 @@ def _parse_retry_policy(raw_retry: Any, node_id: str, node_type: str) -> RetryPo
     if raw_retry is None:
         return RetryPolicy(max_retries=DEFAULT_NODE_RETRIES)
 
-    if node_type not in ("tool", "agent"):
+    if node_type not in ("tool", "agent", "agent_team"):
         raise WorkflowServiceError(
             f'Node "{node_id}" of type "{node_type}" does not support retry policies.',
             400,
@@ -251,6 +253,74 @@ def _validate_node_config(
                 400,
                 "INVALID_WORKFLOW",
             )
+        return
+
+    if node.type == "agent_team":
+        if "knowledgeBaseId" in cfg:
+            raise WorkflowServiceError(
+                f'Agent team node "{node.id}" cannot override workflow-level "knowledgeBaseId".',
+                400,
+                "INVALID_WORKFLOW",
+            )
+        unknown = [k for k in cfg if k not in _ALLOWED_AGENT_TEAM_CONFIG_KEYS]
+        if unknown:
+            raise WorkflowServiceError(
+                f'Unsupported config key(s) on agent_team node "{node.id}": {", ".join(unknown)}.',
+                400,
+                "INVALID_WORKFLOW",
+            )
+        task = cfg.get("task")
+        if not isinstance(task, str) or not task.strip():
+            raise WorkflowServiceError(
+                f'Agent team node "{node.id}" must define a non-empty string "task".',
+                400,
+                "INVALID_WORKFLOW",
+            )
+        if not extract_references_from_value(task) and len(task.strip()) > MAX_TEAM_TASK_LENGTH:
+            raise WorkflowServiceError(
+                f'Agent team node "{node.id}" task exceeds {MAX_TEAM_TASK_LENGTH} characters.',
+                400,
+                "INVALID_WORKFLOW",
+            )
+
+        raw_team = cfg.get("team")
+        if not isinstance(raw_team, dict):
+            raise WorkflowServiceError(
+                f'Agent team node "{node.id}" must define a "team" object.',
+                400,
+                "INVALID_WORKFLOW",
+            )
+        if "knowledgeBaseId" in raw_team and raw_team.get("knowledgeBaseId") is not None:
+            raw_team_kb = raw_team.get("knowledgeBaseId")
+            try:
+                normalized_team_kb = str(uuid.UUID(str(raw_team_kb).strip()))
+            except ValueError as exc:
+                raise WorkflowServiceError(
+                    f'Agent team node "{node.id}" contains invalid "knowledgeBaseId".',
+                    400,
+                    "INVALID_WORKFLOW",
+                ) from exc
+            if workflow_kb_id is None or normalized_team_kb != workflow_kb_id:
+                raise WorkflowServiceError(
+                    f'Agent team node "{node.id}" cannot override workflow-level "knowledgeBaseId".',
+                    400,
+                    "INVALID_WORKFLOW",
+                )
+
+        scoped_team = {**raw_team}
+        if workflow_kb_id is not None:
+            scoped_team["knowledgeBaseId"] = workflow_kb_id
+        else:
+            scoped_team.pop("knowledgeBaseId", None)
+
+        try:
+            validate_agent_team(scoped_team, registry=registry)
+        except AgentTeamServiceError as exc:
+            raise WorkflowServiceError(
+                f'Agent team node "{node.id}": {exc.message}',
+                400,
+                exc.code,
+            ) from exc
         return
 
     if node.type == "condition":

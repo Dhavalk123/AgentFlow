@@ -21,6 +21,7 @@ from .workflow_run_service import (
 )
 from .workflow_service import (
     AgentRunnerFn,
+    TeamRunnerFn,
     VerifyKbFn,
     _sanitize_error,
     _validate_inputs,
@@ -41,6 +42,7 @@ class _PendingRunJob:
     raw_inputs: dict[str, Any]
     registry: ToolRegistry
     agent_runner: AgentRunnerFn | None
+    team_runner: TeamRunnerFn | None
     verify_kb_fn: VerifyKbFn | None
     max_duration_seconds: float
     retry_backoff_seconds: float
@@ -67,6 +69,7 @@ class WorkflowRunManager:
         db_pool: AsyncConnectionPool | None = None,
         registry: ToolRegistry | None = None,
         agent_runner: AgentRunnerFn | None = None,
+        team_runner: TeamRunnerFn | None = None,
         verify_kb_fn: VerifyKbFn | None = None,
     ) -> None:
         if max_concurrent <= 0:
@@ -80,6 +83,7 @@ class WorkflowRunManager:
         self._db_pool = db_pool
         self._registry = registry
         self._agent_runner = agent_runner
+        self._team_runner = team_runner
         self._verify_kb_fn = verify_kb_fn
 
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -220,6 +224,7 @@ class WorkflowRunManager:
         *,
         registry: ToolRegistry | None = None,
         agent_runner: AgentRunnerFn | None = None,
+        team_runner: TeamRunnerFn | None = None,
         verify_kb_fn: VerifyKbFn | None = None,
         max_duration_seconds: float = DEFAULT_WORKFLOW_DURATION_SECONDS,
         retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
@@ -296,6 +301,7 @@ class WorkflowRunManager:
             raw_inputs=inputs,
             registry=active_registry,
             agent_runner=agent_runner or self._agent_runner,
+            team_runner=team_runner or self._team_runner,
             verify_kb_fn=active_verify_kb,
             max_duration_seconds=float(max_duration_seconds),
             retry_backoff_seconds=float(retry_backoff_seconds),
@@ -418,6 +424,7 @@ class WorkflowRunManager:
                 job.raw_inputs,
                 registry=job.registry,
                 agent_runner=job.agent_runner,
+                team_runner=job.team_runner,
                 verify_kb_fn=job.verify_kb_fn,
                 max_duration_seconds=job.max_duration_seconds,
                 retry_backoff_seconds=job.retry_backoff_seconds,
