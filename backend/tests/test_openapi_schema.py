@@ -32,6 +32,10 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/workflows/templates",
         "/api/workflows/validate",
         "/api/workflows/run",
+        "/api/workflows/runs",
+        "/api/workflows/runs/{run_id}",
+        "/api/workflows/runs/{run_id}/steps",
+        "/api/workflows/runs/{run_id}/cancel",
     }
     assert set(spec["paths"].keys()) == expected_paths
 
@@ -93,6 +97,7 @@ def test_json_post_endpoints_have_request_schemas_examples_and_typed_responses()
             "200",
         ),
         "/api/workflows/run": ("WorkflowRunRequest", "WorkflowRunResponse", "Workflows", "200"),
+        "/api/workflows/runs": ("WorkflowRunRequest", "WorkflowRunSubmitResponse", "Workflows", "202"),
     }
 
     for path, (req_name, res_name, expected_tag, expected_status) in json_post_routes.items():

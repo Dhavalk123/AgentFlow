@@ -750,3 +750,115 @@ async def test_documents_process_route_uses_asyncio_to_thread(
     assert res.fileType == "txt"
     assert len(worker_thread_ids) == 1
     assert worker_thread_ids[0] != caller_thread_id
+
+
+def test_persistent_workflow_run_routes_lifecycle_and_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+    from app.ai_core.builtin_tools import create_default_tool_registry
+    from app.db.pool import get_db_connection as real_get_db_connection
+    from tests.test_workflow_run_service import FakeWorkflowPostgresPool
+
+    fake_pool = FakeWorkflowPostgresPool()
+    monkeypatch.setattr(
+        "app.engine.workflow_run_service.get_db_connection",
+        lambda db_pool=None: real_get_db_connection(db_pool or fake_pool),
+    )
+
+    async def mock_summarize(params):
+        return {
+            "summary": f"Persistent summary: {params['text'][:30]}",
+            "model": "mock-gemini",
+            "originalWordCount": 6,
+            "summaryWordCount": 4,
+            "reductionPercentage": 33.3,
+        }
+
+    mock_registry = create_default_tool_registry(summarize_fn=mock_summarize)
+    monkeypatch.setattr(
+        "app.engine.workflow_run_manager.default_tool_registry", mock_registry
+    )
+
+    seq_def = client.get("/api/workflows/templates").json()["templates"][0]["definition"]
+
+    with TestClient(app) as live_client:
+        # Invalid input -> 400 INVALID_WORKFLOW_INPUT
+        bad_submit = live_client.post(
+            "/api/workflows/runs",
+            json={"workflow": seq_def, "inputs": {}},
+        )
+        assert bad_submit.status_code == 400
+        assert bad_submit.json()["code"] == "INVALID_WORKFLOW_INPUT"
+
+        # Invalid status filter and invalid UUID -> 400
+        bad_filter = live_client.get("/api/workflows/runs?status=bogus")
+        assert bad_filter.status_code == 400
+        assert bad_filter.json()["code"] == "INVALID_WORKFLOW_INPUT"
+
+        bad_uuid = live_client.get("/api/workflows/runs/not-a-uuid")
+        assert bad_uuid.status_code == 400
+
+        # Nonexistent run -> 404 WORKFLOW_RUN_NOT_FOUND
+        missing_id = "00000000-0000-0000-0000-000000000001"
+        assert live_client.get(f"/api/workflows/runs/{missing_id}").status_code == 404
+        assert live_client.get(f"/api/workflows/runs/{missing_id}/steps").status_code == 404
+        assert live_client.post(f"/api/workflows/runs/{missing_id}/cancel").status_code == 404
+
+        # Valid submission -> 202 Accepted
+        submit_res = live_client.post(
+            "/api/workflows/runs",
+            json={
+                "workflow": seq_def,
+                "inputs": {"text": "AgentFlow background execution run test input."},
+            },
+        )
+        assert submit_res.status_code == 202
+        submit_body = submit_res.json()
+        run_id = submit_body["runId"]
+        assert submit_body["status"] == "queued"
+
+        # Wait briefly for background worker to finish
+        detail_body = None
+        for _ in range(40):
+            detail_res = live_client.get(f"/api/workflows/runs/{run_id}")
+            assert detail_res.status_code == 200
+            detail_body = detail_res.json()
+            if detail_body["status"] == "completed":
+                break
+            time.sleep(0.02)
+
+        assert detail_body is not None and detail_body["status"] == "completed"
+        assert detail_body["executedNodes"] == 3
+        assert detail_body["finalOutput"]["summary"].startswith("Persistent summary:")
+
+        # Lightweight listing & status filter
+        list_res = live_client.get("/api/workflows/runs?status=completed&limit=10&offset=0")
+        assert list_res.status_code == 200
+        list_body = list_res.json()
+        assert list_body["total"] == 1
+        assert list_body["runs"][0]["id"] == run_id
+        assert "workflowDefinition" not in list_body["runs"][0]
+        assert "finalOutput" not in list_body["runs"][0]
+
+        # Persisted steps in execution order
+        steps_res = live_client.get(f"/api/workflows/runs/{run_id}/steps")
+        assert steps_res.status_code == 200
+        steps_body = steps_res.json()
+        assert steps_body["totalSteps"] == 3
+        assert [s["nodeId"] for s in steps_body["steps"]] == ["start", "summarize", "finish"]
+
+        # Terminal cancel is safe and preserves completed state
+        cancel_res = live_client.post(f"/api/workflows/runs/{run_id}/cancel")
+        assert cancel_res.status_code == 200
+        assert cancel_res.json()["status"] == "completed"
+
+    # OpenAPI schema contains new run management paths cleanly
+    schema = client.get("/openapi.json").json()
+    for path in (
+        "/api/workflows/runs",
+        "/api/workflows/runs/{run_id}",
+        "/api/workflows/runs/{run_id}/steps",
+        "/api/workflows/runs/{run_id}/cancel",
+    ):
+        assert path in schema["paths"]

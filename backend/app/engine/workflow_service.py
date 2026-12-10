@@ -4,7 +4,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Protocol
 from ..ai_core.agent_service import (
     MAX_AGENT_DURATION_SECONDS,
     _clean_text_preview,
@@ -52,6 +52,34 @@ _SECRET_LEAK_RE = re.compile(r"(postgresql://|postgres://|AIza[0-9A-Za-z_-]+)", 
 
 AgentRunnerFn = Callable[..., Awaitable[dict[str, Any]]]
 VerifyKbFn = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+class WorkflowExecutionObserver(Protocol):
+    """Optional live progress callback observer for persistent workflow runs."""
+
+    async def on_node_start(
+        self,
+        *,
+        execution_sequence: int,
+        node_id: str,
+        node_type: str,
+        input_summary: str | None = None,
+    ) -> None: ...
+
+    async def on_node_attempt(
+        self,
+        *,
+        execution_sequence: int,
+        attempt_count: int,
+        input_summary: str | None = None,
+    ) -> None: ...
+
+    async def on_node_finish(
+        self,
+        *,
+        execution_sequence: int,
+        trace_entry: dict[str, Any],
+    ) -> None: ...
 
 
 def _is_transient_failure(error: Exception) -> bool:
@@ -203,6 +231,8 @@ async def run_workflow(
     max_executed_nodes: int = MAX_EXECUTED_NODES,
     max_duration_seconds: float = DEFAULT_WORKFLOW_DURATION_SECONDS,
     retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
+    observer: WorkflowExecutionObserver | None = None,
+    cancel_event: asyncio.Event | None = None,
 ) -> dict[str, Any]:
     """Validates and executes a bounded DAG workflow, returning outputs and execution trace."""
     if (
@@ -248,6 +278,7 @@ async def run_workflow(
 
     current_node_id: str | None = definition.entry_node
     active_node: WorkflowNode | None = None
+    active_seq = 0
     agent_meta: dict[str, Any] | None = None
     active_node_started = 0.0
     active_attempt = 0
@@ -256,6 +287,9 @@ async def run_workflow(
     try:
         async with asyncio.timeout(float(max_duration_seconds)):
             while current_node_id is not None:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise asyncio.CancelledError()
+
                 if len(trace) >= max_executed_nodes:
                     overall_status = "failed"
                     workflow_error = {
@@ -266,40 +300,54 @@ async def run_workflow(
 
                 node = node_map[current_node_id]
                 active_node = node
+                active_seq = len(trace) + 1
                 active_node_started = time.perf_counter()
                 active_attempt = 1
+                active_input_summary = None
                 selected_branch: str | None = None
                 agent_meta: dict[str, Any] | None = None
 
+                if observer is not None:
+                    await observer.on_node_start(
+                        execution_sequence=active_seq,
+                        node_id=node.id,
+                        node_type=node.type,
+                        input_summary=None,
+                    )
+
                 if node.type == "input":
-                    active_input_summary = f"keys={sorted(inputs.keys())}"
+                    active_input_summary = _clean_text_preview(
+                        f"Workflow inputs: {', '.join(sorted(inputs.keys())) or 'none'}",
+                        MAX_WORKFLOW_TRACE_PREVIEW_CHARS,
+                    )
                     node_output: dict[str, Any] = dict(inputs)
                     node_outputs[node.id] = node_output
-                    trace.append(
-                        {
-                            "nodeId": node.id,
-                            "nodeType": node.type,
-                            "status": "completed",
-                            "attemptCount": 1,
-                            "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
-                            "inputSummary": _clean_text_preview(
-                                f"Workflow inputs: {', '.join(sorted(inputs.keys())) or 'none'}",
-                                MAX_WORKFLOW_TRACE_PREVIEW_CHARS,
-                            ),
-                            "outputSummary": _clean_text_preview(
-                                f"Loaded {len(inputs)} input field(s).",
-                                MAX_WORKFLOW_TRACE_PREVIEW_CHARS,
-                            ),
-                            "selectedBranch": None,
-                            "agentMetadata": None,
-                            "error": None,
-                        }
-                    )
+                    entry = {
+                        "nodeId": node.id,
+                        "nodeType": node.type,
+                        "status": "completed",
+                        "attemptCount": 1,
+                        "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
+                        "inputSummary": active_input_summary,
+                        "outputSummary": _clean_text_preview(
+                            f"Loaded {len(inputs)} input field(s).",
+                            MAX_WORKFLOW_TRACE_PREVIEW_CHARS,
+                        ),
+                        "selectedBranch": None,
+                        "agentMetadata": None,
+                        "error": None,
+                    }
+                    trace.append(entry)
+                    if observer is not None:
+                        await observer.on_node_finish(
+                            execution_sequence=active_seq, trace_entry=entry
+                        )
                     active_node = None
                     current_node_id = _select_next_node(node, outgoing, None)
                     continue
 
                 if node.type == "condition":
+                    cond_failed = False
                     try:
                         branch_bool, left_val, operator, right_val = evaluate_condition_node(
                             node.config,
@@ -307,24 +355,30 @@ async def run_workflow(
                             node_outputs,
                         )
                     except Exception as exc:
+                        cond_failed = True
                         overall_status = "failed"
                         workflow_error = _sanitize_error(exc)
-                        trace.append(
-                            {
-                                "nodeId": node.id,
-                                "nodeType": node.type,
-                                "status": "failed",
-                                "attemptCount": 1,
-                                "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
-                                "inputSummary": _safe_summary_payload(
-                                    {"operator": node.config.get("operator")}
-                                ),
-                                "outputSummary": None,
-                                "selectedBranch": None,
-                                "agentMetadata": None,
-                                "error": workflow_error,
-                            }
-                        )
+                        entry = {
+                            "nodeId": node.id,
+                            "nodeType": node.type,
+                            "status": "failed",
+                            "attemptCount": 1,
+                            "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
+                            "inputSummary": _safe_summary_payload(
+                                {"operator": node.config.get("operator")}
+                            ),
+                            "outputSummary": None,
+                            "selectedBranch": None,
+                            "agentMetadata": None,
+                            "error": workflow_error,
+                        }
+                        trace.append(entry)
+
+                    if cond_failed:
+                        if observer is not None:
+                            await observer.on_node_finish(
+                                execution_sequence=active_seq, trace_entry=entry
+                            )
                         active_node = None
                         break
 
@@ -334,27 +388,31 @@ async def run_workflow(
                         "branch": selected_branch,
                         "operator": operator,
                     }
-                    trace.append(
-                        {
-                            "nodeId": node.id,
-                            "nodeType": node.type,
-                            "status": "completed",
-                            "attemptCount": 1,
-                            "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
-                            "inputSummary": _safe_summary_payload(
-                                {"left": left_val, "operator": operator, "right": right_val}
-                            ),
-                            "outputSummary": f"Evaluated {operator} -> {selected_branch}",
-                            "selectedBranch": selected_branch,
-                            "agentMetadata": None,
-                            "error": None,
-                        }
-                    )
+                    entry = {
+                        "nodeId": node.id,
+                        "nodeType": node.type,
+                        "status": "completed",
+                        "attemptCount": 1,
+                        "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
+                        "inputSummary": _safe_summary_payload(
+                            {"left": left_val, "operator": operator, "right": right_val}
+                        ),
+                        "outputSummary": f"Evaluated {operator} -> {selected_branch}",
+                        "selectedBranch": selected_branch,
+                        "agentMetadata": None,
+                        "error": None,
+                    }
+                    trace.append(entry)
+                    if observer is not None:
+                        await observer.on_node_finish(
+                            execution_sequence=active_seq, trace_entry=entry
+                        )
                     active_node = None
                     current_node_id = _select_next_node(node, outgoing, selected_branch)
                     continue
 
                 if node.type == "output":
+                    output_failed = False
                     try:
                         resolved_outputs = resolve_value(
                             node.config["outputs"],
@@ -363,53 +421,63 @@ async def run_workflow(
                             allow_missing_leaf=False,
                         )
                     except Exception as exc:
+                        output_failed = True
                         overall_status = "failed"
                         workflow_error = _sanitize_error(exc)
-                        trace.append(
-                            {
-                                "nodeId": node.id,
-                                "nodeType": node.type,
-                                "status": "failed",
-                                "attemptCount": 1,
-                                "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
-                                "inputSummary": _safe_summary_payload(
-                                    {"outputKeys": list(node.config["outputs"].keys())}
-                                ),
-                                "outputSummary": None,
-                                "selectedBranch": None,
-                                "agentMetadata": None,
-                                "error": workflow_error,
-                            }
-                        )
+                        entry = {
+                            "nodeId": node.id,
+                            "nodeType": node.type,
+                            "status": "failed",
+                            "attemptCount": 1,
+                            "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
+                            "inputSummary": _safe_summary_payload(
+                                {"outputKeys": list(node.config["outputs"].keys())}
+                            ),
+                            "outputSummary": None,
+                            "selectedBranch": None,
+                            "agentMetadata": None,
+                            "error": workflow_error,
+                        }
+                        trace.append(entry)
+
+                    if output_failed:
+                        if observer is not None:
+                            await observer.on_node_finish(
+                                execution_sequence=active_seq, trace_entry=entry
+                            )
                         active_node = None
                         break
 
                     final_output = resolved_outputs
                     node_outputs[node.id] = resolved_outputs
-                    trace.append(
-                        {
-                            "nodeId": node.id,
-                            "nodeType": node.type,
-                            "status": "completed",
-                            "attemptCount": 1,
-                            "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
-                            "inputSummary": _safe_summary_payload(
-                                {"outputKeys": list(resolved_outputs.keys())}
-                            ),
-                            "outputSummary": _clean_text_preview(
-                                f"Produced {len(resolved_outputs)} output field(s): {', '.join(resolved_outputs.keys())}",
-                                MAX_WORKFLOW_TRACE_PREVIEW_CHARS,
-                            ),
-                            "selectedBranch": None,
-                            "agentMetadata": None,
-                            "error": None,
-                        }
-                    )
+                    entry = {
+                        "nodeId": node.id,
+                        "nodeType": node.type,
+                        "status": "completed",
+                        "attemptCount": 1,
+                        "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
+                        "inputSummary": _safe_summary_payload(
+                            {"outputKeys": list(resolved_outputs.keys())}
+                        ),
+                        "outputSummary": _clean_text_preview(
+                            f"Produced {len(resolved_outputs)} output field(s): {', '.join(resolved_outputs.keys())}",
+                            MAX_WORKFLOW_TRACE_PREVIEW_CHARS,
+                        ),
+                        "selectedBranch": None,
+                        "agentMetadata": None,
+                        "error": None,
+                    }
+                    trace.append(entry)
+                    if observer is not None:
+                        await observer.on_node_finish(
+                            execution_sequence=active_seq, trace_entry=entry
+                        )
                     active_node = None
                     current_node_id = None
                     break
 
                 # Tool or Agent node with bounded transient retries
+                input_resolve_failed = False
                 try:
                     if node.type == "tool":
                         tool_name = node.config["toolName"].strip()
@@ -442,22 +510,28 @@ async def run_workflow(
                             agent_payload["maxSteps"] = node.config["maxSteps"]
                         active_input_summary = _safe_summary_payload(agent_payload)
                 except Exception as exc:
+                    input_resolve_failed = True
                     overall_status = "failed"
                     workflow_error = _sanitize_error(exc)
-                    trace.append(
-                        {
-                            "nodeId": node.id,
-                            "nodeType": node.type,
-                            "status": "failed",
-                            "attemptCount": 1,
-                            "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
-                            "inputSummary": active_input_summary,
-                            "outputSummary": None,
-                            "selectedBranch": None,
-                            "agentMetadata": None,
-                            "error": workflow_error,
-                        }
-                    )
+                    entry = {
+                        "nodeId": node.id,
+                        "nodeType": node.type,
+                        "status": "failed",
+                        "attemptCount": 1,
+                        "durationMs": max(0, int((time.perf_counter() - active_node_started) * 1000)),
+                        "inputSummary": active_input_summary,
+                        "outputSummary": None,
+                        "selectedBranch": None,
+                        "agentMetadata": None,
+                        "error": workflow_error,
+                    }
+                    trace.append(entry)
+
+                if input_resolve_failed:
+                    if observer is not None:
+                        await observer.on_node_finish(
+                            execution_sequence=active_seq, trace_entry=entry
+                        )
                     active_node = None
                     break
 
@@ -466,7 +540,15 @@ async def run_workflow(
                 last_error: dict[str, str] | None = None
 
                 for attempt in range(1, max_attempts + 1):
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise asyncio.CancelledError()
                     active_attempt = attempt
+                    if observer is not None:
+                        await observer.on_node_attempt(
+                            execution_sequence=active_seq,
+                            attempt_count=attempt,
+                            input_summary=active_input_summary,
+                        )
                     try:
                         if node.type == "tool":
                             raw_node_res = await active_registry.execute(
@@ -522,23 +604,22 @@ async def run_workflow(
                                 )
 
                         node_outputs[node.id] = node_res
-                        trace.append(
-                            {
-                                "nodeId": node.id,
-                                "nodeType": node.type,
-                                "status": "completed",
-                                "attemptCount": attempt,
-                                "durationMs": max(
-                                    0,
-                                    int((time.perf_counter() - active_node_started) * 1000),
-                                ),
-                                "inputSummary": active_input_summary,
-                                "outputSummary": _safe_summary_payload(node_res),
-                                "selectedBranch": None,
-                                "agentMetadata": agent_meta,
-                                "error": None,
-                            }
-                        )
+                        entry = {
+                            "nodeId": node.id,
+                            "nodeType": node.type,
+                            "status": "completed",
+                            "attemptCount": attempt,
+                            "durationMs": max(
+                                0,
+                                int((time.perf_counter() - active_node_started) * 1000),
+                            ),
+                            "inputSummary": active_input_summary,
+                            "outputSummary": _safe_summary_payload(node_res),
+                            "selectedBranch": None,
+                            "agentMetadata": agent_meta,
+                            "error": None,
+                        }
+                        trace.append(entry)
                         succeeded = True
                         break
                     except Exception as exc:
@@ -565,6 +646,7 @@ async def run_workflow(
                             attempt < max_attempts
                             and _is_transient_failure(exc)
                             and not partially_executed
+                            and not (cancel_event is not None and cancel_event.is_set())
                             and time.monotonic() < deadline
                         )
                         if can_retry:
@@ -575,48 +657,25 @@ async def run_workflow(
                             continue
                         break
 
-                if not succeeded:
-                    overall_status = "failed"
-                    workflow_error = last_error or {
-                        "code": "WORKFLOW_NODE_ERROR",
-                        "message": f'Node "{node.id}" failed.',
-                    }
-                    trace.append(
-                        {
-                            "nodeId": node.id,
-                            "nodeType": node.type,
-                            "status": "failed",
-                            "attemptCount": active_attempt,
-                            "durationMs": max(
-                                0,
-                                int((time.perf_counter() - active_node_started) * 1000),
-                            ),
-                            "inputSummary": active_input_summary,
-                            "outputSummary": None,
-                            "selectedBranch": None,
-                            "agentMetadata": agent_meta,
-                            "error": workflow_error,
-                        }
-                    )
+                if succeeded:
+                    if observer is not None:
+                        await observer.on_node_finish(
+                            execution_sequence=active_seq, trace_entry=entry
+                        )
                     active_node = None
-                    break
+                    current_node_id = _select_next_node(node, outgoing, None)
+                    continue
 
-                active_node = None
-                current_node_id = _select_next_node(node, outgoing, None)
-
-    except TimeoutError:
-        overall_status = "timed_out"
-        workflow_error = {
-            "code": "WORKFLOW_TIMEOUT",
-            "message": f"Workflow execution exceeded deadline of {max_duration_seconds} seconds.",
-        }
-        if active_node is not None:
-            trace.append(
-                {
-                    "nodeId": active_node.id,
-                    "nodeType": active_node.type,
-                    "status": "timed_out",
-                    "attemptCount": max(1, active_attempt),
+                overall_status = "failed"
+                workflow_error = last_error or {
+                    "code": "WORKFLOW_NODE_ERROR",
+                    "message": f'Node "{node.id}" failed.',
+                }
+                entry = {
+                    "nodeId": node.id,
+                    "nodeType": node.type,
+                    "status": "failed",
+                    "attemptCount": active_attempt,
                     "durationMs": max(
                         0,
                         int((time.perf_counter() - active_node_started) * 1000),
@@ -627,7 +686,70 @@ async def run_workflow(
                     "agentMetadata": agent_meta,
                     "error": workflow_error,
                 }
-            )
+                trace.append(entry)
+                if observer is not None:
+                    await observer.on_node_finish(
+                        execution_sequence=active_seq, trace_entry=entry
+                    )
+                active_node = None
+                break
+
+    except TimeoutError:
+        overall_status = "timed_out"
+        workflow_error = {
+            "code": "WORKFLOW_TIMEOUT",
+            "message": f"Workflow execution exceeded deadline of {max_duration_seconds} seconds.",
+        }
+        if active_node is not None:
+            timeout_entry = {
+                "nodeId": active_node.id,
+                "nodeType": active_node.type,
+                "status": "timed_out",
+                "attemptCount": max(1, active_attempt),
+                "durationMs": max(
+                    0,
+                    int((time.perf_counter() - active_node_started) * 1000),
+                ),
+                "inputSummary": active_input_summary,
+                "outputSummary": None,
+                "selectedBranch": None,
+                "agentMetadata": agent_meta,
+                "error": workflow_error,
+            }
+            trace.append(timeout_entry)
+            if observer is not None:
+                await observer.on_node_finish(
+                    execution_sequence=active_seq, trace_entry=timeout_entry
+                )
+    except asyncio.CancelledError:
+        if cancel_event is None or not cancel_event.is_set():
+            raise
+        overall_status = "cancelled"
+        workflow_error = {
+            "code": "WORKFLOW_CANCELLED",
+            "message": "Workflow execution was cancelled.",
+        }
+        if active_node is not None:
+            cancel_entry = {
+                "nodeId": active_node.id,
+                "nodeType": active_node.type,
+                "status": "cancelled",
+                "attemptCount": max(1, active_attempt),
+                "durationMs": max(
+                    0,
+                    int((time.perf_counter() - active_node_started) * 1000),
+                ),
+                "inputSummary": active_input_summary,
+                "outputSummary": None,
+                "selectedBranch": None,
+                "agentMetadata": agent_meta,
+                "error": workflow_error,
+            }
+            trace.append(cancel_entry)
+            if observer is not None:
+                await observer.on_node_finish(
+                    execution_sequence=active_seq, trace_entry=cancel_entry
+                )
 
     # Workflow-level cited flags and sourceReferences aggregate citations across all
     # completed KB tool and completed agent nodes (partial/failed runs stay cited=False).

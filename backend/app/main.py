@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from .ai_core.errors import ServiceError
 from .config.env import get_settings
 from .db.pool import close_db_pool
+from .engine.workflow_run_manager import workflow_run_manager
 from .routes import (
     agents,
     documents,
@@ -34,9 +35,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    await workflow_run_manager.startup()
     try:
         yield
     finally:
+        await workflow_run_manager.shutdown()
         await close_db_pool()
 
 
@@ -71,8 +74,11 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
         return "INVALID_AGENT_INPUT"
 
     if path.startswith("/api/workflows"):
-        if path.endswith("/run") and any("inputs" in str(err.get("loc", ())) for err in errors):
-            return "INVALID_WORKFLOW_INPUT"
+        if path.endswith("/run") or path.endswith("/runs"):
+            if any("inputs" in str(err.get("loc", ())) for err in errors) or any(
+                "query" in str(err.get("loc", ())) for err in errors
+            ):
+                return "INVALID_WORKFLOW_INPUT"
         return "INVALID_WORKFLOW"
 
     if path.startswith("/api/prompts") or path.startswith("/api/summarize") or path.startswith("/api/extract"):

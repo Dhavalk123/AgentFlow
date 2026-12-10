@@ -824,6 +824,94 @@ class WorkflowRunResponse(BaseModel):
     trace: list[WorkflowNodeTraceSchema]
 
 
+WorkflowRunStatus = Literal[
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "timed_out",
+    "cancelled",
+]
+
+WorkflowStepStatus = Literal[
+    "running",
+    "completed",
+    "failed",
+    "timed_out",
+    "cancelled",
+]
+
+
+class WorkflowRunSubmitResponse(BaseModel):
+    runId: str
+    workflowName: str
+    knowledgeBaseId: str | None
+    status: WorkflowRunStatus
+    createdAt: str
+
+
+class WorkflowRunSummarySchema(BaseModel):
+    id: str
+    workflowName: str
+    knowledgeBaseId: str | None
+    status: WorkflowRunStatus
+    executedNodes: int
+    currentNodeId: str | None = None
+    durationMs: int | None = None
+    queueWaitMs: int | None = None
+    error: WorkflowErrorSchema | None = None
+    cancelRequestedAt: str | None = None
+    createdAt: str
+    startedAt: str | None = None
+    completedAt: str | None = None
+
+
+class WorkflowRunListResponse(BaseModel):
+    runs: list[WorkflowRunSummarySchema]
+    total: int
+    limit: int
+    offset: int
+
+
+class WorkflowRunDetailResponse(WorkflowRunSummarySchema):
+    inputMetadata: dict[str, Any] = Field(default_factory=dict)
+    finalOutput: dict[str, Any] | None = None
+    sources: list[AgentSourceSchema] = Field(default_factory=list)
+    sourceReferences: list[str] = Field(default_factory=list)
+
+
+class WorkflowRunStepSchema(BaseModel):
+    id: str
+    runId: str
+    nodeId: str
+    nodeType: Literal["input", "tool", "agent", "condition", "output"]
+    executionSequence: int
+    status: WorkflowStepStatus
+    attemptCount: int
+    inputSummary: str | None = None
+    outputSummary: str | None = None
+    selectedBranch: Literal["true", "false"] | None = None
+    agentMetadata: WorkflowAgentMetadataSchema | None = None
+    error: WorkflowErrorSchema | None = None
+    durationMs: int | None = None
+    startedAt: str
+    completedAt: str | None = None
+
+
+class WorkflowRunStepListResponse(BaseModel):
+    runId: str
+    totalSteps: int
+    steps: list[WorkflowRunStepSchema]
+
+
+class WorkflowRunCancelResponse(BaseModel):
+    runId: str
+    status: WorkflowRunStatus
+    cancelRequestedAt: str | None = None
+    completedAt: str | None = None
+    error: WorkflowErrorSchema | None = None
+
+
 class WorkflowTemplateSchema(BaseModel):
     id: str
     title: str
