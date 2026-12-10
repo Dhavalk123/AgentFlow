@@ -1,4 +1,9 @@
 from fastapi import APIRouter
+from ..ai_core.execution_history_service import (
+    ExecutionOutcome,
+    build_safe_prompt_preview,
+    track_top_level_execution,
+)
 from ..ai_core.rag_service import answer_question_with_rag
 from ..schemas import ErrorResponse, RagAskRequest, RagAskResponse
 
@@ -20,5 +25,30 @@ router = APIRouter(tags=["RAG"])
     },
 )
 async def rag_ask_route(payload: RagAskRequest) -> RagAskResponse:
-    result = await answer_question_with_rag(payload.model_dump(exclude_none=True))
+    params = payload.model_dump(exclude_none=True)
+    result = await track_top_level_execution(
+        execution_type="rag",
+        operation_name="rag_ask",
+        input_metadata={
+            "questionLength": len(payload.question.strip()),
+            "questionPreview": build_safe_prompt_preview(payload.question),
+            "chunkCount": len(payload.chunks) if payload.chunks is not None else None,
+            "textLength": len(payload.text.strip()) if payload.text is not None else None,
+            "topK": payload.topK,
+            "minScore": payload.minScore,
+            "tone": payload.tone,
+        },
+        operation=lambda: answer_question_with_rag(params),
+        outcome_extractor=lambda res: ExecutionOutcome(
+            status="completed",
+            model=res.get("model"),
+            output_preview=res.get("answer"),
+            metrics={
+                "retrievedChunks": res.get("retrievedChunks"),
+                "usedChunks": res.get("usedChunks"),
+                "sourceReferenceCount": len(res.get("sourceReferences") or []),
+                "insufficientContext": bool(res.get("insufficientContext", False)),
+            },
+        ),
+    )
     return RagAskResponse.model_validate(result)

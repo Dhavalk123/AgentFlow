@@ -1079,6 +1079,66 @@ class WorkflowTemplateListResponse(BaseModel):
     totalTemplates: int
 
 
+ExecutionType = Literal[
+    "llm_generation",
+    "summarization",
+    "extraction",
+    "rag",
+    "agent",
+    "agent_team",
+    "workflow",
+]
+
+ExecutionStatus = Literal[
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "timed_out",
+    "cancelled",
+    "budget_exhausted",
+]
+
+
+class ExecutionSummarySchema(BaseModel):
+    id: str
+    executionType: ExecutionType
+    operationName: str
+    status: ExecutionStatus
+    model: str | None = None
+    knowledgeBaseId: str | None = None
+    workflowRunId: str | None = None
+    durationMs: int | None = None
+    outputPreview: str | None = None
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    error: WorkflowErrorSchema | None = None
+    createdAt: str
+    startedAt: str | None = None
+    completedAt: str | None = None
+
+
+class ExecutionListResponse(BaseModel):
+    executions: list[ExecutionSummarySchema]
+    total: int
+    limit: int
+    offset: int
+
+
+class ExecutionDetailResponse(ExecutionSummarySchema):
+    inputMetadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExecutionStatsResponse(BaseModel):
+    totalExecutions: int
+    successfulExecutions: int
+    failedExecutions: int
+    cancelledExecutions: int
+    inProgressExecutions: int
+    averageDurationMs: float | None = None
+    countsByType: dict[str, int] = Field(default_factory=dict)
+    countsByStatus: dict[str, int] = Field(default_factory=dict)
+
+
 DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
     "requestBody": {
         "required": True,
@@ -1127,5 +1187,6 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Agents", "description": "Bounded Gemini function-calling agent execution with trace output."},
     {"name": "Agent Teams", "description": "Bounded sequential multi-agent orchestration, validation, and team templates."},
     {"name": "Workflows", "description": "Deterministic DAG workflow validation, templates, and execution engine."},
+    {"name": "Executions", "description": "Unified execution history, filtering, details, and aggregate statistics."},
 ]
 

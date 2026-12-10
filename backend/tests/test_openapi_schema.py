@@ -39,6 +39,9 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/workflows/runs/{run_id}",
         "/api/workflows/runs/{run_id}/steps",
         "/api/workflows/runs/{run_id}/cancel",
+        "/api/executions",
+        "/api/executions/stats",
+        "/api/executions/{execution_id}",
     }
     assert set(spec["paths"].keys()) == expected_paths
 
@@ -64,6 +67,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "Agents",
         "Agent Teams",
         "Workflows",
+        "Executions",
     ]
 
 
@@ -190,6 +194,27 @@ def test_get_endpoints_and_multipart_upload_schema() -> None:
     assert (
         team_templates_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
         == "#/components/schemas/AgentTeamTemplateListResponse"
+    )
+
+    exec_list_op = spec["paths"]["/api/executions"]["get"]
+    assert exec_list_op["tags"] == ["Executions"]
+    assert (
+        exec_list_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/ExecutionListResponse"
+    )
+
+    exec_stats_op = spec["paths"]["/api/executions/stats"]["get"]
+    assert exec_stats_op["tags"] == ["Executions"]
+    assert (
+        exec_stats_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/ExecutionStatsResponse"
+    )
+
+    exec_detail_op = spec["paths"]["/api/executions/{execution_id}"]["get"]
+    assert exec_detail_op["tags"] == ["Executions"]
+    assert (
+        exec_detail_op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        == "#/components/schemas/ExecutionDetailResponse"
     )
 
     # Confirm Swagger UI HTML renders cleanly.

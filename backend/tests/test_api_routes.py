@@ -955,3 +955,123 @@ def test_agent_team_endpoints_templates_validation_and_execution(
     assert run_body["teamName"] == "Document Analysis Team"
     assert run_body["agentsExecuted"] == 1
     assert run_body["finalAnswer"] == "Executive summary of Q4 release readiness."
+
+
+def test_execution_history_routes_integration_and_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.db.pool import get_db_connection as real_get_db_connection
+    from tests.test_execution_history_service import FakeExecutionPostgresPool
+
+    fake_pool = FakeExecutionPostgresPool()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake:fake@localhost/fake")
+    monkeypatch.setattr(
+        "app.ai_core.execution_history_service.get_db_connection",
+        lambda db_pool=None: real_get_db_connection(db_pool or fake_pool),
+    )
+
+    # Seed one persistent workflow run directly in fake workflow_runs
+    wr_id = fake_pool.seed_workflow_run(
+        workflow_name="Persistent Seed Flow",
+        status="completed",
+        duration_ms=45,
+        final_output={"summary": "Persistent output"},
+    )
+
+    async def mock_summarize(_params):
+        return {
+            "summary": "Summarized output text.",
+            "model": "gemini-2.5-flash",
+            "originalWordCount": 10,
+            "summaryWordCount": 3,
+            "reductionPercentage": 70.0,
+        }
+
+    async def mock_agent(_params):
+        return {
+            "answer": "Agent completed task.",
+            "status": "completed",
+            "model": "gemini-2.5-flash",
+            "knowledgeBaseId": None,
+            "stepsExecuted": 1,
+            "totalToolCalls": 0,
+            "durationMs": 12,
+            "sources": [],
+            "sourceReferences": [],
+            "trace": [],
+        }
+
+    async def mock_extract(_params):
+        return {
+            "data": {"name": "Alice", "years": 5},
+            "model": "gemini-2.5-flash",
+            "requestedFields": ["name", "years"],
+            "extractedFields": 2,
+            "missingFields": [],
+        }
+
+    monkeypatch.setattr("app.routes.summarize.summarize_text", mock_summarize)
+    monkeypatch.setattr("app.routes.extract.extract_data", mock_extract)
+    monkeypatch.setattr("app.routes.agents.run_agent", mock_agent)
+
+    assert (
+        client.post(
+            "/api/summarize",
+            json={"text": "AgentFlow builds modular AI pipelines in Python and FastAPI."},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/extract",
+            json={"text": "Alice has 5 years experience.", "fields": ["name", "years"]},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/agents/run", json={"task": "Say hello"}).status_code == 200
+
+    # List unified executions -> contains summarize, extract, agent, and persistent workflow_run!
+    list_res = client.get("/api/executions?limit=10&offset=0")
+    assert list_res.status_code == 200
+    list_body = list_res.json()
+    assert list_body["total"] == 4
+    types_seen = {item["executionType"] for item in list_body["executions"]}
+    assert types_seen == {"summarization", "extraction", "agent", "workflow"}
+    extract_rec = next(e for e in list_body["executions"] if e["executionType"] == "extraction")
+    assert extract_rec["status"] == "completed"
+    assert extract_rec["metrics"]["extractedFieldCount"] == 2
+
+    # Stats endpoint works cleanly (must not collide with /{execution_id}!)
+    stats_res = client.get("/api/executions/stats")
+    assert stats_res.status_code == 200
+    stats_body = stats_res.json()
+    assert stats_body["totalExecutions"] == 4
+    assert stats_body["successfulExecutions"] == 4
+    assert stats_body["countsByType"] == {
+        "summarization": 1,
+        "extraction": 1,
+        "agent": 1,
+        "workflow": 1,
+    }
+
+    # Detail lookup works both for execution_records and workflow_runs ID
+    wr_detail = client.get(f"/api/executions/{wr_id}")
+    assert wr_detail.status_code == 200
+    assert wr_detail.json()["workflowRunId"] == wr_id
+
+    # Validation and 404 errors
+    assert client.get("/api/executions?executionType=unknown").status_code == 400
+    assert client.get("/api/executions/not-a-uuid").status_code == 400
+    assert (
+        client.get("/api/executions/00000000-0000-0000-0000-000000000099").status_code
+        == 404
+    )
+
+    # DB failure on /api/executions propagates 503 DATABASE_UNAVAILABLE
+    async def raise_db_down(*_args, **_kwargs):
+        raise DatabaseServiceError("DB down", 503, "DATABASE_UNAVAILABLE")
+
+    monkeypatch.setattr("app.routes.executions.list_executions", raise_db_down)
+    db_err_res = client.get("/api/executions")
+    assert db_err_res.status_code == 503
+    assert db_err_res.json()["code"] == "DATABASE_UNAVAILABLE"

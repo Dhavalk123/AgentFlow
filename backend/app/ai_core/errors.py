@@ -83,3 +83,7 @@ class AgentTeamServiceError(ServiceError):
 class WorkflowServiceError(ServiceError):
     """Error raised for invalid workflow definitions, references, conditions, or execution."""
 
+
+class ExecutionHistoryServiceError(ServiceError):
+    """Error raised for invalid execution history filters, IDs, or missing records."""
+

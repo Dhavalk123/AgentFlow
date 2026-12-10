@@ -6,6 +6,7 @@ from typing import Any
 from psycopg_pool import AsyncConnectionPool
 from ..ai_core.builtin_tools import default_tool_registry
 from ..ai_core.errors import DatabaseServiceError, ServiceError, WorkflowServiceError
+from ..ai_core.execution_history_service import recover_interrupted_executions
 from ..ai_core.knowledge_base_service import get_knowledge_base
 from ..ai_core.tool_registry import ToolRegistry
 from ..config.env import get_settings
@@ -155,6 +156,18 @@ class WorkflowRunManager:
             except DatabaseServiceError as exc:
                 logger.warning(
                     "[WorkflowRunManager] Startup recovery skipped (%s).",
+                    exc.code,
+                )
+            try:
+                recovered_execs = await recover_interrupted_executions(db_pool=self._db_pool)
+                if recovered_execs:
+                    logger.warning(
+                        "[ExecutionHistory] Marked %s interrupted execution(s) as SERVER_RESTARTED.",
+                        len(recovered_execs),
+                    )
+            except DatabaseServiceError as exc:
+                logger.warning(
+                    "[ExecutionHistory] Startup recovery skipped (%s).",
                     exc.code,
                 )
 

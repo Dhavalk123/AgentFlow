@@ -1,5 +1,10 @@
 from fastapi import APIRouter
 from ..ai_core.agent_team_service import run_agent_team, validate_agent_team
+from ..ai_core.execution_history_service import (
+    ExecutionOutcome,
+    build_safe_prompt_preview,
+    track_top_level_execution,
+)
 from ..ai_core.team_templates import list_agent_team_templates
 from ..schemas import (
     AgentTeamDefinitionSchema,
@@ -68,8 +73,33 @@ async def validate_agent_team_route(
     },
 )
 async def run_agent_team_route(payload: AgentTeamRunRequest) -> AgentTeamRunResponse:
-    result = await run_agent_team(
-        payload.team.model_dump(exclude_none=True),
-        payload.task,
+    team_dict = payload.team.model_dump(exclude_none=True)
+    result = await track_top_level_execution(
+        execution_type="agent_team",
+        operation_name=payload.team.name.strip() or "agent_team",
+        knowledge_base_id=payload.team.knowledgeBaseId,
+        input_metadata={
+            "teamName": payload.team.name.strip(),
+            "agentCount": len(payload.team.agents),
+            "taskLength": len(payload.task.strip()),
+            "taskPreview": build_safe_prompt_preview(payload.task),
+        },
+        operation=lambda: run_agent_team(team_dict, payload.task),
+        outcome_extractor=lambda res: ExecutionOutcome(
+            status=str(res.get("status") or "completed"),
+            model=next(
+                (m.get("model") for m in reversed(res.get("agentResults") or []) if m.get("model")),
+                None,
+            ),
+            output_preview=res.get("finalAnswer"),
+            metrics={
+                "agentsExecuted": res.get("agentsExecuted"),
+                "totalStepsExecuted": res.get("totalStepsExecuted"),
+                "totalToolCalls": res.get("totalToolCalls"),
+                "sourceReferenceCount": len(res.get("sourceReferences") or []),
+                "retrievedSourceCount": len(res.get("sources") or []),
+            },
+            error=res.get("error"),
+        ),
     )
     return AgentTeamRunResponse.model_validate(result)

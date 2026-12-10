@@ -1,5 +1,10 @@
 from fastapi import APIRouter
 from ..ai_core.agent_service import run_agent
+from ..ai_core.execution_history_service import (
+    ExecutionOutcome,
+    build_safe_prompt_preview,
+    track_top_level_execution,
+)
 from ..schemas import AgentRunRequest, AgentRunResponse, ErrorResponse
 
 router = APIRouter(tags=["Agents"])
@@ -24,5 +29,28 @@ router = APIRouter(tags=["Agents"])
     },
 )
 async def run_agent_route(payload: AgentRunRequest) -> AgentRunResponse:
-    result = await run_agent(payload.model_dump(exclude_none=True))
+    params = payload.model_dump(exclude_none=True)
+    result = await track_top_level_execution(
+        execution_type="agent",
+        operation_name="run_agent",
+        knowledge_base_id=payload.knowledgeBaseId,
+        input_metadata={
+            "taskLength": len(payload.task.strip()),
+            "taskPreview": build_safe_prompt_preview(payload.task),
+            "maxSteps": payload.maxSteps,
+        },
+        operation=lambda: run_agent(params),
+        outcome_extractor=lambda res: ExecutionOutcome(
+            status=str(res.get("status") or "completed"),
+            model=res.get("model"),
+            output_preview=res.get("answer"),
+            metrics={
+                "stepsExecuted": res.get("stepsExecuted"),
+                "totalToolCalls": res.get("totalToolCalls"),
+                "sourceReferenceCount": len(res.get("sourceReferences") or []),
+                "retrievedSourceCount": len(res.get("sources") or []),
+                "agentStatus": res.get("status"),
+            },
+        ),
+    )
     return AgentRunResponse.model_validate(result)

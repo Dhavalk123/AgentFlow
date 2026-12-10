@@ -15,6 +15,7 @@ from .routes import (
     agents,
     documents,
     embeddings,
+    executions,
     extract,
     health,
     knowledge_bases,
@@ -76,6 +77,9 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
 
     if path.startswith("/api/agent-teams"):
         return "INVALID_AGENT_TEAM"
+
+    if path.startswith("/api/executions"):
+        return "INVALID_EXECUTION_FILTER"
 
     if path.startswith("/api/workflows"):
         if path.endswith("/run") or path.endswith("/runs"):
@@ -177,6 +181,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router, prefix="/api/agents")
     app.include_router(agent_teams.router, prefix="/api/agent-teams")
     app.include_router(workflows.router, prefix="/api/workflows")
+    app.include_router(executions.router, prefix="/api/executions")
 
     return app
 

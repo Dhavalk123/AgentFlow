@@ -1,9 +1,14 @@
 from fastapi import APIRouter, Query, status
+from ..ai_core.execution_history_service import (
+    ExecutionOutcome,
+    track_top_level_execution,
+)
 from ..engine.templates import list_workflow_templates
 from ..engine.validator import validate_workflow
 from ..engine.workflow_run_manager import workflow_run_manager
 from ..engine.workflow_run_service import (
     DEFAULT_RUN_LIST_LIMIT,
+    build_safe_input_metadata,
     get_workflow_run,
     list_workflow_run_steps,
     list_workflow_runs,
@@ -81,9 +86,31 @@ async def validate_workflow_route(
     },
 )
 async def run_workflow_route(payload: WorkflowRunRequest) -> WorkflowRunResponse:
-    result = await run_workflow(
-        payload.workflow.model_dump(exclude_none=True),
-        payload.inputs,
+    wf_dict = payload.workflow.model_dump(exclude_none=True)
+    input_meta = {
+        **build_safe_input_metadata(payload.inputs or {}),
+        "workflowName": payload.workflow.name.strip(),
+        "nodeCount": len(payload.workflow.nodes),
+        "edgeCount": len(payload.workflow.edges),
+        "persistent": False,
+    }
+    result = await track_top_level_execution(
+        execution_type="workflow",
+        operation_name=payload.workflow.name.strip() or "workflow",
+        knowledge_base_id=payload.workflow.knowledgeBaseId,
+        input_metadata=input_meta,
+        operation=lambda: run_workflow(wf_dict, payload.inputs),
+        outcome_extractor=lambda res: ExecutionOutcome(
+            status=str(res.get("status") or "completed"),
+            output_preview=res.get("finalOutput"),
+            metrics={
+                "executedNodes": res.get("executedNodes"),
+                "sourceCount": len(res.get("sources") or []),
+                "sourceReferenceCount": len(res.get("sourceReferences") or []),
+                "persistent": False,
+            },
+            error=res.get("error"),
+        ),
     )
     return WorkflowRunResponse.model_validate(result)
 

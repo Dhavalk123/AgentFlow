@@ -1,4 +1,9 @@
 from fastapi import APIRouter
+from ..ai_core.execution_history_service import (
+    ExecutionOutcome,
+    build_safe_prompt_preview,
+    track_top_level_execution,
+)
 from ..ai_core.extractor_service import extract_data
 from ..schemas import ErrorResponse, ExtractRequest, ExtractResponse
 
@@ -19,5 +24,26 @@ router = APIRouter(tags=["Extraction"])
 )
 @router.post("/", response_model=ExtractResponse, include_in_schema=False)
 async def extract_route(payload: ExtractRequest) -> ExtractResponse:
-    result = await extract_data(payload.model_dump(exclude_none=True))
+    params = payload.model_dump(exclude_none=True)
+    result = await track_top_level_execution(
+        execution_type="extraction",
+        operation_name="extract_structured_data",
+        input_metadata={
+            "textLength": len(payload.text.strip()),
+            "textPreview": build_safe_prompt_preview(payload.text),
+            "fields": list(payload.fields),
+            "fieldTypes": dict(payload.fieldTypes) if payload.fieldTypes else None,
+            "tone": payload.tone,
+        },
+        operation=lambda: extract_data(params),
+        outcome_extractor=lambda res: ExecutionOutcome(
+            status="completed",
+            model=res.get("model"),
+            output_preview=res.get("data"),
+            metrics={
+                "extractedFieldCount": res.get("extractedFields", 0),
+                "missingFieldCount": len(res.get("missingFields") or []),
+            },
+        ),
+    )
     return ExtractResponse.model_validate(result)

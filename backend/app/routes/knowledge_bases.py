@@ -2,6 +2,11 @@ import re
 from fastapi import APIRouter, Request, status
 from ..ai_core.document_service import DocumentInput
 from ..ai_core.errors import ChunkingServiceError
+from ..ai_core.execution_history_service import (
+    ExecutionOutcome,
+    build_safe_prompt_preview,
+    track_top_level_execution,
+)
 from ..ai_core.knowledge_base_service import (
     ask_knowledge_base,
     create_knowledge_base,
@@ -217,5 +222,29 @@ async def search_kb_route(
 async def ask_kb_route(
     kb_id: str, payload: KnowledgeBaseAskRequest
 ) -> KnowledgeBaseAskResponse:
-    result = await ask_knowledge_base(kb_id, payload.model_dump(exclude_none=True))
+    params = payload.model_dump(exclude_none=True)
+    result = await track_top_level_execution(
+        execution_type="rag",
+        operation_name="ask_knowledge_base",
+        knowledge_base_id=kb_id,
+        input_metadata={
+            "questionLength": len(payload.question.strip()),
+            "questionPreview": build_safe_prompt_preview(payload.question),
+            "topK": payload.topK,
+            "minScore": payload.minScore,
+            "tone": payload.tone,
+        },
+        operation=lambda: ask_knowledge_base(kb_id, params),
+        outcome_extractor=lambda res: ExecutionOutcome(
+            status="completed",
+            model=res.get("model"),
+            output_preview=res.get("answer"),
+            metrics={
+                "retrievedChunks": res.get("retrievedChunks"),
+                "usedChunks": res.get("usedChunks"),
+                "sourceReferenceCount": len(res.get("sourceReferences") or []),
+                "insufficientContext": bool(res.get("insufficientContext", False)),
+            },
+        ),
+    )
     return KnowledgeBaseAskResponse.model_validate(result)
