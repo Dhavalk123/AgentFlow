@@ -1,46 +1,38 @@
-interface ModuleCard {
-  name: string;
-  description: string;
-}
-
-const PLANNED_MODULES: ModuleCard[] = [
-  {
-    name: 'Visual Workflows',
-    description: 'Compose reusable automation steps with clear inputs and outputs.',
-  },
-  {
-    name: 'AI Core',
-    description: 'Connect modular model providers and prompt templates cleanly.',
-  },
-  {
-    name: 'Execution Engine',
-    description: 'Run, inspect, and extend deterministic workflow pipelines.',
-  },
-];
+import { QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
+import { ErrorBoundary } from './components/shared/ErrorBoundary';
+import { appQueryClient } from './lib/queryClient';
+import { AgentsPage } from './pages/AgentsPage';
+import { ExecutionsPage } from './pages/ExecutionsPage';
+import { KnowledgeBasesPage } from './pages/KnowledgeBasesPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { OverviewPage } from './pages/OverviewPage';
+import { WorkbenchPage } from './pages/WorkbenchPage';
+import { WorkflowRunDetailPage } from './pages/WorkflowRunDetailPage';
+import { WorkflowStudioPage } from './pages/WorkflowStudioPage';
 
 function App() {
   return (
-    <main className="page">
-      <section className="hero">
-        <span className="badge">Foundation Ready</span>
-        <h1>AgentFlow</h1>
-        <p className="subtitle">
-          A modular AI workflow automation platform built for clarity,
-          extensibility, and control.
-        </p>
-      </section>
-
-      <section className="modules" aria-label="Planned platform modules">
-        {PLANNED_MODULES.map((module) => (
-          <article key={module.name} className="card">
-            <h2>{module.name}</h2>
-            <p>{module.description}</p>
-          </article>
-        ))}
-      </section>
-    </main>
+    <ErrorBoundary>
+      <QueryClientProvider client={appQueryClient}>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/" element={<OverviewPage />} />
+              <Route path="/workflows" element={<WorkflowStudioPage />} />
+              <Route path="/workflows/runs/:runId" element={<WorkflowRunDetailPage />} />
+              <Route path="/agents" element={<AgentsPage />} />
+              <Route path="/knowledge-bases" element={<KnowledgeBasesPage />} />
+              <Route path="/executions" element={<ExecutionsPage />} />
+              <Route path="/workbench" element={<WorkbenchPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 
 export default App;
-
