@@ -21,9 +21,9 @@ import {
   MAX_TOP_K,
   RAG_TONE_OPTIONS,
   splitSourcesByCitation,
-  tokenizeAnswerWithCitations,
   validateSearchOrAskInput,
 } from '../../lib/knowledgeBaseUtils';
+import { SafeFormattedText } from '../agents/SafeFormattedText';
 import type {
   KnowledgeBaseAskResponse,
   KnowledgeBaseRagSourceSchema,
@@ -280,11 +280,6 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
     [activeResponse],
   );
 
-  const answerSegments = useMemo(
-    () => tokenizeAnswerWithCitations(activeResponse?.answer ?? '', validReferenceSet),
-    [activeResponse, validReferenceSet],
-  );
-
   return (
     <div className="space-y-6">
       {documentCount === 0 ? (
@@ -516,22 +511,12 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                 </div>
               ) : (
                 <>
-                  <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-4 text-sm text-[#e2e8f0] whitespace-pre-wrap break-words leading-relaxed">
-                    {answerSegments.map((segment, index) => {
-                      if (segment.type === 'citation' && segment.reference) {
-                        return (
-                          <button
-                            key={`${segment.reference}-${index}`}
-                            type="button"
-                            onClick={() => handleCitationClick(segment.reference!)}
-                            className="mx-0.5 inline-flex items-center rounded border border-[rgba(129,140,248,0.4)] bg-[rgba(129,140,248,0.16)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#c7d2fe] hover:bg-[rgba(129,140,248,0.28)] cursor-pointer align-baseline"
-                          >
-                            {segment.content}
-                          </button>
-                        );
-                      }
-                      return <span key={index}>{segment.content}</span>;
-                    })}
+                  <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-4">
+                    <SafeFormattedText
+                      text={activeResponse.answer}
+                      validReferences={validReferenceSet}
+                      onCitationClick={handleCitationClick}
+                    />
                   </div>
 
                   {activeResponse.sourceReferences.length === 0 ? (

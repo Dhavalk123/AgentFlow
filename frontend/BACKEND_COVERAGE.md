@@ -1,6 +1,6 @@
 # AgentFlow — Frontend-to-Backend Capability Coverage Checklist
 
-Last updated: **Module 13C**
+Last updated: **Module 13D**
 
 Legend for **Integration Status**:
 - **API Wrapper Only**: Typed client method exists in `frontend/src/api/modules/`, UI scheduled for later Module 13 phase.
@@ -29,11 +29,11 @@ Legend for **Integration Status**:
 | **Delete KB Document** | `DELETE` | `/api/knowledge-bases/{kb_id}/documents/{document_id}` | `knowledgeBasesApi.deleteDocument` | `DocumentsTab` + `DeleteConfirmModal` | 13C | **Live Verified** | Component + Browser | — |
 | **Knowledge Base Search** | `POST` | `/api/knowledge-bases/{kb_id}/search` | `knowledgeBasesApi.search` | `SmartSearchTab` (`KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Unit + Component + Browser | Exact `<=>` cosine scan (no HNSW/IVFFlat index); explicit submit only. |
 | **Knowledge Base RAG** | `POST` | `/api/knowledge-bases/{kb_id}/ask` | `knowledgeBasesApi.ask` | `AskDocumentsTab` (`KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Unit + Component + Browser | Single-turn grounded Q&A only (no persistent conversation memory or streaming). |
-| **Tool Registry** | `GET` | `/api/tools` | `toolsApi.list` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | Built-in tools only; KB tools require scoped `knowledgeBaseId`. |
-| **Single-Agent Execution** | `POST` | `/api/agents/run` | `agentsApi.run` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | Synchronous up to 60s budget; partial trace attached in `error.execution`. |
-| **Multi-Agent Templates** | `GET` | `/api/agent-teams/templates` | `agentTeamsApi.listTemplates` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | 3 built-in templates only (no DB template CRUD). |
-| **Multi-Agent Validation** | `POST` | `/api/agent-teams/validate` | `agentTeamsApi.validate` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | — |
-| **Multi-Agent Execution** | `POST` | `/api/agent-teams/run` | `agentTeamsApi.run` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | Synchronous up to 180s budget, max 4 agents. |
+| **Tool Registry** | `GET` | `/api/tools` | `toolsApi.list` | `AvailableToolsTab`, `SingleAgentTab`, `MultiAgentTeamsTab` (`AgentsPage`) | 13D | **Live Verified** | Unit + Component + Browser | Built-in tools only; KB tools require scoped `knowledgeBaseId`. |
+| **Single-Agent Execution** | `POST` | `/api/agents/run` | `agentsApi.run` | `SingleAgentTab` (`AgentsPage`) | 13D | **Live Verified** | Unit + Component + Browser | Synchronous up to 60s budget; partial trace attached in `error.execution`. |
+| **Multi-Agent Templates** | `GET` | `/api/agent-teams/templates` | `agentTeamsApi.listTemplates` | `MultiAgentTeamsTab` (`AgentsPage`) | 13D | **Live Verified** | Unit + Component + Browser | 3 built-in templates only (no DB template CRUD; custom presets stored in browser `localStorage`). |
+| **Multi-Agent Validation** | `POST` | `/api/agent-teams/validate` | `agentTeamsApi.validate` | `MultiAgentTeamsTab` (`AgentsPage`) | 13D | **Live Verified** | Unit + Component + Browser | Validates team schema + KB scope before execution. |
+| **Multi-Agent Execution** | `POST` | `/api/agent-teams/run` | `agentTeamsApi.run` | `MultiAgentTeamsTab` (`AgentsPage`) | 13D | **Live Verified** | Unit + Component + Browser | Synchronous up to 180s budget, max 4 agents; backend reports `truncated: true` when any agent answer >900 raw chars even if joined handoff <=3,000 chars. |
 | **Workflow Templates** | `GET` | `/api/workflows/templates` | `workflowsApi.listTemplates` | `WorkflowStudioPage` (shell) | 13E | **API Wrapper Only** | Type-checked | 3 built-in templates only (no DB custom workflow save/load). |
 | **Workflow Validation** | `POST` | `/api/workflows/validate` | `workflowsApi.validate` | `WorkflowStudioPage` (shell) | 13E | **API Wrapper Only** | Type-checked | Sequential + exclusive `true`/`false` branches only (no fan-out/loops). |
 | **Sync Workflow Execution** | `POST` | `/api/workflows/run` | `workflowsApi.runSync` | `WorkflowStudioPage` (shell) | 13E | **API Wrapper Only** | Type-checked | Blocks up to 180s; cannot cancel via REST. |
