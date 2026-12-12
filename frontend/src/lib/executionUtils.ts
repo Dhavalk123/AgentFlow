@@ -584,10 +584,46 @@ export function describeFriendlyBackendError(
       };
     }
 
-    if (error.code === 'DATABASE_UNAVAILABLE' || error.status === 503) {
+    if (error.code === 'DATABASE_UNAVAILABLE') {
       return {
         title: `${resourceLabel} temporarily unavailable`,
-        friendlyMessage: `Your ${resourceLabel.toLowerCase()} is temporarily unavailable because the database connection could not be reached. Please try again shortly.`,
+        friendlyMessage: `${resourceLabel} could not connect to the database right now. Please try again shortly.`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+      };
+    }
+
+    if (error.status === 503) {
+      return {
+        title: `${resourceLabel} temporarily unavailable`,
+        friendlyMessage: `A required backend or AI service for ${resourceLabel.toLowerCase()} is temporarily unavailable. Please try again shortly.`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+      };
+    }
+
+    if (error.status === 429) {
+      return {
+        title: `AI rate limit reached`,
+        friendlyMessage: `Google Gemini quota or rate limits temporarily paused ${resourceLabel.toLowerCase()}. Please wait a moment before retrying.`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+      };
+    }
+
+    if (error.status === 413) {
+      return {
+        title: `File exceeds 5 MB upload limit`,
+        friendlyMessage: `The selected document is too large. Upload a PDF or TXT file that is 5 MB or smaller.`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+      };
+    }
+
+    if (error.status === 422) {
+      return {
+        title: `Unreadable document content`,
+        friendlyMessage: `No extractable text was found in this PDF (scanned or image-only PDFs are not supported without OCR).`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
       };
@@ -602,10 +638,19 @@ export function describeFriendlyBackendError(
       };
     }
 
+    if (error.status === 502) {
+      return {
+        title: `${resourceLabel} processing error`,
+        friendlyMessage: `${error.message}`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+      };
+    }
+
     if (error.status >= 500) {
       return {
-        title: `Unable to load ${resourceLabel.toLowerCase()}`,
-        friendlyMessage: `Your ${resourceLabel.toLowerCase()} could not be loaded due to a server error. Please try again.`,
+        title: `Unable to complete ${resourceLabel.toLowerCase()}`,
+        friendlyMessage: `${resourceLabel} failed due to a server error. Please try again.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
       };

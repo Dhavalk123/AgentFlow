@@ -33,7 +33,7 @@ export function BrandMark({ collapsed = false, className }: BrandMarkProps) {
             AgentFlow
           </span>
           <span className="rounded border border-[rgba(148,163,184,0.2)] bg-[#131c31] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#94a3b8]">
-            13A
+            Studio
           </span>
         </div>
       ) : null}

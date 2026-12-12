@@ -109,8 +109,8 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         </div>
       ) : (
         <div className="border-t border-[rgba(148,163,184,0.14)] px-4 py-3 text-[11px] text-[#64748b] flex items-center justify-between">
-          <span>Foundation Shell</span>
-          <code className="font-mono text-[#94a3b8]">Module 13A</code>
+          <span>AI Workspace</span>
+          <code className="font-mono text-[#94a3b8]">v0.1.0</code>
         </div>
       )}
     </aside>

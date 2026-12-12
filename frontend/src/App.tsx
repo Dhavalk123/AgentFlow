@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { appQueryClient } from './lib/queryClient';
 import { AgentsPage } from './pages/AgentsPage';
 import { ExecutionsPage } from './pages/ExecutionsPage';
+import { KnowledgeBaseDetailPage } from './pages/KnowledgeBaseDetailPage';
 import { KnowledgeBasesPage } from './pages/KnowledgeBasesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -24,6 +25,10 @@ function App() {
               <Route path="/workflows/runs/:runId" element={<WorkflowRunDetailPage />} />
               <Route path="/agents" element={<AgentsPage />} />
               <Route path="/knowledge-bases" element={<KnowledgeBasesPage />} />
+              <Route
+                path="/knowledge-bases/:knowledgeBaseId"
+                element={<KnowledgeBaseDetailPage />}
+              />
               <Route path="/executions" element={<ExecutionsPage />} />
               <Route path="/workbench" element={<WorkbenchPage />} />
               <Route path="*" element={<NotFoundPage />} />

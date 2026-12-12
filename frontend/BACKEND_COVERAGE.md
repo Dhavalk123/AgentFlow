@@ -1,6 +1,6 @@
 # AgentFlow — Frontend-to-Backend Capability Coverage Checklist
 
-Last updated: **Module 13B**
+Last updated: **Module 13C**
 
 Legend for **Integration Status**:
 - **API Wrapper Only**: Typed client method exists in `frontend/src/api/modules/`, UI scheduled for later Module 13 phase.
@@ -20,15 +20,15 @@ Legend for **Integration Status**:
 | **Embeddings** | `POST` | `/api/embeddings/generate` | `retrievalApi.generateEmbedding` | `WorkbenchPage` (shell) | 13F | **API Wrapper Only** | Type-checked | Fixed 3072 dimensions (`gemini-embedding-001`). |
 | **Semantic Retrieval** | `POST` | `/api/retrieval/search` | `retrievalApi.search` | `WorkbenchPage` (shell) | 13F | **API Wrapper Only** | Type-checked | Bounded to max 50 chunks per request. |
 | **Standalone RAG** | `POST` | `/api/rag/ask` | `retrievalApi.askRag` | `WorkbenchPage` (shell) | 13F | **API Wrapper Only** | Type-checked | Stateless; requires chunks or raw text per call. |
-| **Create Knowledge Base** | `POST` | `/api/knowledge-bases` | `knowledgeBasesApi.create` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | No KB rename (`PATCH`) endpoint exists in backend. |
-| **List Knowledge Bases** | `GET` | `/api/knowledge-bases` | `knowledgeBasesApi.list` | `KnowledgeBaseOverviewCard`, `ExecutionsPage` (KB name lookup) | 13B / 13C | **Live Verified** | Unit + Browser verified | Overview & name resolution implemented; full KB manager in 13C. |
-| **Get Knowledge Base** | `GET` | `/api/knowledge-bases/{kb_id}` | `knowledgeBasesApi.get` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | — |
-| **Delete Knowledge Base** | `DELETE` | `/api/knowledge-bases/{kb_id}` | `knowledgeBasesApi.delete` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | Cascades to documents/chunks; preserves historical workflow runs. |
-| **Ingest KB Document** | `POST` | `/api/knowledge-bases/{kb_id}/documents` | `knowledgeBasesApi.ingestDocument` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | Single file/request, <= 5 MB, <= 100 PDF pages, <= 200 chunks. |
-| **List KB Documents** | `GET` | `/api/knowledge-bases/{kb_id}/documents` | `knowledgeBasesApi.listDocuments` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | Raw stored chunks browse endpoint does not exist in backend. |
-| **Delete KB Document** | `DELETE` | `/api/knowledge-bases/{kb_id}/documents/{document_id}` | `knowledgeBasesApi.deleteDocument` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | — |
-| **Knowledge Base Search** | `POST` | `/api/knowledge-bases/{kb_id}/search` | `knowledgeBasesApi.search` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | Exact `<=>` cosine scan (no HNSW/IVFFlat index). |
-| **Knowledge Base RAG** | `POST` | `/api/knowledge-bases/{kb_id}/ask` | `knowledgeBasesApi.ask` | `KnowledgeBasesPage` (shell) | 13C | **API Wrapper Only** | Type-checked | — |
+| **Create Knowledge Base** | `POST` | `/api/knowledge-bases` | `knowledgeBasesApi.create` | `CreateKnowledgeBaseModal` (`KnowledgeBasesPage`) | 13C | **Live Verified** | Unit + Component + Browser | No KB rename (`PATCH`) endpoint exists in backend. |
+| **List Knowledge Bases** | `GET` | `/api/knowledge-bases` | `knowledgeBasesApi.list` | `KnowledgeBasesPage`, `KnowledgeBaseOverviewCard`, `ExecutionsPage` | 13B / 13C | **Live Verified** | Unit + Component + Browser | Client-side search filters loaded KB inventory only. |
+| **Get Knowledge Base** | `GET` | `/api/knowledge-bases/{kb_id}` | `knowledgeBasesApi.get` | `KnowledgeBaseDetailPage` (`/knowledge-bases/:knowledgeBaseId`) | 13C | **Live Verified** | Component + Browser | Single-workspace mode (no user auth). |
+| **Delete Knowledge Base** | `DELETE` | `/api/knowledge-bases/{kb_id}` | `knowledgeBasesApi.delete` | `DeleteConfirmModal` (`KnowledgeBasesPage`, `KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Component + Browser | Cascades to documents/chunks; preserves historical workflow runs. |
+| **Ingest KB Document** | `POST` | `/api/knowledge-bases/{kb_id}/documents` | `knowledgeBasesApi.ingestDocument` | `DocumentsTab` (`KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Unit + Component (FormData) + Live Proxy | Single file/request <= 5 MB, <= 100 PDF pages, <= 200 chunks; no OCR. Browser file-picker upload verified via Vitest `FormData`; live ingest tested via Vite proxy due to Chrome MCP `upload_file` path restriction. |
+| **List KB Documents** | `GET` | `/api/knowledge-bases/{kb_id}/documents` | `knowledgeBasesApi.listDocuments` | `DocumentsTab` (`KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Component + Browser | Raw stored chunks browse endpoint and original file download do not exist in backend. |
+| **Delete KB Document** | `DELETE` | `/api/knowledge-bases/{kb_id}/documents/{document_id}` | `knowledgeBasesApi.deleteDocument` | `DocumentsTab` + `DeleteConfirmModal` | 13C | **Live Verified** | Component + Browser | — |
+| **Knowledge Base Search** | `POST` | `/api/knowledge-bases/{kb_id}/search` | `knowledgeBasesApi.search` | `SmartSearchTab` (`KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Unit + Component + Browser | Exact `<=>` cosine scan (no HNSW/IVFFlat index); explicit submit only. |
+| **Knowledge Base RAG** | `POST` | `/api/knowledge-bases/{kb_id}/ask` | `knowledgeBasesApi.ask` | `AskDocumentsTab` (`KnowledgeBaseDetailPage`) | 13C | **Live Verified** | Unit + Component + Browser | Single-turn grounded Q&A only (no persistent conversation memory or streaming). |
 | **Tool Registry** | `GET` | `/api/tools` | `toolsApi.list` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | Built-in tools only; KB tools require scoped `knowledgeBaseId`. |
 | **Single-Agent Execution** | `POST` | `/api/agents/run` | `agentsApi.run` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | Synchronous up to 60s budget; partial trace attached in `error.execution`. |
 | **Multi-Agent Templates** | `GET` | `/api/agent-teams/templates` | `agentTeamsApi.listTemplates` | `AgentsPage` (shell) | 13D | **API Wrapper Only** | Type-checked | 3 built-in templates only (no DB template CRUD). |

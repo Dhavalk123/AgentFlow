@@ -112,6 +112,17 @@ export function resolveRouteMeta(pathname: string): ResolvedRouteMeta {
     };
   }
 
+  if (pathname.startsWith('/knowledge-bases/')) {
+    const kbId = pathname.slice('/knowledge-bases/'.length);
+    return {
+      groupLabel: 'Data & Grounding',
+      parentLabel: 'Knowledge Bases',
+      parentPath: '/knowledge-bases',
+      title: kbId ? `KB ${kbId.slice(0, 8)}…` : 'Knowledge Base Detail',
+      subtitle: 'Document ingestion, smart search, and grounded Q&A workspace.',
+    };
+  }
+
   for (const group of NAVIGATION_GROUPS) {
     for (const item of group.items) {
       if (item.path === pathname) {
