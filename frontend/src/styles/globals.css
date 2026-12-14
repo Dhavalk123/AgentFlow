@@ -50,3 +50,14 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.36);
 }
+
+/* React Flow dark theme overrides matching AgentFlow surface palette */
+.react-flow.dark {
+  --xy-background-color: #0b1120;
+  --xy-controls-button-background-color: #0f172a;
+  --xy-controls-button-background-color-hover: #131c31;
+  --xy-controls-button-color: #e2e8f0;
+  --xy-controls-button-border-color: rgba(148, 163, 184, 0.22);
+  --xy-edge-stroke-default: #64748b;
+  --xy-edge-stroke-selected: #38bdf8;
+}
