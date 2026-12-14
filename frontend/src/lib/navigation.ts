@@ -14,7 +14,6 @@ export interface NavItemConfig {
   path: string;
   icon: LucideIcon;
   description: string;
-  plannedPhase?: string;
 }
 
 export interface NavGroupConfig {
@@ -34,7 +33,6 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/',
         icon: LayoutDashboard,
         description: 'Workspace telemetry, connection health, and recent executions.',
-        plannedPhase: 'Phase 13B',
       },
       {
         id: 'workflows',
@@ -42,7 +40,6 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/workflows',
         icon: Workflow,
         description: 'Visual DAG builder, validator, and synchronous/persistent runner.',
-        plannedPhase: 'Phase 13E',
       },
       {
         id: 'agents',
@@ -50,7 +47,6 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/agents',
         icon: Bot,
         description: 'Bounded tool-calling agents and sequential multi-agent pipelines.',
-        plannedPhase: 'Phase 13D',
       },
     ],
   },
@@ -64,7 +60,6 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/knowledge-bases',
         icon: Database,
         description: 'Persistent document ingestion, vector search, and grounded RAG.',
-        plannedPhase: 'Phase 13C',
       },
       {
         id: 'workbench',
@@ -72,7 +67,6 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/workbench',
         icon: FlaskConical,
         description: 'Direct LLM, prompt rendering, summarization, extraction, and chunk sandbox.',
-        plannedPhase: 'Phase 13F',
       },
     ],
   },
@@ -86,7 +80,6 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/executions',
         icon: Activity,
         description: 'Unified cross-module execution history, filters, and trace inspection.',
-        plannedPhase: 'Phase 13B',
       },
     ],
   },

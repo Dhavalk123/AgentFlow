@@ -407,3 +407,5 @@ export function KnowledgeBasesPage() {
     </div>
   );
 }
+
+export default KnowledgeBasesPage;

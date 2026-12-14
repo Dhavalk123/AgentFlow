@@ -7,7 +7,6 @@ interface QuickAction {
   description: string;
   to: string;
   icon: typeof Workflow;
-  phaseNote?: string;
 }
 
 const QUICK_START_ACTIONS: QuickAction[] = [
@@ -16,28 +15,24 @@ const QUICK_START_ACTIONS: QuickAction[] = [
     description: 'Automate tasks using AI steps and rules.',
     to: '/workflows',
     icon: Workflow,
-    phaseNote: 'Phase 13E',
   },
   {
     title: 'Run an AI Agent',
     description: 'Let AI select tools and complete a task.',
     to: '/agents',
     icon: Bot,
-    phaseNote: 'Phase 13D',
   },
   {
     title: 'Manage Knowledge Bases',
     description: 'Give AI access to your uploaded documents.',
     to: '/knowledge-bases',
     icon: Database,
-    phaseNote: 'Phase 13C',
   },
   {
     title: 'Try AI Tools',
-    description: 'Generate, summarize, and extract information.',
+    description: 'Generate, summarize, extract, chunk, and ask.',
     to: '/workbench',
     icon: FlaskConical,
-    phaseNote: 'Phase 13F',
   },
   {
     title: 'View Activity',
@@ -68,11 +63,6 @@ export function QuickStartActions() {
                       <div className="flex h-7 w-7 items-center justify-center rounded-md border border-[rgba(148,163,184,0.18)] bg-[#131c31] text-[#818cf8]">
                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       </div>
-                      {action.phaseNote ? (
-                        <span className="rounded border border-[rgba(148,163,184,0.18)] bg-[#0b1120] px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">
-                          {action.phaseNote}
-                        </span>
-                      ) : null}
                     </div>
                     <div>
                       <h3 className="text-xs font-semibold text-[#f1f5f9] group-hover:text-[#c7d2fe] transition-colors">

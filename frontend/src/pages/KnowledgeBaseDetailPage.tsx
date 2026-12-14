@@ -282,3 +282,5 @@ export function KnowledgeBaseDetailPage() {
     </div>
   );
 }
+
+export default KnowledgeBaseDetailPage;

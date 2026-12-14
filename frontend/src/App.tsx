@@ -5,21 +5,21 @@ import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { LoadingSpinner } from './components/ui';
 import { appQueryClient } from './lib/queryClient';
-import { AgentsPage } from './pages/AgentsPage';
-import { ExecutionsPage } from './pages/ExecutionsPage';
-import { KnowledgeBaseDetailPage } from './pages/KnowledgeBaseDetailPage';
-import { KnowledgeBasesPage } from './pages/KnowledgeBasesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OverviewPage } from './pages/OverviewPage';
-import { WorkbenchPage } from './pages/WorkbenchPage';
 
 const WorkflowStudioPage = lazy(() => import('./pages/WorkflowStudioPage'));
 const WorkflowRunDetailPage = lazy(() => import('./pages/WorkflowRunDetailPage'));
+const AgentsPage = lazy(() => import('./pages/AgentsPage'));
+const KnowledgeBasesPage = lazy(() => import('./pages/KnowledgeBasesPage'));
+const KnowledgeBaseDetailPage = lazy(() => import('./pages/KnowledgeBaseDetailPage'));
+const ExecutionsPage = lazy(() => import('./pages/ExecutionsPage'));
+const WorkbenchPage = lazy(() => import('./pages/WorkbenchPage'));
 
-function WorkflowRouteFallback() {
+function RouteLoadingFallback({ label }: { label: string }) {
   return (
     <div className="flex min-h-[280px] items-center justify-center">
-      <LoadingSpinner size="md" label="Loading Workflow workspace…" />
+      <LoadingSpinner size="md" label={label} />
     </div>
   );
 }
@@ -35,7 +35,7 @@ function App() {
               <Route
                 path="/workflows"
                 element={
-                  <Suspense fallback={<WorkflowRouteFallback />}>
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Workflow workspace…" />}>
                     <WorkflowStudioPage />
                   </Suspense>
                 }
@@ -43,19 +43,51 @@ function App() {
               <Route
                 path="/workflows/runs/:runId"
                 element={
-                  <Suspense fallback={<WorkflowRouteFallback />}>
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Workflow Run Monitor…" />}>
                     <WorkflowRunDetailPage />
                   </Suspense>
                 }
               />
-              <Route path="/agents" element={<AgentsPage />} />
-              <Route path="/knowledge-bases" element={<KnowledgeBasesPage />} />
+              <Route
+                path="/agents"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Agents Studio…" />}>
+                    <AgentsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/knowledge-bases"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Knowledge Bases…" />}>
+                    <KnowledgeBasesPage />
+                  </Suspense>
+                }
+              />
               <Route
                 path="/knowledge-bases/:knowledgeBaseId"
-                element={<KnowledgeBaseDetailPage />}
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Knowledge Base details…" />}>
+                    <KnowledgeBaseDetailPage />
+                  </Suspense>
+                }
               />
-              <Route path="/executions" element={<ExecutionsPage />} />
-              <Route path="/workbench" element={<WorkbenchPage />} />
+              <Route
+                path="/executions"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Activity History…" />}>
+                    <ExecutionsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/workbench"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading AI Workbench…" />}>
+                    <WorkbenchPage />
+                  </Suspense>
+                }
+              />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>

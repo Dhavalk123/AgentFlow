@@ -548,3 +548,5 @@ export function ExecutionsPage() {
     </div>
   );
 }
+
+export default ExecutionsPage;
