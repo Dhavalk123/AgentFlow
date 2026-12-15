@@ -300,6 +300,7 @@ async def run_workflow(
     retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
     observer: WorkflowExecutionObserver | None = None,
     cancel_event: asyncio.Event | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Validates and executes a bounded DAG workflow, returning outputs and execution trace."""
     if (
@@ -328,9 +329,15 @@ async def run_workflow(
 
     if definition.knowledge_base_id is not None:
         kb_verifier = verify_kb_fn or get_knowledge_base
-        await kb_verifier(definition.knowledge_base_id)
+        if "user_id" in inspect.signature(kb_verifier).parameters:
+            await kb_verifier(definition.knowledge_base_id, user_id=user_id)
+        else:
+            await kb_verifier(definition.knowledge_base_id)
 
-    tool_context = ToolExecutionContext(knowledge_base_id=definition.knowledge_base_id)
+    tool_context = ToolExecutionContext(
+        knowledge_base_id=definition.knowledge_base_id,
+        user_id=user_id,
+    )
     run_agent_fn = agent_runner or run_agent
     run_team_fn = team_runner or run_agent_team
 
@@ -555,6 +562,15 @@ async def run_workflow(
                             node_outputs,
                             allow_missing_leaf=False,
                         )
+                        if isinstance(resolved_args, dict) and any(
+                            k in resolved_args
+                            for k in ("knowledgeBaseId", "knowledge_base_id", "userId", "user_id")
+                        ):
+                            raise WorkflowServiceError(
+                                f'Tool node "{node.id}" cannot override authorization scope via dynamic arguments.',
+                                400,
+                                "AUTHORIZATION_SCOPE_OVERRIDE_FORBIDDEN",
+                            )
                         active_input_summary = _safe_summary_payload(
                             {"toolName": tool_name, "arguments": resolved_args}
                         )
@@ -677,11 +693,18 @@ async def run_workflow(
                                     registry=active_registry,
                                     verify_kb_fn=verify_kb_fn,
                                     max_duration_seconds=nested_budget,
+                                    user_id=user_id,
                                 )
                             elif "max_duration_seconds" in inspect.signature(run_agent_fn).parameters:
+                                sig_params = inspect.signature(run_agent_fn).parameters
+                                extra_agent_kwargs: dict[str, Any] = {
+                                    "max_duration_seconds": nested_budget
+                                }
+                                if "user_id" in sig_params:
+                                    extra_agent_kwargs["user_id"] = user_id
                                 raw_node_res = await run_agent_fn(
                                     agent_payload,
-                                    max_duration_seconds=nested_budget,
+                                    **extra_agent_kwargs,
                                 )
                             else:
                                 raw_node_res = await run_agent_fn(agent_payload)
@@ -718,6 +741,7 @@ async def run_workflow(
                                     if definition.knowledge_base_id is not None
                                     else None,
                                     max_duration_seconds=nested_budget,
+                                    user_id=user_id,
                                 )
                             else:
                                 sig_params = inspect.signature(run_team_fn).parameters
@@ -726,6 +750,8 @@ async def run_workflow(
                                     team_kwargs["max_duration_seconds"] = nested_budget
                                 if "registry" in sig_params:
                                     team_kwargs["registry"] = active_registry
+                                if "user_id" in sig_params:
+                                    team_kwargs["user_id"] = user_id
                                 raw_node_res = await run_team_fn(
                                     team_payload, resolved_team_task_str, **team_kwargs
                                 )

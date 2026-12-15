@@ -56,6 +56,7 @@ import { WorkflowNodeInspector } from '../components/workflows/WorkflowNodeInspe
 import { WorkflowRunsTab } from '../components/workflows/WorkflowRunsTab';
 import { WorkflowTemplatesTab } from '../components/workflows/WorkflowTemplatesTab';
 import { useTools } from '../hooks/useAgents';
+import { useOptionalAuth } from '../context/AuthContext';
 import { useKnowledgeBases } from '../hooks/useKnowledgeBases';
 import {
   useRunWorkflowSync,
@@ -214,9 +215,14 @@ export function WorkflowStudioPage() {
   const [showRawValidationErr, setShowRawValidationErr] = useState(false);
 
   // Local Presets & Modals
+  const auth = useOptionalAuth();
+  const authUserId = auth?.user?.id;
   const [savedWorkflows, setSavedWorkflows] = useState<SavedWorkflowPreset[]>(() =>
-    loadSavedWorkflowsFromStorage(),
+    loadSavedWorkflowsFromStorage(authUserId),
   );
+  useEffect(() => {
+    setSavedWorkflows(loadSavedWorkflowsFromStorage(authUserId));
+  }, [authUserId]);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -606,7 +612,10 @@ export function WorkflowStudioPage() {
   };
 
   const handleSaveLocally = () => {
-    const res = saveWorkflowPresetToStorage({ definition: canonicalDefinition });
+    const res = saveWorkflowPresetToStorage({
+      definition: canonicalDefinition,
+      userId: authUserId,
+    });
     setSavedWorkflows(res.items);
     if (res.saved) {
       setStudioNotice({
@@ -908,6 +917,7 @@ export function WorkflowStudioPage() {
                                     const res = renameSavedWorkflowPresetInStorage(
                                       item.id,
                                       renameDraft,
+                                      authUserId,
                                     );
                                     setSavedWorkflows(res.items);
                                     setRenamingPresetId(null);
@@ -955,7 +965,9 @@ export function WorkflowStudioPage() {
                               variant="ghost"
                               aria-label={`Delete saved workflow ${item.definition.name}`}
                               onClick={() =>
-                                setSavedWorkflows(deleteSavedWorkflowPresetFromStorage(item.id))
+                                setSavedWorkflows(
+                                  deleteSavedWorkflowPresetFromStorage(item.id, authUserId),
+                                )
                               }
                             >
                               <Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />

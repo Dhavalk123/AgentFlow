@@ -5,6 +5,7 @@ from ..ai_core.execution_history_service import (
     track_top_level_execution,
 )
 from ..ai_core.extractor_service import extract_data
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import ErrorResponse, ExtractRequest, ExtractResponse
 
 router = APIRouter(tags=["Extraction"])
@@ -23,11 +24,15 @@ router = APIRouter(tags=["Extraction"])
     },
 )
 @router.post("/", response_model=ExtractResponse, include_in_schema=False)
-async def extract_route(payload: ExtractRequest) -> ExtractResponse:
+async def extract_route(
+    payload: ExtractRequest,
+    current_user: AIRateLimitedUser,
+) -> ExtractResponse:
     params = payload.model_dump(exclude_none=True)
     result = await track_top_level_execution(
         execution_type="extraction",
         operation_name="extract_structured_data",
+        user_id=current_user.id,
         input_metadata={
             "textLength": len(payload.text.strip()),
             "textPreview": build_safe_prompt_preview(payload.text),

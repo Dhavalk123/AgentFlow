@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import secrets
 from dotenv import load_dotenv
 
 # Load .env from the backend root directory when present without overwriting
@@ -10,8 +11,33 @@ load_dotenv(_BACKEND_ROOT / ".env", override=False)
 
 DEFAULT_PORT = 5000
 DEFAULT_CORS_ORIGIN = "http://localhost:5173"
+DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1", "testserver")
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+DEFAULT_JWT_ISSUER = "agentflow-api"
+DEFAULT_JWT_AUDIENCE = "agentflow-client"
+DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 15
+DEFAULT_REFRESH_TOKEN_EXPIRE_DAYS = 7
+DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE = 15
+DEFAULT_AI_RATE_LIMIT_PER_MINUTE = 30
+MIN_JWT_SECRET_LENGTH = 32
+
+# Per-process fallback used ONLY in non-production development/test runs when JWT_SECRET is omitted.
+_EPHEMERAL_DEV_JWT_SECRET = secrets.token_urlsafe(48)
+
+_INSECURE_SECRET_MARKERS = frozenset(
+    {
+        "changeme",
+        "change_me",
+        "replace_with_at_least_32_character_random_secret_for_local_dev",
+        "secret",
+        "dev-secret",
+        "development-secret",
+        "jwt-secret",
+        "your-secret-key",
+    }
+)
 
 
 def _parse_port(raw_port: str | None) -> int:
@@ -24,22 +50,153 @@ def _parse_port(raw_port: str | None) -> int:
         return DEFAULT_PORT
 
 
+def _parse_int(raw: str | None, default: int, *, minimum: int, maximum: int) -> int:
+    if not raw:
+        return default
+    try:
+        parsed = int(raw.strip())
+        return parsed if minimum <= parsed <= maximum else default
+    except ValueError:
+        return default
+
+
+def _parse_bool(raw: str | None, default: bool) -> bool:
+    if raw is None or not raw.strip():
+        return default
+    val = raw.strip().lower()
+    if val in {"1", "true", "yes", "on"}:
+        return True
+    if val in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
+def _parse_csv(raw: str | None, fallback: tuple[str, ...]) -> tuple[str, ...]:
+    if not raw or not raw.strip():
+        return fallback
+    items = tuple(part.strip() for part in raw.split(",") if part.strip())
+    return items or fallback
+
+
 @dataclass(frozen=True)
 class Settings:
+    app_env: str
     port: int
     cors_origin: str
+    cors_origins: tuple[str, ...]
+    allowed_hosts: tuple[str, ...]
+    trust_proxy_headers: bool
+    trusted_proxy_ips: tuple[str, ...]
+    expose_docs: bool
     google_generative_ai_api_key: str
     gemini_model: str
     gemini_embedding_model: str
     database_url: str
+    jwt_secret: str
+    jwt_secret_configured: bool
+    jwt_issuer: str
+    jwt_audience: str
+    access_token_expire_minutes: int
+    refresh_token_expire_days: int
+    cookie_secure: bool
+    cookie_samesite: str
+    rate_limit_enabled: bool
+    auth_rate_limit_per_minute: int
+    ai_rate_limit_per_minute: int
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+
+def is_secret_strong(secret: str) -> bool:
+    stripped = secret.strip()
+    if len(stripped) < MIN_JWT_SECRET_LENGTH:
+        return False
+    if stripped.lower() in _INSECURE_SECRET_MARKERS:
+        return False
+    if "replace_with" in stripped.lower():
+        return False
+    return True
+
+
+def validate_security_settings(active_settings: Settings) -> None:
+    """Validates strict production configuration; fails closed on insecure settings."""
+    if "*" in active_settings.cors_origins:
+        raise ValueError(
+            "Wildcard '*' is not allowed in CORS_ORIGINS when credentialed auth cookies are enabled."
+        )
+
+    if active_settings.cookie_samesite == "none" and not active_settings.cookie_secure:
+        raise RuntimeError(
+            "Invalid cookie configuration: COOKIE_SECURE must be true when COOKIE_SAMESITE is 'none'."
+        )
+
+    if not active_settings.is_production:
+        return
+
+    if not active_settings.jwt_secret_configured or not is_secret_strong(
+        active_settings.jwt_secret
+    ):
+        raise RuntimeError(
+            "Invalid production configuration: JWT_SECRET must be set to a cryptographically strong secret (>= 32 chars)."
+        )
+
+    if not active_settings.cookie_secure:
+        raise RuntimeError(
+            "Invalid production configuration: COOKIE_SECURE must be true in production."
+        )
+
+    for origin in active_settings.cors_origins:
+        if origin == "*" or not origin.startswith("https://"):
+            raise RuntimeError(
+                "Invalid production configuration: CORS_ORIGINS entries must use https:// and cannot include wildcards."
+            )
+
+    if "*" in active_settings.allowed_hosts:
+        raise RuntimeError(
+            "Invalid production configuration: ALLOWED_HOSTS cannot include wildcard '*' in production."
+        )
 
 
 def get_settings() -> Settings:
     """Reads current environment configuration safely without caching stale env values."""
+    app_env = (os.getenv("APP_ENV") or "development").strip().lower() or "development"
+    is_prod = app_env == "production"
+
+    raw_cors_origin = (os.getenv("CORS_ORIGIN") or "").strip()
+    if raw_cors_origin:
+        if not is_prod and raw_cors_origin.startswith("http://localhost:"):
+            suffix = raw_cors_origin.removeprefix("http://localhost:")
+            fallback_origins = (raw_cors_origin, f"http://127.0.0.1:{suffix}")
+        elif not is_prod and raw_cors_origin.startswith("http://127.0.0.1:"):
+            suffix = raw_cors_origin.removeprefix("http://127.0.0.1:")
+            fallback_origins = (raw_cors_origin, f"http://localhost:{suffix}")
+        else:
+            fallback_origins = (raw_cors_origin,)
+    else:
+        fallback_origins = DEFAULT_CORS_ORIGINS
+    cors_origins = _parse_csv(os.getenv("CORS_ORIGINS"), fallback_origins)
+    cors_origin = raw_cors_origin or cors_origins[0] or DEFAULT_CORS_ORIGIN
+
+    raw_jwt_secret = (os.getenv("JWT_SECRET") or "").strip()
+    jwt_secret_configured = bool(raw_jwt_secret)
+    effective_jwt_secret = (
+        raw_jwt_secret if jwt_secret_configured else ("" if is_prod else _EPHEMERAL_DEV_JWT_SECRET)
+    )
+
+    samesite_raw = (os.getenv("COOKIE_SAMESITE") or "lax").strip().lower()
+    cookie_samesite = samesite_raw if samesite_raw in {"lax", "strict", "none"} else "lax"
+
     return Settings(
+        app_env=app_env,
         port=_parse_port(os.getenv("PORT")),
-        cors_origin=(os.getenv("CORS_ORIGIN") or DEFAULT_CORS_ORIGIN).strip()
-        or DEFAULT_CORS_ORIGIN,
+        cors_origin=cors_origin,
+        cors_origins=cors_origins,
+        allowed_hosts=_parse_csv(os.getenv("ALLOWED_HOSTS"), DEFAULT_ALLOWED_HOSTS),
+        trust_proxy_headers=_parse_bool(os.getenv("TRUST_PROXY_HEADERS"), False),
+        trusted_proxy_ips=_parse_csv(os.getenv("TRUSTED_PROXY_IPS"), ()),
+        expose_docs=_parse_bool(os.getenv("EXPOSE_DOCS"), not is_prod),
         google_generative_ai_api_key=(
             os.getenv("GOOGLE_GENERATIVE_AI_API_KEY") or ""
         ).strip(),
@@ -50,8 +207,38 @@ def get_settings() -> Settings:
         ).strip()
         or DEFAULT_GEMINI_EMBEDDING_MODEL,
         database_url=(os.getenv("DATABASE_URL") or "").strip(),
+        jwt_secret=effective_jwt_secret,
+        jwt_secret_configured=jwt_secret_configured,
+        jwt_issuer=(os.getenv("JWT_ISSUER") or "").strip() or DEFAULT_JWT_ISSUER,
+        jwt_audience=(os.getenv("JWT_AUDIENCE") or "").strip() or DEFAULT_JWT_AUDIENCE,
+        access_token_expire_minutes=_parse_int(
+            os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES"),
+            DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES,
+            minimum=1,
+            maximum=60,
+        ),
+        refresh_token_expire_days=_parse_int(
+            os.getenv("REFRESH_TOKEN_EXPIRE_DAYS"),
+            DEFAULT_REFRESH_TOKEN_EXPIRE_DAYS,
+            minimum=1,
+            maximum=90,
+        ),
+        cookie_secure=_parse_bool(os.getenv("COOKIE_SECURE"), is_prod),
+        cookie_samesite=cookie_samesite,
+        rate_limit_enabled=_parse_bool(os.getenv("RATE_LIMIT_ENABLED"), True),
+        auth_rate_limit_per_minute=_parse_int(
+            os.getenv("AUTH_RATE_LIMIT_PER_MINUTE"),
+            DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE,
+            minimum=1,
+            maximum=1_000,
+        ),
+        ai_rate_limit_per_minute=_parse_int(
+            os.getenv("AI_RATE_LIMIT_PER_MINUTE"),
+            DEFAULT_AI_RATE_LIMIT_PER_MINUTE,
+            minimum=1,
+            maximum=1_000,
+        ),
     )
 
 
 settings = get_settings()
-

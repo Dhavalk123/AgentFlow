@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 from ..ai_core.embedding_service import generate_embedding
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import (
     ErrorResponse,
     GenerateEmbeddingRequest,
@@ -23,6 +24,7 @@ router = APIRouter(tags=["Embeddings"])
 )
 async def generate_embedding_route(
     payload: GenerateEmbeddingRequest,
+    _current_user: AIRateLimitedUser,
 ) -> GenerateEmbeddingResponse:
     result = await generate_embedding(payload.text, purpose=payload.purpose)
 

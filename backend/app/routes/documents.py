@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from ..ai_core.chunking_service import chunk_text
 from ..ai_core.document_service import DocumentInput, process_document
 from ..ai_core.errors import ChunkingServiceError
+from ..auth.dependencies import AIRateLimitedUser, CurrentUser
 from ..middleware.upload import extract_single_upload
 from ..schemas import (
     ChunkDocumentRequest,
@@ -43,7 +44,10 @@ def _parse_multipart_int(raw_value: str | None, field_name: str) -> int | None:
         422: {"model": ErrorResponse, "description": "Scanned PDF without extractable text (OCR not supported)."},
     },
 )
-async def process_document_route(request: Request) -> DocumentProcessResponse:
+async def process_document_route(
+    request: Request,
+    _current_user: AIRateLimitedUser,
+) -> DocumentProcessResponse:
     uploaded = await extract_single_upload(request)
 
     chunk_size = _parse_multipart_int(
@@ -73,7 +77,10 @@ async def process_document_route(request: Request) -> DocumentProcessResponse:
         400: {"model": ErrorResponse, "description": "Invalid text, chunkSize, overlap, or limits."},
     },
 )
-async def chunk_document_route(payload: ChunkDocumentRequest) -> ChunkDocumentResponse:
+async def chunk_document_route(
+    payload: ChunkDocumentRequest,
+    _current_user: CurrentUser,
+) -> ChunkDocumentResponse:
     chunks = chunk_text(
         payload.text,
         chunk_size=payload.chunkSize,

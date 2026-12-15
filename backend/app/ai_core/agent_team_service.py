@@ -458,7 +458,7 @@ def _build_handoff_context(
     }
 
 
-async def _verified_kb_noop(_kb_id: str) -> dict[str, Any]:
+async def _verified_kb_noop(_kb_id: str, **_kwargs: Any) -> dict[str, Any]:
     return {"verified": True}
 
 
@@ -473,6 +473,7 @@ async def run_agent_team(
     max_duration_seconds: float = DEFAULT_TEAM_DURATION_SECONDS,
     max_aggregate_iterations: int = MAX_TEAM_AGGREGATE_ITERATIONS,
     max_aggregate_tool_calls: int = MAX_TEAM_AGGREGATE_TOOL_CALLS,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Executes a bounded sequential multi-agent team reusing agent_service and citations."""
     active_registry = registry or default_tool_registry
@@ -528,7 +529,10 @@ async def run_agent_team(
 
     if team.knowledge_base_id is not None:
         kb_verifier = verify_kb_fn or get_knowledge_base
-        await kb_verifier(team.knowledge_base_id)
+        if "user_id" in inspect.signature(kb_verifier).parameters:
+            await kb_verifier(team.knowledge_base_id, user_id=user_id)
+        else:
+            await kb_verifier(team.knowledge_base_id)
 
     try:
         async with asyncio.timeout(float(max_duration_seconds)):
@@ -581,6 +585,7 @@ async def run_agent_team(
                             system_instruction=member_system,
                             handoff_context=handoff_text,
                             source_tracker=team_tracker,
+                            user_id=user_id,
                         )
                     else:
                         sig_params = inspect.signature(run_agent_fn).parameters
@@ -593,6 +598,7 @@ async def run_agent_team(
                             "system_instruction": member_system,
                             "handoff_context": handoff_text,
                             "source_tracker": team_tracker,
+                            "user_id": user_id,
                         }
                         for k, v in optional_kwargs.items():
                             if k in sig_params:

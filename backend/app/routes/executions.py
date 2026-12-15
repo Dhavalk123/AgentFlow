@@ -5,6 +5,7 @@ from ..ai_core.execution_history_service import (
     get_execution_stats,
     list_executions,
 )
+from ..auth.dependencies import CurrentUser
 from ..schemas import (
     ErrorResponse,
     ExecutionDetailResponse,
@@ -31,6 +32,7 @@ router = APIRouter(tags=["Executions"])
 )
 @router.get("/", response_model=ExecutionListResponse, include_in_schema=False)
 async def list_executions_route(
+    current_user: CurrentUser,
     limit: int = Query(
         default=DEFAULT_EXECUTION_LIST_LIMIT,
         description="Maximum number of execution records to return (1 to 100, default 20).",
@@ -61,6 +63,7 @@ async def list_executions_route(
     ),
 ) -> ExecutionListResponse:
     result = await list_executions(
+        user_id=current_user.id,
         limit=limit,
         offset=offset,
         execution_type=executionType,
@@ -84,6 +87,7 @@ async def list_executions_route(
     },
 )
 async def get_execution_stats_route(
+    current_user: CurrentUser,
     executionType: str | None = Query(
         default=None,
         description="Optional filter by executionType.",
@@ -106,6 +110,7 @@ async def get_execution_stats_route(
     ),
 ) -> ExecutionStatsResponse:
     result = await get_execution_stats(
+        user_id=current_user.id,
         execution_type=executionType,
         status=status,
         knowledge_base_id=knowledgeBaseId,
@@ -127,6 +132,9 @@ async def get_execution_stats_route(
         503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
     },
 )
-async def get_execution_detail_route(execution_id: str) -> ExecutionDetailResponse:
-    result = await get_execution_detail(execution_id)
+async def get_execution_detail_route(
+    execution_id: str,
+    current_user: CurrentUser,
+) -> ExecutionDetailResponse:
+    result = await get_execution_detail(execution_id, user_id=current_user.id)
     return ExecutionDetailResponse.model_validate(result)

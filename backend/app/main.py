@@ -6,13 +6,16 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from .ai_core.errors import ServiceError
-from .config.env import get_settings
+from .config.env import get_settings, validate_security_settings
 from .db.pool import close_db_pool
 from .engine.workflow_run_manager import workflow_run_manager
 from .routes import (
     agent_teams,
     agents,
+    auth,
     documents,
     embeddings,
     executions,
@@ -34,6 +37,127 @@ if sys.platform == "win32":
 
 logger = logging.getLogger(__name__)
 
+MAX_JSON_BODY_BYTES = 2 * 1024 * 1024  # 2 MB cap for non-multipart API requests
+
+
+class _SecurityHeadersAndBodyLimitMiddleware:
+    """Enforces streaming non-multipart body limits (including chunked requests) and security headers."""
+
+    def __init__(self, app: ASGIApp, *, is_production: bool) -> None:
+        self.app = app
+        self.is_production = is_production
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = str(scope.get("path") or "")
+        headers_dict: dict[bytes, bytes] = {
+            k.lower(): v for k, v in (scope.get("headers") or [])
+        }
+        content_type = headers_dict.get(b"content-type", b"").decode("latin-1").lower()
+        content_length_raw = headers_dict.get(b"content-length")
+
+        async def send_with_security_headers(message: Message) -> None:
+            if message.get("type") == "http.response.start":
+                raw_headers = list(message.get("headers") or [])
+                existing_names = {name.lower() for name, _ in raw_headers}
+
+                def _add_default(name: bytes, value: bytes) -> None:
+                    if name.lower() not in existing_names:
+                        raw_headers.append((name, value))
+                        existing_names.add(name.lower())
+
+                _add_default(b"x-content-type-options", b"nosniff")
+                _add_default(b"x-frame-options", b"DENY")
+                _add_default(b"referrer-policy", b"strict-origin-when-cross-origin")
+                _add_default(
+                    b"permissions-policy",
+                    b"camera=(), microphone=(), geolocation=()",
+                )
+                if path.startswith("/api/auth"):
+                    raw_headers = [
+                        (k, v)
+                        for k, v in raw_headers
+                        if k.lower() != b"cache-control"
+                    ]
+                    raw_headers.append((b"cache-control", b"no-store"))
+                if self.is_production:
+                    _add_default(
+                        b"strict-transport-security",
+                        b"max-age=31536000; includeSubDomains",
+                    )
+                message = {**message, "headers": raw_headers}
+            await send(message)
+
+        is_multipart = "multipart/form-data" in content_type
+        if not is_multipart and content_length_raw is not None:
+            try:
+                if int(content_length_raw.decode("latin-1")) > MAX_JSON_BODY_BYTES:
+                    too_large = JSONResponse(
+                        status_code=413,
+                        content={
+                            "error": "Request payload exceeds the maximum allowed size.",
+                            "code": "PAYLOAD_TOO_LARGE",
+                        },
+                    )
+                    await too_large(scope, receive, send_with_security_headers)
+                    return
+            except ValueError:
+                pass
+
+        if is_multipart:
+            await self.app(scope, receive, send_with_security_headers)
+            return
+
+        method = str(scope.get("method") or "GET").upper()
+        should_read_body = (
+            method in {"POST", "PUT", "PATCH"}
+            or b"transfer-encoding" in headers_dict
+            or (content_length_raw is not None and content_length_raw != b"0")
+        )
+        if not should_read_body:
+            await self.app(scope, receive, send_with_security_headers)
+            return
+
+        chunks: list[bytes] = []
+        bytes_received = 0
+        while True:
+            message = await receive()
+            msg_type = message.get("type")
+            if msg_type == "http.disconnect":
+                return
+            if msg_type != "http.request":
+                continue
+            chunk = message.get("body") or b""
+            bytes_received += len(chunk)
+            if bytes_received > MAX_JSON_BODY_BYTES:
+                too_large = JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": "Request payload exceeds the maximum allowed size.",
+                        "code": "PAYLOAD_TOO_LARGE",
+                    },
+                )
+                await too_large(scope, receive, send_with_security_headers)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+
+        buffered_body = b"".join(chunks)
+        body_sent = False
+
+        async def replay_receive() -> Message:
+            nonlocal body_sent
+            if not body_sent:
+                body_sent = True
+                return {"type": "http.request", "body": buffered_body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send_with_security_headers)
+
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
@@ -51,6 +175,9 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
 
     first_loc = errors[0].get("loc", ()) if errors else ()
     loc_parts = {str(part) for part in first_loc} if isinstance(first_loc, (list, tuple)) else set()
+
+    if path.startswith("/api/auth"):
+        return "INVALID_AUTH_INPUT"
 
     if path.startswith("/api/documents/chunk"):
         if "chunkSize" in loc_parts or "overlap" in loc_parts:
@@ -78,9 +205,6 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
     if path.startswith("/api/agent-teams"):
         return "INVALID_AGENT_TEAM"
 
-    if path.startswith("/api/executions"):
-        return "INVALID_EXECUTION_FILTER"
-
     if path.startswith("/api/workflows"):
         if path.endswith("/run") or path.endswith("/runs"):
             if any("inputs" in str(err.get("loc", ())) for err in errors) or any(
@@ -91,6 +215,9 @@ def _resolve_validation_error_code(path: str, errors: list[dict[str, object]]) -
 
     if path.startswith("/api/prompts") or path.startswith("/api/summarize") or path.startswith("/api/extract"):
         return "INVALID_PARAMETERS"
+
+    if path.startswith("/api/executions"):
+        return "INVALID_EXECUTION_FILTER"
 
     return "INVALID_INPUT"
 
@@ -114,21 +241,42 @@ def _format_validation_message(errors: list[dict[str, object]], code: str) -> st
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    validate_security_settings(settings)
+
+    docs_url = "/docs" if settings.expose_docs else None
+    redoc_url = "/redoc" if settings.expose_docs else None
+    openapi_url = "/openapi.json" if settings.expose_docs else None
+
     app = FastAPI(
         title="AgentFlow Backend",
         version="0.1.0",
         description="Modular AI workflow automation platform backend API.",
         openapi_tags=OPENAPI_TAGS,
+        docs_url=docs_url,
+        redoc_url=redoc_url,
+        openapi_url=openapi_url,
         lifespan=_lifespan,
     )
 
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[settings.cors_origin],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        _SecurityHeadersAndBodyLimitMiddleware,
+        is_production=settings.is_production,
     )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+        expose_headers=["Retry-After"],
+    )
+
+    if "*" not in settings.allowed_hosts:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=list(settings.allowed_hosts),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
@@ -152,6 +300,7 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=exc.status_code,
             content=content,
+            headers=exc.headers,
         )
 
     @app.exception_handler(Exception)
@@ -168,6 +317,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(health.router, prefix="/api/health")
+    app.include_router(auth.router, prefix="/api/auth")
     app.include_router(llm.router, prefix="/api/llm")
     app.include_router(prompts.router, prefix="/api/prompts")
     app.include_router(summarize.router, prefix="/api/summarize")

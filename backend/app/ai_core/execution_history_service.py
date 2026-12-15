@@ -330,10 +330,21 @@ def _serialize_execution_detail(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _validate_owner_user_id(user_id: Any) -> str:
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ExecutionHistoryServiceError(
+            "Authenticated user ownership is required.",
+            401,
+            "AUTHENTICATION_REQUIRED",
+        )
+    return validate_execution_uuid(user_id)
+
+
 _UNIFIED_EXECUTIONS_CTE = """
 WITH unified_executions AS (
     SELECT
         er.id,
+        er.user_id,
         er.execution_type,
         er.operation_name,
         er.status,
@@ -352,6 +363,7 @@ WITH unified_executions AS (
     UNION ALL
     SELECT
         wr.id,
+        wr.user_id,
         'workflow'::varchar(32) AS execution_type,
         wr.workflow_name::varchar(160) AS operation_name,
         wr.status::varchar(24) AS status,
@@ -381,9 +393,12 @@ WITH unified_executions AS (
 """
 
 
-def _build_where_clause(filters: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:
-    clauses: list[str] = []
-    params: list[Any] = []
+def _build_where_clause(
+    filters: dict[str, Any], *, user_id: str
+) -> tuple[str, tuple[Any, ...]]:
+    owner_uuid = _validate_owner_user_id(user_id)
+    clauses: list[str] = ["user_id = %s"]
+    params: list[Any] = [owner_uuid]
 
     if filters.get("execution_type") is not None:
         clauses.append("execution_type = %s")
@@ -401,7 +416,7 @@ def _build_where_clause(filters: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:
         clauses.append("created_at <= %s")
         params.append(filters["to_dt"])
 
-    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    where_sql = f"WHERE {' AND '.join(clauses)}"
     return where_sql, tuple(params)
 
 
@@ -410,6 +425,7 @@ async def create_execution_record(
     execution_type: str,
     operation_name: str,
     input_metadata: dict[str, Any],
+    user_id: str | None = None,
     knowledge_base_id: str | None = None,
     workflow_run_id: str | None = None,
     db_pool: AsyncConnectionPool | None = None,
@@ -424,6 +440,7 @@ async def create_execution_record(
                 await conn.execute(
                     """
                     INSERT INTO execution_records (
+                        user_id,
                         execution_type,
                         operation_name,
                         status,
@@ -432,10 +449,11 @@ async def create_execution_record(
                         input_metadata,
                         started_at
                     )
-                    VALUES (%s, %s, 'running', %s, %s, %s::jsonb, NOW())
+                    VALUES (%s, %s, %s, 'running', %s, %s, %s::jsonb, NOW())
                     RETURNING id;
                     """,
                     (
+                        try_parse_uuid(user_id),
                         execution_type,
                         safe_op,
                         try_parse_uuid(knowledge_base_id),
@@ -523,6 +541,7 @@ async def finalize_execution_record(
 
 async def list_executions(
     *,
+    user_id: str,
     limit: int = DEFAULT_EXECUTION_LIST_LIMIT,
     offset: int = 0,
     execution_type: str | None = None,
@@ -532,7 +551,8 @@ async def list_executions(
     to_date: str | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Queries unified execution history across execution_records and workflow_runs."""
+    """Queries unified execution history scoped strictly to the owning user."""
+    owner_uuid = _validate_owner_user_id(user_id)
     filters = validate_execution_filters(
         limit=limit,
         offset=offset,
@@ -542,7 +562,7 @@ async def list_executions(
         from_date=from_date,
         to_date=to_date,
     )
-    where_sql, params = _build_where_clause(filters)
+    where_sql, params = _build_where_clause(filters, user_id=owner_uuid)
 
     async with get_db_connection(db_pool) as conn:
         count_row = await (
@@ -591,9 +611,11 @@ async def list_executions(
 async def get_execution_detail(
     execution_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Fetches a single execution record by ID across both execution_records and workflow_runs."""
+    """Fetches a single user-owned execution record by ID."""
+    owner_uuid = _validate_owner_user_id(user_id)
     exec_uuid = validate_execution_uuid(execution_id)
 
     async with get_db_connection(db_pool) as conn:
@@ -618,10 +640,10 @@ async def get_execution_detail(
                     started_at,
                     completed_at
                 FROM unified_executions
-                WHERE id = %s
+                WHERE id = %s AND user_id = %s
                 LIMIT 1;
                 """,
-                (exec_uuid,),
+                (exec_uuid, owner_uuid),
             )
         ).fetchone()
 
@@ -636,6 +658,7 @@ async def get_execution_detail(
 
 async def get_execution_stats(
     *,
+    user_id: str,
     execution_type: str | None = None,
     status: str | None = None,
     knowledge_base_id: str | None = None,
@@ -643,7 +666,8 @@ async def get_execution_stats(
     to_date: str | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Computes aggregate unified execution counts and average duration."""
+    """Computes aggregate unified execution counts and average duration scoped to owner user_id."""
+    owner_uuid = _validate_owner_user_id(user_id)
     filters = validate_execution_filters(
         limit=DEFAULT_EXECUTION_LIST_LIMIT,
         offset=0,
@@ -653,7 +677,7 @@ async def get_execution_stats(
         from_date=from_date,
         to_date=to_date,
     )
-    where_sql, params = _build_where_clause(filters)
+    where_sql, params = _build_where_clause(filters, user_id=owner_uuid)
 
     async with get_db_connection(db_pool) as conn:
         agg_row = await (
@@ -737,6 +761,7 @@ async def track_top_level_execution(
     input_metadata: dict[str, Any],
     operation: Callable[[], Awaitable[T]],
     outcome_extractor: Callable[[T], ExecutionOutcome],
+    user_id: str | None = None,
     knowledge_base_id: str | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> T:
@@ -756,6 +781,7 @@ async def track_top_level_execution(
                     execution_type=execution_type,
                     operation_name=operation_name,
                     input_metadata=input_metadata,
+                    user_id=user_id,
                     knowledge_base_id=knowledge_base_id,
                     db_pool=db_pool,
                 )

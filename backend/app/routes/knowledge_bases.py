@@ -18,6 +18,7 @@ from ..ai_core.knowledge_base_service import (
     list_knowledge_bases,
     search_knowledge_base,
 )
+from ..auth.dependencies import AIRateLimitedUser, CurrentUser
 from ..middleware.upload import extract_single_upload
 from ..schemas import (
     DOCUMENT_PROCESS_OPENAPI_EXTRA,
@@ -65,8 +66,15 @@ def _parse_multipart_int(raw_value: str | None, field_name: str) -> int | None:
     },
 )
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=KnowledgeBaseResponse, include_in_schema=False)
-async def create_kb_route(payload: KnowledgeBaseCreateRequest) -> KnowledgeBaseResponse:
-    result = await create_knowledge_base(payload.name, payload.description or "")
+async def create_kb_route(
+    payload: KnowledgeBaseCreateRequest,
+    current_user: CurrentUser,
+) -> KnowledgeBaseResponse:
+    result = await create_knowledge_base(
+        payload.name,
+        payload.description or "",
+        user_id=current_user.id,
+    )
     return KnowledgeBaseResponse.model_validate(result)
 
 
@@ -80,8 +88,8 @@ async def create_kb_route(payload: KnowledgeBaseCreateRequest) -> KnowledgeBaseR
     },
 )
 @router.get("/", response_model=KnowledgeBaseListResponse, include_in_schema=False)
-async def list_kbs_route() -> KnowledgeBaseListResponse:
-    items = await list_knowledge_bases()
+async def list_kbs_route(current_user: CurrentUser) -> KnowledgeBaseListResponse:
+    items = await list_knowledge_bases(user_id=current_user.id)
     return KnowledgeBaseListResponse.model_validate({"knowledgeBases": items})
 
 
@@ -95,8 +103,8 @@ async def list_kbs_route() -> KnowledgeBaseListResponse:
         500: {"model": ErrorResponse, "description": "Database error."},
     },
 )
-async def get_kb_route(kb_id: str) -> KnowledgeBaseResponse:
-    result = await get_knowledge_base(kb_id)
+async def get_kb_route(kb_id: str, current_user: CurrentUser) -> KnowledgeBaseResponse:
+    result = await get_knowledge_base(kb_id, user_id=current_user.id)
     return KnowledgeBaseResponse.model_validate(result)
 
 
@@ -110,8 +118,8 @@ async def get_kb_route(kb_id: str) -> KnowledgeBaseResponse:
         500: {"model": ErrorResponse, "description": "Database error."},
     },
 )
-async def delete_kb_route(kb_id: str) -> DeleteResourceResponse:
-    result = await delete_knowledge_base(kb_id)
+async def delete_kb_route(kb_id: str, current_user: CurrentUser) -> DeleteResourceResponse:
+    result = await delete_knowledge_base(kb_id, user_id=current_user.id)
     return DeleteResourceResponse.model_validate(result)
 
 
@@ -132,7 +140,9 @@ async def delete_kb_route(kb_id: str) -> DeleteResourceResponse:
     },
 )
 async def ingest_kb_document_route(
-    kb_id: str, request: Request
+    kb_id: str,
+    request: Request,
+    current_user: AIRateLimitedUser,
 ) -> KnowledgeBaseIngestResponse:
     uploaded = await extract_single_upload(request)
     chunk_size = _parse_multipart_int(
@@ -147,6 +157,7 @@ async def ingest_kb_document_route(
             filename=uploaded.filename,
             mime_type=uploaded.mime_type,
         ),
+        user_id=current_user.id,
         chunk_size=chunk_size,
         overlap=overlap,
     )
@@ -163,8 +174,10 @@ async def ingest_kb_document_route(
         500: {"model": ErrorResponse, "description": "Database error."},
     },
 )
-async def list_kb_documents_route(kb_id: str) -> KnowledgeBaseDocumentListResponse:
-    docs = await list_knowledge_base_documents(kb_id)
+async def list_kb_documents_route(
+    kb_id: str, current_user: CurrentUser
+) -> KnowledgeBaseDocumentListResponse:
+    docs = await list_knowledge_base_documents(kb_id, user_id=current_user.id)
     return KnowledgeBaseDocumentListResponse.model_validate(
         {"knowledgeBaseId": kb_id.strip(), "documents": docs}
     )
@@ -181,9 +194,11 @@ async def list_kb_documents_route(kb_id: str) -> KnowledgeBaseDocumentListRespon
     },
 )
 async def delete_kb_document_route(
-    kb_id: str, document_id: str
+    kb_id: str, document_id: str, current_user: CurrentUser
 ) -> KnowledgeBaseDocumentDeleteResponse:
-    result = await delete_knowledge_base_document(kb_id, document_id)
+    result = await delete_knowledge_base_document(
+        kb_id, document_id, user_id=current_user.id
+    )
     return KnowledgeBaseDocumentDeleteResponse.model_validate(result)
 
 
@@ -200,9 +215,15 @@ async def delete_kb_document_route(
     },
 )
 async def search_kb_route(
-    kb_id: str, payload: KnowledgeBaseSearchRequest
+    kb_id: str,
+    payload: KnowledgeBaseSearchRequest,
+    current_user: AIRateLimitedUser,
 ) -> KnowledgeBaseSearchResponse:
-    result = await search_knowledge_base(kb_id, payload.model_dump(exclude_none=True))
+    result = await search_knowledge_base(
+        kb_id,
+        payload.model_dump(exclude_none=True),
+        user_id=current_user.id,
+    )
     return KnowledgeBaseSearchResponse.model_validate(result)
 
 
@@ -220,12 +241,15 @@ async def search_kb_route(
     },
 )
 async def ask_kb_route(
-    kb_id: str, payload: KnowledgeBaseAskRequest
+    kb_id: str,
+    payload: KnowledgeBaseAskRequest,
+    current_user: AIRateLimitedUser,
 ) -> KnowledgeBaseAskResponse:
     params = payload.model_dump(exclude_none=True)
     result = await track_top_level_execution(
         execution_type="rag",
         operation_name="ask_knowledge_base",
+        user_id=current_user.id,
         knowledge_base_id=kb_id,
         input_metadata={
             "questionLength": len(payload.question.strip()),
@@ -234,7 +258,7 @@ async def ask_kb_route(
             "minScore": payload.minScore,
             "tone": payload.tone,
         },
-        operation=lambda: ask_knowledge_base(kb_id, params),
+        operation=lambda: ask_knowledge_base(kb_id, params, user_id=current_user.id),
         outcome_extractor=lambda res: ExecutionOutcome(
             status="completed",
             model=res.get("model"),

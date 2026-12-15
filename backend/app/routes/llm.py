@@ -10,6 +10,7 @@ from ..ai_core.llm_service import (
     MAX_SYSTEM_INSTRUCTION_LENGTH,
     generate_ai_response,
 )
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import ErrorResponse, GenerateTextRequest, GenerateTextResponse
 
 router = APIRouter(tags=["LLM"])
@@ -27,7 +28,10 @@ router = APIRouter(tags=["LLM"])
         502: {"model": ErrorResponse, "description": "AI provider error."},
     },
 )
-async def generate_text_route(payload: GenerateTextRequest) -> GenerateTextResponse:
+async def generate_text_route(
+    payload: GenerateTextRequest,
+    current_user: AIRateLimitedUser,
+) -> GenerateTextResponse:
     if not payload.prompt.strip():
         raise LLMServiceError(
             'A non-empty string "prompt" is required.',
@@ -57,6 +61,7 @@ async def generate_text_route(payload: GenerateTextRequest) -> GenerateTextRespo
     result = await track_top_level_execution(
         execution_type="llm_generation",
         operation_name="generate_text",
+        user_id=current_user.id,
         input_metadata={
             "promptLength": len(trimmed_prompt),
             "promptPreview": build_safe_prompt_preview(trimmed_prompt),

@@ -137,11 +137,22 @@ def _validate_kb_payload(name: Any, description: Any = "") -> tuple[str, str]:
     return trimmed_name, trimmed_desc
 
 
-async def _ensure_kb_exists(conn: Any, kb_uuid: str) -> None:
+def _validate_owner_user_id(user_id: Any) -> str:
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise KnowledgeBaseServiceError(
+            "Authenticated user ownership is required.",
+            401,
+            "AUTHENTICATION_REQUIRED",
+        )
+    return _validate_uuid(user_id, "userId")
+
+
+async def _ensure_kb_exists(conn: Any, kb_uuid: str, *, user_id: str) -> None:
+    owner_uuid = _validate_owner_user_id(user_id)
     row = await (
         await conn.execute(
-            "SELECT id FROM knowledge_bases WHERE id = %s;",
-            (kb_uuid,),
+            "SELECT id FROM knowledge_bases WHERE id = %s AND user_id = %s;",
+            (kb_uuid, owner_uuid),
         )
     ).fetchone()
     if row is None:
@@ -156,9 +167,11 @@ async def create_knowledge_base(
     name: str,
     description: str = "",
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Creates a new knowledge base record."""
+    """Creates a new user-owned knowledge base record."""
+    owner_uuid = _validate_owner_user_id(user_id)
     trimmed_name, trimmed_desc = _validate_kb_payload(name, description)
 
     async with get_db_connection(db_pool) as conn:
@@ -166,11 +179,11 @@ async def create_knowledge_base(
             row = await (
                 await conn.execute(
                     """
-                    INSERT INTO knowledge_bases (name, description)
-                    VALUES (%s, %s)
+                    INSERT INTO knowledge_bases (user_id, name, description)
+                    VALUES (%s, %s, %s)
                     RETURNING id, name, description, created_at, updated_at;
                     """,
-                    (trimmed_name, trimmed_desc),
+                    (owner_uuid, trimmed_name, trimmed_desc),
                 )
             ).fetchone()
 
@@ -178,9 +191,10 @@ async def create_knowledge_base(
 
 
 async def list_knowledge_bases(
-    *, db_pool: AsyncConnectionPool | None = None
+    *, user_id: str, db_pool: AsyncConnectionPool | None = None
 ) -> list[dict[str, Any]]:
-    """Lists all knowledge bases with document and chunk counts."""
+    """Lists knowledge bases owned by the specified user with document and chunk counts."""
+    owner_uuid = _validate_owner_user_id(user_id)
     async with get_db_connection(db_pool) as conn:
         rows = await (
             await conn.execute(
@@ -195,17 +209,23 @@ async def list_knowledge_bases(
                     COALESCE(chunk_counts.chunk_count, 0) AS chunk_count
                 FROM knowledge_bases kb
                 LEFT JOIN (
-                    SELECT knowledge_base_id, COUNT(*) AS document_count
-                    FROM documents
-                    GROUP BY knowledge_base_id
+                    SELECT d.knowledge_base_id, COUNT(*) AS document_count
+                    FROM documents d
+                    JOIN knowledge_bases owner_kb ON owner_kb.id = d.knowledge_base_id
+                    WHERE owner_kb.user_id = %s
+                    GROUP BY d.knowledge_base_id
                 ) AS doc_counts ON doc_counts.knowledge_base_id = kb.id
                 LEFT JOIN (
-                    SELECT knowledge_base_id, COUNT(*) AS chunk_count
-                    FROM document_chunks
-                    GROUP BY knowledge_base_id
+                    SELECT dc.knowledge_base_id, COUNT(*) AS chunk_count
+                    FROM document_chunks dc
+                    JOIN knowledge_bases owner_kb ON owner_kb.id = dc.knowledge_base_id
+                    WHERE owner_kb.user_id = %s
+                    GROUP BY dc.knowledge_base_id
                 ) AS chunk_counts ON chunk_counts.knowledge_base_id = kb.id
+                WHERE kb.user_id = %s
                 ORDER BY kb.created_at DESC;
-                """
+                """,
+                (owner_uuid, owner_uuid, owner_uuid),
             )
         ).fetchall()
 
@@ -215,9 +235,11 @@ async def list_knowledge_bases(
 async def get_knowledge_base(
     kb_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Retrieves a single knowledge base by ID."""
+    """Retrieves a single user-owned knowledge base by ID."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
 
     async with get_db_connection(db_pool) as conn:
@@ -241,9 +263,9 @@ async def get_knowledge_base(
                         WHERE dc.knowledge_base_id = kb.id
                     ) AS chunk_count
                 FROM knowledge_bases kb
-                WHERE kb.id = %s;
+                WHERE kb.id = %s AND kb.user_id = %s;
                 """,
-                (kb_uuid,),
+                (kb_uuid, owner_uuid),
             )
         ).fetchone()
 
@@ -260,17 +282,19 @@ async def get_knowledge_base(
 async def delete_knowledge_base(
     kb_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Deletes a knowledge base and cascades to its documents and chunks."""
+    """Deletes a user-owned knowledge base and cascades to its documents and chunks."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
 
     async with get_db_connection(db_pool) as conn:
         async with conn.transaction():
             row = await (
                 await conn.execute(
-                    "DELETE FROM knowledge_bases WHERE id = %s RETURNING id;",
-                    (kb_uuid,),
+                    "DELETE FROM knowledge_bases WHERE id = %s AND user_id = %s RETURNING id;",
+                    (kb_uuid, owner_uuid),
                 )
             ).fetchone()
 
@@ -288,17 +312,19 @@ async def ingest_document_to_knowledge_base(
     kb_id: str,
     doc_input: DocumentInput,
     *,
+    user_id: str,
     chunk_size: int | None = None,
     overlap: int | None = None,
     embed_batch_fn: EmbedBatchFn | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
     """Processes, embeds, and atomically stores a document and its chunks in PostgreSQL."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
 
-    # Verify knowledge base exists before processing or calling Gemini.
+    # Verify knowledge base ownership before processing or calling Gemini.
     async with get_db_connection(db_pool) as conn:
-        await _ensure_kb_exists(conn, kb_uuid)
+        await _ensure_kb_exists(conn, kb_uuid, user_id=owner_uuid)
 
     processed = await asyncio.to_thread(
         process_document,
@@ -342,7 +368,7 @@ async def ingest_document_to_knowledge_base(
 
     async with get_db_connection(db_pool) as conn:
         async with conn.transaction():
-            await _ensure_kb_exists(conn, kb_uuid)
+            await _ensure_kb_exists(conn, kb_uuid, user_id=owner_uuid)
             doc_row = await (
                 await conn.execute(
                     """
@@ -437,33 +463,36 @@ async def ingest_document_to_knowledge_base(
 async def list_knowledge_base_documents(
     kb_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> list[dict[str, Any]]:
-    """Lists all documents stored in a knowledge base."""
+    """Lists all documents stored in a user-owned knowledge base."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
 
     async with get_db_connection(db_pool) as conn:
-        await _ensure_kb_exists(conn, kb_uuid)
+        await _ensure_kb_exists(conn, kb_uuid, user_id=owner_uuid)
         rows = await (
             await conn.execute(
                 """
                 SELECT
-                    id,
-                    knowledge_base_id,
-                    filename,
-                    file_type,
-                    file_size,
-                    page_count,
-                    character_count,
-                    word_count,
-                    chunk_count,
-                    metadata,
-                    created_at
-                FROM documents
-                WHERE knowledge_base_id = %s
-                ORDER BY created_at DESC;
+                    d.id,
+                    d.knowledge_base_id,
+                    d.filename,
+                    d.file_type,
+                    d.file_size,
+                    d.page_count,
+                    d.character_count,
+                    d.word_count,
+                    d.chunk_count,
+                    d.metadata,
+                    d.created_at
+                FROM documents d
+                JOIN knowledge_bases kb ON kb.id = d.knowledge_base_id
+                WHERE d.knowledge_base_id = %s AND kb.user_id = %s
+                ORDER BY d.created_at DESC;
                 """,
-                (kb_uuid,),
+                (kb_uuid, owner_uuid),
             )
         ).fetchall()
 
@@ -474,23 +503,29 @@ async def delete_knowledge_base_document(
     kb_id: str,
     document_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Deletes a document (and its chunks via cascade) from a knowledge base."""
+    """Deletes a document (and its chunks via cascade) from a user-owned knowledge base."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
     doc_uuid = _validate_uuid(document_id, "documentId")
 
     async with get_db_connection(db_pool) as conn:
         async with conn.transaction():
-            await _ensure_kb_exists(conn, kb_uuid)
+            await _ensure_kb_exists(conn, kb_uuid, user_id=owner_uuid)
             row = await (
                 await conn.execute(
                     """
-                    DELETE FROM documents
-                    WHERE id = %s AND knowledge_base_id = %s
-                    RETURNING id;
+                    DELETE FROM documents d
+                    USING knowledge_bases kb
+                    WHERE d.id = %s
+                      AND d.knowledge_base_id = %s
+                      AND kb.id = d.knowledge_base_id
+                      AND kb.user_id = %s
+                    RETURNING d.id;
                     """,
-                    (doc_uuid, kb_uuid),
+                    (doc_uuid, kb_uuid, owner_uuid),
                 )
             ).fetchone()
             if row is None:
@@ -500,8 +535,8 @@ async def delete_knowledge_base_document(
                     "DOCUMENT_NOT_FOUND",
                 )
             await conn.execute(
-                "UPDATE knowledge_bases SET updated_at = NOW() WHERE id = %s;",
-                (kb_uuid,),
+                "UPDATE knowledge_bases SET updated_at = NOW() WHERE id = %s AND user_id = %s;",
+                (kb_uuid, owner_uuid),
             )
 
     return {"deleted": True, "id": str(row["id"]), "knowledgeBaseId": kb_uuid}
@@ -587,10 +622,12 @@ async def search_knowledge_base(
     kb_id: str,
     params: dict[str, Any],
     *,
+    user_id: str,
     embed_batch_fn: EmbedBatchFn | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Embeds the query and searches stored chunks in PostgreSQL using exact cosine similarity."""
+    """Embeds the query and searches stored chunks in PostgreSQL scoped to owner user_id."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
     validated = _validate_search_options(
         params, allowed_keys=_ALLOWED_SEARCH_KEYS, text_field="query"
@@ -598,11 +635,16 @@ async def search_knowledge_base(
     current_model = get_settings().gemini_embedding_model
 
     async with get_db_connection(db_pool) as conn:
-        await _ensure_kb_exists(conn, kb_uuid)
+        await _ensure_kb_exists(conn, kb_uuid, user_id=owner_uuid)
         model_rows = await (
             await conn.execute(
-                "SELECT DISTINCT embedding_model FROM document_chunks WHERE knowledge_base_id = %s;",
-                (kb_uuid,),
+                """
+                SELECT DISTINCT dc.embedding_model
+                FROM document_chunks dc
+                JOIN knowledge_bases kb ON kb.id = dc.knowledge_base_id
+                WHERE dc.knowledge_base_id = %s AND kb.user_id = %s;
+                """,
+                (kb_uuid, owner_uuid),
             )
         ).fetchall()
 
@@ -649,7 +691,9 @@ async def search_knowledge_base(
                         1 - (dc.embedding <=> %s::vector) AS similarity
                     FROM document_chunks dc
                     JOIN documents d ON d.id = dc.document_id
+                    JOIN knowledge_bases kb ON kb.id = dc.knowledge_base_id
                     WHERE dc.knowledge_base_id = %s
+                      AND kb.user_id = %s
                       AND dc.embedding_model = %s
                       AND (1 - (dc.embedding <=> %s::vector)) >= %s
                     ORDER BY dc.embedding <=> %s::vector ASC, dc.created_at ASC, dc.chunk_index ASC
@@ -658,6 +702,7 @@ async def search_knowledge_base(
                     (
                         vector_literal,
                         kb_uuid,
+                        owner_uuid,
                         query_result.model,
                         vector_literal,
                         validated["min_score"],
@@ -683,7 +728,9 @@ async def search_knowledge_base(
                         1 - (dc.embedding <=> %s::vector) AS similarity
                     FROM document_chunks dc
                     JOIN documents d ON d.id = dc.document_id
+                    JOIN knowledge_bases kb ON kb.id = dc.knowledge_base_id
                     WHERE dc.knowledge_base_id = %s
+                      AND kb.user_id = %s
                       AND dc.embedding_model = %s
                     ORDER BY dc.embedding <=> %s::vector ASC, dc.created_at ASC, dc.chunk_index ASC
                     LIMIT %s;
@@ -691,6 +738,7 @@ async def search_knowledge_base(
                     (
                         vector_literal,
                         kb_uuid,
+                        owner_uuid,
                         query_result.model,
                         vector_literal,
                         validated["top_k"],
@@ -731,11 +779,13 @@ async def ask_knowledge_base(
     kb_id: str,
     params: dict[str, Any],
     *,
+    user_id: str,
     generate_fn: LLMGeneratorFn | None = None,
     embed_batch_fn: EmbedBatchFn | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Answers a question grounded in a knowledge base using stored embeddings and RAG."""
+    """Answers a question grounded in a user-owned knowledge base using stored embeddings and RAG."""
+    owner_uuid = _validate_owner_user_id(user_id)
     kb_uuid = _validate_uuid(kb_id, "id")
     validated = _validate_search_options(
         params, allowed_keys=_ALLOWED_ASK_KEYS, text_field="question"
@@ -752,6 +802,7 @@ async def ask_knowledge_base(
     search_result = await search_knowledge_base(
         kb_uuid,
         search_params,
+        user_id=owner_uuid,
         embed_batch_fn=embed_batch_fn,
         db_pool=db_pool,
     )

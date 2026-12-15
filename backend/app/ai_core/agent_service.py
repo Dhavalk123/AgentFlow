@@ -1,6 +1,7 @@
 import asyncio
 from copy import deepcopy
 from dataclasses import dataclass
+import inspect
 import json
 import logging
 import math
@@ -572,6 +573,7 @@ async def run_agent(
     system_instruction: str | None = None,
     handoff_context: str | None = None,
     source_tracker: SourceCitationTracker | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Executes a bounded Gemini tool-calling loop and returns the answer with an execution trace."""
     task, kb_uuid, max_steps = _validate_agent_request(params)
@@ -606,7 +608,7 @@ async def run_agent(
     declarations = active_registry.to_gemini_declarations(
         include_kb_tools=include_kb_tools
     )
-    tool_context = ToolExecutionContext(knowledge_base_id=kb_uuid)
+    tool_context = ToolExecutionContext(knowledge_base_id=kb_uuid, user_id=user_id)
 
     started_at = time.monotonic()
     deadline = started_at + float(max_duration_seconds)
@@ -638,7 +640,10 @@ async def run_agent(
         async with asyncio.timeout(float(max_duration_seconds)):
             if kb_uuid is not None:
                 kb_verifier = verify_kb_fn or get_knowledge_base
-                await kb_verifier(kb_uuid)
+                if "user_id" in inspect.signature(kb_verifier).parameters:
+                    await kb_verifier(kb_uuid, user_id=user_id)
+                else:
+                    await kb_verifier(kb_uuid)
 
             for iteration in range(1, max_steps + 1):
                 remaining_s = deadline - time.monotonic()

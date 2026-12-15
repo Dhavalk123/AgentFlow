@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 from ..ai_core.retrieval_service import retrieve_relevant_chunks
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import (
     ErrorResponse,
     RetrievalSearchRequest,
@@ -23,6 +24,7 @@ router = APIRouter(tags=["Retrieval"])
 )
 async def retrieval_search_route(
     payload: RetrievalSearchRequest,
+    _current_user: AIRateLimitedUser,
 ) -> RetrievalSearchResponse:
     result = await retrieve_relevant_chunks(payload.model_dump(exclude_none=True))
     return RetrievalSearchResponse.model_validate(result)

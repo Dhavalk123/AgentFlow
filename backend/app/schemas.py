@@ -1139,6 +1139,58 @@ class ExecutionStatsResponse(BaseModel):
     countsByStatus: dict[str, int] = Field(default_factory=dict)
 
 
+class AuthRegisterRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "name": "Priya Nair",
+                "email": "priya@example.com",
+                "password": "StrongPassword123!",
+            }
+        },
+    )
+
+    name: StrictStr = Field(..., description="Display name (1 to 120 characters).")
+    email: StrictStr = Field(..., description="Unique account email address.")
+    password: StrictStr = Field(..., description="Account password (8 to 128 characters).")
+
+
+class AuthLoginRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "email": "priya@example.com",
+                "password": "StrongPassword123!",
+            }
+        },
+    )
+
+    email: StrictStr = Field(..., description="Registered account email address.")
+    password: StrictStr = Field(..., description="Account password.")
+
+
+class AuthUserResponse(BaseModel):
+    id: str
+    name: str
+    email: str
+    status: Literal["active", "disabled"]
+    createdAt: str
+    updatedAt: str
+
+
+class AuthTokenResponse(BaseModel):
+    user: AuthUserResponse
+    accessToken: str
+    tokenType: Literal["bearer"] = "bearer"
+    expiresIn: int = Field(..., description="Access token lifetime in seconds.")
+
+
+class AuthLogoutResponse(BaseModel):
+    loggedOut: bool
+
+
 DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
     "requestBody": {
         "required": True,
@@ -1174,6 +1226,7 @@ DOCUMENT_PROCESS_OPENAPI_EXTRA: dict[str, Any] = {
 
 OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "Health", "description": "Service health and status checks."},
+    {"name": "Authentication", "description": "First-party user registration, login, session refresh, and logout."},
     {"name": "LLM", "description": "Direct text generation using Google Gemini."},
     {"name": "Prompts", "description": "Prompt template discovery and rendering."},
     {"name": "Summarization", "description": "Reusable AI text summarization."},

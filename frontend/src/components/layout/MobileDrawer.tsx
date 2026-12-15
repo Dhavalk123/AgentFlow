@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/cn';
 import { NAVIGATION_GROUPS } from '../../lib/navigation';
 import { BrandMark } from '../shared/BrandMark';
@@ -10,6 +11,7 @@ export interface MobileDrawerProps {
 }
 
 export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
+  const auth = useOptionalAuth();
   if (!open) {
     return null;
   }
@@ -84,6 +86,26 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
             </div>
           ))}
         </nav>
+
+        {auth?.user ? (
+          <div className="border-t border-[rgba(148,163,184,0.14)] px-4 py-3 space-y-2">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#f8fafc] truncate">{auth.user.name}</div>
+              <div className="text-[11px] text-[#94a3b8] truncate">{auth.user.email}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                void auth.logout();
+              }}
+              className="w-full flex items-center justify-center gap-2 rounded-md border border-[rgba(244,63,94,0.28)] bg-[rgba(244,63,94,0.08)] px-3 py-1.5 text-xs font-medium text-[#fda4af] hover:bg-[rgba(244,63,94,0.16)] cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        ) : null}
       </aside>
     </div>
   );

@@ -27,6 +27,9 @@ from app.engine.workflow_run_service import (
 )
 
 
+TEST_USER_ID = "aaaaaaaa-0000-0000-0000-000000000001"
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -104,11 +107,12 @@ class _FakeWorkflowConnection:
             now = self._pool._next_now()
             row = {
                 "id": run_id,
-                "workflow_name": p[0],
-                "workflow_definition": json.loads(p[1]),
-                "knowledge_base_id": p[2],
+                "user_id": str(p[0]),
+                "workflow_name": p[1],
+                "workflow_definition": json.loads(p[2]),
+                "knowledge_base_id": p[3],
                 "status": "queued",
-                "input_metadata": json.loads(p[3]),
+                "input_metadata": json.loads(p[4]),
                 "final_output": None,
                 "sources": [],
                 "source_references": [],
@@ -258,9 +262,9 @@ class _FakeWorkflowConnection:
             return _FakeResult([row])
 
         if q.startswith("UPDATE workflow_runs SET status = 'cancelled'"):
-            error_json, run_id = p[0], str(p[1])
+            error_json, run_id, owner_id = p[0], str(p[1]), str(p[2])
             row = self._pool.workflow_runs.get(run_id)
-            if row is None or row["status"] != "queued":
+            if row is None or row.get("user_id") != owner_id or row["status"] != "queued":
                 return _FakeResult([])
             now = self._pool._next_now()
             row["status"] = "cancelled"
@@ -273,9 +277,9 @@ class _FakeWorkflowConnection:
             return _FakeResult([row])
 
         if q.startswith("UPDATE workflow_runs SET cancel_requested_at ="):
-            run_id = str(p[0])
+            run_id, owner_id = str(p[0]), str(p[1])
             row = self._pool.workflow_runs.get(run_id)
-            if row is None or row["status"] != "running":
+            if row is None or row.get("user_id") != owner_id or row["status"] != "running":
                 return _FakeResult([])
             now = self._pool._next_now()
             row["cancel_requested_at"] = row["cancel_requested_at"] or now
@@ -306,33 +310,57 @@ class _FakeWorkflowConnection:
                     step["completed_at"] = now
             return _FakeResult([])
 
-        if q.startswith("SELECT COUNT(*) AS total FROM workflow_runs WHERE status = %s"):
-            status_val = p[0]
-            count = sum(1 for r in self._pool.workflow_runs.values() if r["status"] == status_val)
+        if q.startswith("SELECT COUNT(*) AS total FROM workflow_runs WHERE user_id = %s AND status = %s"):
+            owner_id, status_val = str(p[0]), p[1]
+            count = sum(
+                1
+                for r in self._pool.workflow_runs.values()
+                if r.get("user_id") == owner_id and r["status"] == status_val
+            )
             return _FakeResult([{"total": count}])
 
-        if q.startswith("SELECT COUNT(*) AS total FROM workflow_runs;"):
-            return _FakeResult([{"total": len(self._pool.workflow_runs)}])
+        if q.startswith("SELECT COUNT(*) AS total FROM workflow_runs WHERE user_id = %s;"):
+            owner_id = str(p[0])
+            count = sum(
+                1 for r in self._pool.workflow_runs.values() if r.get("user_id") == owner_id
+            )
+            return _FakeResult([{"total": count}])
 
-        if "FROM workflow_runs WHERE status = %s ORDER BY created_at DESC, id DESC" in q:
-            status_val, limit, offset = p[0], int(p[1]), int(p[2])
-            matching = [r for r in self._pool.workflow_runs.values() if r["status"] == status_val]
+        if "FROM workflow_runs WHERE user_id = %s AND status = %s ORDER BY created_at DESC, id DESC" in q:
+            owner_id, status_val, limit, offset = str(p[0]), p[1], int(p[2]), int(p[3])
+            matching = [
+                r
+                for r in self._pool.workflow_runs.values()
+                if r.get("user_id") == owner_id and r["status"] == status_val
+            ]
             matching.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
             return _FakeResult(matching[offset : offset + limit])
 
-        if "FROM workflow_runs ORDER BY created_at DESC, id DESC" in q:
-            limit, offset = int(p[0]), int(p[1])
-            matching = list(self._pool.workflow_runs.values())
+        if "FROM workflow_runs WHERE user_id = %s ORDER BY created_at DESC, id DESC" in q:
+            owner_id, limit, offset = str(p[0]), int(p[1]), int(p[2])
+            matching = [
+                r for r in self._pool.workflow_runs.values() if r.get("user_id") == owner_id
+            ]
             matching.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
             return _FakeResult(matching[offset : offset + limit])
 
-        if "FROM workflow_runs WHERE id = %s" in q:
+        if "FROM workflow_runs WHERE id = %s AND user_id = %s" in q:
+            run_id, owner_id = str(p[0]), str(p[1])
+            row = self._pool.workflow_runs.get(run_id)
+            if row is None or row.get("user_id") != owner_id:
+                return _FakeResult([])
+            return _FakeResult([row])
+
+        if "FROM workflow_runs WHERE id = %s;" in q:
             run_id = str(p[0])
             row = self._pool.workflow_runs.get(run_id)
             return _FakeResult([row] if row is not None else [])
 
-        if "FROM workflow_run_steps WHERE run_id = %s" in q:
-            run_id = str(p[0])
+        if "FROM workflow_run_steps ws JOIN workflow_runs wr" in q:
+            run_id, owner_id = str(p[0]), str(p[1])
+            run_row = self._pool.workflow_runs.get(run_id)
+            if run_row is None or run_row.get("user_id") != owner_id:
+                return _FakeResult([])
             steps = [s for s in self._pool.workflow_run_steps if s["run_id"] == run_id]
             steps.sort(key=lambda s: (s["execution_sequence"], s["started_at"]))
             return _FakeResult(steps)
@@ -403,6 +431,7 @@ async def test_submit_and_execute_successful_background_run_with_live_progress_a
         submitted = await manager.submit_run(
             _simple_workflow_def(),
             {"text": "Persistent background workflow execution check."},
+            user_id=TEST_USER_ID,
         )
         run_id = submitted["runId"]
         assert submitted["status"] == "queued"
@@ -413,13 +442,13 @@ async def test_submit_and_execute_successful_background_run_with_live_progress_a
         assert connections_held_during_tool == [0]
 
         # Inspect live intermediate progress while 'summarize' is running
-        in_flight = await get_workflow_run(run_id, db_pool=pool)  # type: ignore[arg-type]
+        in_flight = await get_workflow_run(run_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert in_flight["status"] == "running"
         assert in_flight["currentNodeId"] == "summarize"
         assert in_flight["executedNodes"] == 1
         assert in_flight["queueWaitMs"] is not None
 
-        in_flight_steps = await list_workflow_run_steps(run_id, db_pool=pool)  # type: ignore[arg-type]
+        in_flight_steps = await list_workflow_run_steps(run_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert [(s["nodeId"], s["status"]) for s in in_flight_steps["steps"]] == [
             ("start", "completed"),
             ("summarize", "running"),
@@ -429,7 +458,7 @@ async def test_submit_and_execute_successful_background_run_with_live_progress_a
         release_gate.set()
         await manager.wait_until_idle(timeout=2.0)
 
-        finished = await get_workflow_run(run_id, db_pool=pool)  # type: ignore[arg-type]
+        finished = await get_workflow_run(run_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert finished["status"] == "completed"
         assert finished["executedNodes"] == 3
         assert finished["currentNodeId"] is None
@@ -440,7 +469,7 @@ async def test_submit_and_execute_successful_background_run_with_live_progress_a
         assert finished["durationMs"] is not None
         assert finished["completedAt"] is not None
 
-        final_steps = await list_workflow_run_steps(run_id, db_pool=pool)  # type: ignore[arg-type]
+        final_steps = await list_workflow_run_steps(run_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert [(s["nodeId"], s["status"]) for s in final_steps["steps"]] == [
             ("start", "completed"),
             ("summarize", "completed"),
@@ -478,19 +507,19 @@ async def test_submit_validation_and_queue_and_concurrency_limits() -> None:
     try:
         # Bad workflow rejected before enqueueing
         with pytest.raises(WorkflowServiceError) as bad_wf:
-            await manager.submit_run({"name": "Bad", "entryNode": "missing", "nodes": [], "edges": []}, {})
+            await manager.submit_run({"name": "Bad", "entryNode": "missing", "nodes": [], "edges": []}, {}, user_id=TEST_USER_ID)
         assert bad_wf.value.status_code == 400
         assert len(pool.workflow_runs) == 0
 
         # Bad required input rejected before enqueueing
         with pytest.raises(WorkflowServiceError) as bad_in:
-            await manager.submit_run(_simple_workflow_def(), {})
+            await manager.submit_run(_simple_workflow_def(), {}, user_id=TEST_USER_ID)
         assert bad_in.value.status_code == 400
         assert bad_in.value.code == "INVALID_WORKFLOW_INPUT"
 
         # Fill 2 concurrent slots + 2 pending slots = 4 runs accepted
         for idx in range(4):
-            res = await manager.submit_run(_simple_workflow_def(), {"text": f"Job {idx}"})
+            res = await manager.submit_run(_simple_workflow_def(), {"text": f"Job {idx}"}, user_id=TEST_USER_ID)
             assert res["status"] == "queued"
 
         # Wait briefly so 2 workers dequeue 2 running jobs, leaving 2 pending in queue
@@ -499,7 +528,7 @@ async def test_submit_validation_and_queue_and_concurrency_limits() -> None:
 
         # Queue now has 2 pending -> 5th must be rejected with 429 WORKFLOW_QUEUE_FULL
         with pytest.raises(WorkflowServiceError) as qfull:
-            await manager.submit_run(_simple_workflow_def(), {"text": "Overflow job"})
+            await manager.submit_run(_simple_workflow_def(), {"text": "Overflow job"}, user_id=TEST_USER_ID)
         assert qfull.value.status_code == 429
         assert qfull.value.code == "WORKFLOW_QUEUE_FULL"
 
@@ -529,12 +558,13 @@ async def test_workflow_failure_timeout_and_retry_metadata_persistence() -> None
         sub = await mgr.submit_run(
             _simple_workflow_def(max_retries=2),
             {"text": "Retry check"},
+            user_id=TEST_USER_ID,
             retry_backoff_seconds=0.0,
         )
         await mgr.wait_until_idle(timeout=2.0)
-        run = await get_workflow_run(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        run = await get_workflow_run(sub["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert run["status"] == "completed"
-        steps = await list_workflow_run_steps(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        steps = await list_workflow_run_steps(sub["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert steps["steps"][1]["attemptCount"] == 2
         assert steps["steps"][1]["status"] == "completed"
     finally:
@@ -548,12 +578,12 @@ async def test_workflow_failure_timeout_and_retry_metadata_persistence() -> None
     mgr2 = WorkflowRunManager(db_pool=pool, registry=reg_fail)  # type: ignore[arg-type]
     await mgr2.startup()
     try:
-        sub_fail = await mgr2.submit_run(_simple_workflow_def(), {"text": "Fail check"})
+        sub_fail = await mgr2.submit_run(_simple_workflow_def(), {"text": "Fail check"}, user_id=TEST_USER_ID)
         await mgr2.wait_until_idle(timeout=2.0)
-        failed = await get_workflow_run(sub_fail["runId"], db_pool=pool)  # type: ignore[arg-type]
+        failed = await get_workflow_run(sub_fail["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert failed["status"] == "failed"
         assert failed["error"]["code"] == "INVALID_INPUT"
-        fail_steps = await list_workflow_run_steps(sub_fail["runId"], db_pool=pool)  # type: ignore[arg-type]
+        fail_steps = await list_workflow_run_steps(sub_fail["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert [s["status"] for s in fail_steps["steps"]] == ["completed", "failed"]
     finally:
         await mgr2.shutdown(grace_seconds=0.1)
@@ -569,13 +599,14 @@ async def test_workflow_failure_timeout_and_retry_metadata_persistence() -> None
         sub_to = await mgr3.submit_run(
             _simple_workflow_def(),
             {"text": "Timeout check"},
+            user_id=TEST_USER_ID,
             max_duration_seconds=0.05,
         )
         await mgr3.wait_until_idle(timeout=2.0)
-        timed = await get_workflow_run(sub_to["runId"], db_pool=pool)  # type: ignore[arg-type]
+        timed = await get_workflow_run(sub_to["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert timed["status"] == "timed_out"
         assert timed["error"]["code"] == "WORKFLOW_TIMEOUT"
-        to_steps = await list_workflow_run_steps(sub_to["runId"], db_pool=pool)  # type: ignore[arg-type]
+        to_steps = await list_workflow_run_steps(sub_to["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert [s["status"] for s in to_steps["steps"]] == ["completed", "timed_out"]
     finally:
         await mgr3.shutdown(grace_seconds=0.1)
@@ -623,36 +654,36 @@ async def test_queued_and_running_cancellation_and_prevent_downstream_execution(
     )
     await mgr.startup()
     try:
-        r1 = await mgr.submit_run(two_tool_wf, {"text": "Running job"})
+        r1 = await mgr.submit_run(two_tool_wf, {"text": "Running job"}, user_id=TEST_USER_ID)
         await asyncio.wait_for(step1_started.wait(), timeout=2.0)
 
         # Submit second run while r1 holds the sole concurrency slot
-        r2 = await mgr.submit_run(_simple_workflow_def(), {"text": "Queued job"})
+        r2 = await mgr.submit_run(_simple_workflow_def(), {"text": "Queued job"}, user_id=TEST_USER_ID)
 
         # Cancel queued r2 first -> immediately cancelled and never starts
-        c2 = await mgr.cancel_run(r2["runId"])
+        c2 = await mgr.cancel_run(r2["runId"], user_id=TEST_USER_ID)
         assert c2["status"] == "cancelled"
 
         # Cancel running r1 -> cooperatively interrupts 'first', skips 'second' & 'finish'
-        c1 = await mgr.cancel_run(r1["runId"])
+        c1 = await mgr.cancel_run(r1["runId"], user_id=TEST_USER_ID)
         assert c1["cancelRequestedAt"] is not None
 
         await mgr.wait_until_idle(timeout=2.0)
         assert second_run_called is False
         assert downstream_called is False
 
-        d1 = await get_workflow_run(r1["runId"], db_pool=pool)  # type: ignore[arg-type]
+        d1 = await get_workflow_run(r1["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert d1["status"] == "cancelled"
         assert d1["error"]["code"] == "WORKFLOW_CANCELLED"
         assert d1["executedNodes"] == 2
-        steps1 = await list_workflow_run_steps(r1["runId"], db_pool=pool)  # type: ignore[arg-type]
+        steps1 = await list_workflow_run_steps(r1["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert [(s["nodeId"], s["status"]) for s in steps1["steps"]] == [
             ("start", "completed"),
             ("first", "cancelled"),
         ]
 
         # Repeated cancel is safe and preserves terminal status
-        c1_again = await mgr.cancel_run(r1["runId"])
+        c1_again = await mgr.cancel_run(r1["runId"], user_id=TEST_USER_ID)
         assert c1_again["status"] == "cancelled"
     finally:
         release_step1.set()
@@ -671,6 +702,7 @@ async def test_cancellation_vs_completion_race_and_terminal_immutability() -> No
         workflow_definition=_simple_workflow_def(),
         knowledge_base_id=None,
         input_metadata={"keyCount": 1},
+        user_id=TEST_USER_ID,
         db_pool=pool,  # type: ignore[arg-type]
     )
     run_id = submitted["runId"]
@@ -688,7 +720,7 @@ async def test_cancellation_vs_completion_race_and_terminal_immutability() -> No
     assert updated is True
     assert finalized is not None and finalized["status"] == "completed"
 
-    late_cancel, action = await request_cancel_workflow_run(run_id, db_pool=pool)  # type: ignore[arg-type]
+    late_cancel, action = await request_cancel_workflow_run(run_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert action == "already_terminal"
     assert late_cancel["status"] == "completed"
 
@@ -715,6 +747,7 @@ async def test_startup_recovery_and_graceful_shutdown_without_replay() -> None:
         workflow_definition=_simple_workflow_def(),
         knowledge_base_id=None,
         input_metadata={},
+        user_id=TEST_USER_ID,
         db_pool=pool,  # type: ignore[arg-type]
     )
     await claim_queued_run(r_running["runId"], db_pool=pool)  # type: ignore[arg-type]
@@ -753,6 +786,7 @@ async def test_startup_recovery_and_graceful_shutdown_without_replay() -> None:
         workflow_definition=_simple_workflow_def(),
         knowledge_base_id=None,
         input_metadata={},
+        user_id=TEST_USER_ID,
         db_pool=pool,  # type: ignore[arg-type]
     )
 
@@ -772,17 +806,17 @@ async def test_startup_recovery_and_graceful_shutdown_without_replay() -> None:
     await asyncio.sleep(0.03)
     assert replayed is False
 
-    d_run = await get_workflow_run(r_running["runId"], db_pool=pool)  # type: ignore[arg-type]
+    d_run = await get_workflow_run(r_running["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert d_run["status"] == "failed"
     assert d_run["error"]["code"] == "SERVER_RESTARTED"
-    s_run = await list_workflow_run_steps(r_running["runId"], db_pool=pool)  # type: ignore[arg-type]
+    s_run = await list_workflow_run_steps(r_running["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert [(s["nodeId"], s["status"]) for s in s_run["steps"]] == [
         ("start", "completed"),
         ("summarize", "failed"),
     ]
     assert s_run["steps"][1]["error"]["code"] == "SERVER_RESTARTED"
 
-    d_q = await get_workflow_run(r_queued["runId"], db_pool=pool)  # type: ignore[arg-type]
+    d_q = await get_workflow_run(r_queued["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert d_q["status"] == "failed"
     assert d_q["error"]["code"] == "SERVER_RESTARTED"
     await mgr.shutdown(grace_seconds=0.1)
@@ -800,11 +834,11 @@ async def test_startup_recovery_and_graceful_shutdown_without_replay() -> None:
         registry=create_default_tool_registry(summarize_fn=hanging_summarize),
     )
     await mgr2.startup()
-    active_sub = await mgr2.submit_run(_simple_workflow_def(), {"text": "Shutting down"})
+    active_sub = await mgr2.submit_run(_simple_workflow_def(), {"text": "Shutting down"}, user_id=TEST_USER_ID)
     await asyncio.wait_for(hang_started.wait(), timeout=2.0)
     await mgr2.shutdown(grace_seconds=0.05)
 
-    active_after = await get_workflow_run(active_sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+    active_after = await get_workflow_run(active_sub["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert active_after["status"] == "failed"
     assert active_after["error"]["code"] == "SERVER_RESTARTED"
 
@@ -823,6 +857,7 @@ async def test_pagination_status_filter_missing_runs_and_privacy_redaction() -> 
                 "dsn": "postgresql://admin:pass@db.example/prod",
             }
         ),
+        user_id=TEST_USER_ID,
         db_pool=pool,  # type: ignore[arg-type]
     )
     r2 = await create_workflow_run(
@@ -830,6 +865,7 @@ async def test_pagination_status_filter_missing_runs_and_privacy_redaction() -> 
         workflow_definition={"name": "Flow B"},
         knowledge_base_id=None,
         input_metadata={},
+        user_id=TEST_USER_ID,
         db_pool=pool,  # type: ignore[arg-type]
     )
     await claim_queued_run(r2["runId"], db_pool=pool)  # type: ignore[arg-type]
@@ -841,31 +877,31 @@ async def test_pagination_status_filter_missing_runs_and_privacy_redaction() -> 
     )
 
     # Privacy check: raw long doc text is NOT stored, and secret patterns are redacted
-    d1 = await get_workflow_run(r1["runId"], db_pool=pool)  # type: ignore[arg-type]
+    d1 = await get_workflow_run(r1["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert d1["inputMetadata"]["totalCharacters"] >= 1000
     assert len(d1["inputMetadata"]["fieldPreviews"]["text"]) <= 120
     assert d1["inputMetadata"]["fieldPreviews"]["apiKey"] == "[REDACTED]"
     assert "pass@db" not in d1["inputMetadata"]["fieldPreviews"]["dsn"]
     assert pool.workflow_runs[r1["runId"]]["workflow_definition"]["apiKey"] == "[REDACTED]"
 
-    d2 = await get_workflow_run(r2["runId"], db_pool=pool)  # type: ignore[arg-type]
+    d2 = await get_workflow_run(r2["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert d2["finalOutput"]["token"] == "[REDACTED]"
     assert "AIza" not in d2["finalOutput"]["answer"]
 
     # Deterministic newest-first ordering & pagination & status filter
-    page = await list_workflow_runs(limit=1, offset=0, db_pool=pool)  # type: ignore[arg-type]
+    page = await list_workflow_runs(user_id=TEST_USER_ID, limit=1, offset=0, db_pool=pool)  # type: ignore[arg-type]
     assert page["total"] == 2
     assert [r["id"] for r in page["runs"]] == [r2["runId"]]
 
-    queued_only = await list_workflow_runs(status="queued", db_pool=pool)  # type: ignore[arg-type]
+    queued_only = await list_workflow_runs(user_id=TEST_USER_ID, status="queued", db_pool=pool)  # type: ignore[arg-type]
     assert [r["id"] for r in queued_only["runs"]] == [r1["runId"]]
 
     with pytest.raises(WorkflowServiceError) as bad_uuid:
-        await get_workflow_run("not-a-uuid", db_pool=pool)  # type: ignore[arg-type]
+        await get_workflow_run("not-a-uuid", user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert bad_uuid.value.status_code == 400
 
     with pytest.raises(WorkflowServiceError) as missing:
-        await get_workflow_run(str(uuid.uuid4()), db_pool=pool)  # type: ignore[arg-type]
+        await get_workflow_run(str(uuid.uuid4()), user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert missing.value.status_code == 404
     assert missing.value.code == "WORKFLOW_RUN_NOT_FOUND"
 
@@ -884,10 +920,10 @@ async def test_database_persistence_failure_aborts_run_explicitly() -> None:
     )
     await mgr.startup()
     try:
-        sub = await mgr.submit_run(_simple_workflow_def(), {"text": "Persist error check"})
+        sub = await mgr.submit_run(_simple_workflow_def(), {"text": "Persist error check"}, user_id=TEST_USER_ID)
         await mgr.wait_until_idle(timeout=2.0)
 
-        run = await get_workflow_run(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        run = await get_workflow_run(sub["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert run["status"] == "failed"
         assert run["error"]["code"] == "DATABASE_UNAVAILABLE"
     finally:
@@ -981,14 +1017,14 @@ async def test_persistent_run_preserves_citations_and_partial_agent_trace() -> N
     )
     await mgr.startup()
     try:
-        sub = await mgr.submit_run(wf, {"q": "leave and benefits"})
+        sub = await mgr.submit_run(wf, {"q": "leave and benefits"}, user_id=TEST_USER_ID)
         await mgr.wait_until_idle(timeout=2.0)
 
-        run = await get_workflow_run(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        run = await get_workflow_run(sub["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert run["status"] == "failed"
         assert run["error"]["code"] == "PROVIDER_UNAVAILABLE"
 
-        steps = await list_workflow_run_steps(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        steps = await list_workflow_run_steps(sub["runId"], user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert [(s["nodeId"], s["status"]) for s in steps["steps"]] == [
             ("start", "completed"),
             ("ask_kb", "completed"),
@@ -1008,6 +1044,7 @@ async def test_persistent_run_preserves_citations_and_partial_agent_trace() -> N
 )
 def test_opt_in_postgres_workflow_runs_lifecycle() -> None:
     from app.ai_core.knowledge_base_service import create_knowledge_base, delete_knowledge_base
+    from app.auth.service import register_user
     from app.db.pool import close_db_pool, get_db_connection
 
     async def _run_integration() -> None:
@@ -1015,13 +1052,22 @@ def test_opt_in_postgres_workflow_runs_lifecycle() -> None:
             assert isinstance(asyncio.get_running_loop(), asyncio.SelectorEventLoop)
 
         await close_db_pool()
+        user_id: str | None = None
         kb_id: str | None = None
         run_ids: list[str] = []
 
         try:
+            reg = await register_user(
+                "OptIn PG Run User",
+                f"optin-run-{uuid.uuid4()}@example.test",
+                "StrongTestPass123!",
+            )
+            user_id = reg["user"]["id"]
+
             kb = await create_knowledge_base(
                 f"Module12A-Integration-{uuid.uuid4()}",
                 "Isolated workflow run persistence test KB",
+                user_id=user_id,
             )
             kb_id = kb["id"]
 
@@ -1030,6 +1076,7 @@ def test_opt_in_postgres_workflow_runs_lifecycle() -> None:
                 workflow_definition=_simple_workflow_def(),
                 knowledge_base_id=kb_id,
                 input_metadata={"keyCount": 1, "keys": ["text"]},
+                user_id=user_id,
             )
             run_ids.append(r1["runId"])
 
@@ -1063,14 +1110,14 @@ def test_opt_in_postgres_workflow_runs_lifecycle() -> None:
             assert finalized is not None and finalized["status"] == "completed"
 
             # Terminal state immutability on cancel
-            cancel_res, action = await request_cancel_workflow_run(r1["runId"])
+            cancel_res, action = await request_cancel_workflow_run(r1["runId"], user_id=user_id)
             assert action == "already_terminal"
             assert cancel_res["status"] == "completed"
 
             # Deleting KB must preserve historical run and set knowledge_base_id = NULL
-            await delete_knowledge_base(kb_id)
+            await delete_knowledge_base(kb_id, user_id=user_id)
             kb_id = None
-            fetched_after_kb_del = await get_workflow_run(r1["runId"])
+            fetched_after_kb_del = await get_workflow_run(r1["runId"], user_id=user_id)
             assert fetched_after_kb_del["knowledgeBaseId"] is None
             assert fetched_after_kb_del["status"] == "completed"
 
@@ -1080,9 +1127,10 @@ def test_opt_in_postgres_workflow_runs_lifecycle() -> None:
                 workflow_definition=_simple_workflow_def(),
                 knowledge_base_id=None,
                 input_metadata={},
+                user_id=user_id,
             )
             run_ids.append(r2["runId"])
-            c2, c2_action = await request_cancel_workflow_run(r2["runId"])
+            c2, c2_action = await request_cancel_workflow_run(r2["runId"], user_id=user_id)
             assert c2_action == "cancelled_queued"
             assert c2["status"] == "cancelled"
         finally:
@@ -1096,9 +1144,16 @@ def test_opt_in_postgres_workflow_runs_lifecycle() -> None:
                             )
                 except Exception:
                     pass
-            if kb_id is not None:
+            if kb_id is not None and user_id is not None:
                 try:
-                    await delete_knowledge_base(kb_id)
+                    await delete_knowledge_base(kb_id, user_id=user_id)
+                except Exception:
+                    pass
+            if user_id is not None:
+                try:
+                    async with get_db_connection() as conn:
+                        async with conn.transaction():
+                            await conn.execute("DELETE FROM users WHERE id = %s;", (user_id,))
                 except Exception:
                     pass
             await close_db_pool()

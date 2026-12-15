@@ -3,6 +3,7 @@ from ..ai_core.execution_history_service import (
     ExecutionOutcome,
     track_top_level_execution,
 )
+from ..auth.dependencies import AIRateLimitedUser, CurrentUser
 from ..engine.templates import list_workflow_templates
 from ..engine.validator import validate_workflow
 from ..engine.workflow_run_manager import workflow_run_manager
@@ -37,7 +38,9 @@ router = APIRouter(tags=["Workflows"])
     summary="List built-in workflow templates",
     description="Returns reusable starter workflow definitions ready for validation or execution.",
 )
-async def list_workflow_templates_route() -> WorkflowTemplateListResponse:
+async def list_workflow_templates_route(
+    _current_user: CurrentUser,
+) -> WorkflowTemplateListResponse:
     templates = list_workflow_templates()
     return WorkflowTemplateListResponse.model_validate(
         {"templates": templates, "totalTemplates": len(templates)}
@@ -55,6 +58,7 @@ async def list_workflow_templates_route() -> WorkflowTemplateListResponse:
 )
 async def validate_workflow_route(
     payload: WorkflowDefinitionSchema,
+    _current_user: CurrentUser,
 ) -> WorkflowValidateResponse:
     result = validate_workflow(payload.model_dump(exclude_none=True))
     return WorkflowValidateResponse.model_validate(
@@ -85,7 +89,10 @@ async def validate_workflow_route(
         503: {"model": ErrorResponse, "description": "Database temporarily unavailable when verifying KB scope."},
     },
 )
-async def run_workflow_route(payload: WorkflowRunRequest) -> WorkflowRunResponse:
+async def run_workflow_route(
+    payload: WorkflowRunRequest,
+    current_user: AIRateLimitedUser,
+) -> WorkflowRunResponse:
     wf_dict = payload.workflow.model_dump(exclude_none=True)
     input_meta = {
         **build_safe_input_metadata(payload.inputs or {}),
@@ -97,9 +104,10 @@ async def run_workflow_route(payload: WorkflowRunRequest) -> WorkflowRunResponse
     result = await track_top_level_execution(
         execution_type="workflow",
         operation_name=payload.workflow.name.strip() or "workflow",
+        user_id=current_user.id,
         knowledge_base_id=payload.workflow.knowledgeBaseId,
         input_metadata=input_meta,
-        operation=lambda: run_workflow(wf_dict, payload.inputs),
+        operation=lambda: run_workflow(wf_dict, payload.inputs, user_id=current_user.id),
         outcome_extractor=lambda res: ExecutionOutcome(
             status=str(res.get("status") or "completed"),
             output_preview=res.get("finalOutput"),
@@ -134,10 +142,12 @@ async def run_workflow_route(payload: WorkflowRunRequest) -> WorkflowRunResponse
 )
 async def submit_workflow_run_route(
     payload: WorkflowRunRequest,
+    current_user: AIRateLimitedUser,
 ) -> WorkflowRunSubmitResponse:
     result = await workflow_run_manager.submit_run(
         payload.workflow.model_dump(exclude_none=True),
         payload.inputs,
+        user_id=current_user.id,
     )
     return WorkflowRunSubmitResponse.model_validate(result)
 
@@ -154,6 +164,7 @@ async def submit_workflow_run_route(
     },
 )
 async def list_workflow_runs_route(
+    current_user: CurrentUser,
     limit: int = Query(
         default=DEFAULT_RUN_LIST_LIMIT,
         description="Maximum number of runs to return (1 to 100, default 20).",
@@ -169,6 +180,7 @@ async def list_workflow_runs_route(
     ),
 ) -> WorkflowRunListResponse:
     result = await list_workflow_runs(
+        user_id=current_user.id,
         limit=limit,
         offset=offset,
         status=status_filter,
@@ -188,8 +200,11 @@ async def list_workflow_runs_route(
         503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
     },
 )
-async def get_workflow_run_route(run_id: str) -> WorkflowRunDetailResponse:
-    result = await get_workflow_run(run_id)
+async def get_workflow_run_route(
+    run_id: str,
+    current_user: CurrentUser,
+) -> WorkflowRunDetailResponse:
+    result = await get_workflow_run(run_id, user_id=current_user.id)
     return WorkflowRunDetailResponse.model_validate(result)
 
 
@@ -205,8 +220,11 @@ async def get_workflow_run_route(run_id: str) -> WorkflowRunDetailResponse:
         503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
     },
 )
-async def list_workflow_run_steps_route(run_id: str) -> WorkflowRunStepListResponse:
-    result = await list_workflow_run_steps(run_id)
+async def list_workflow_run_steps_route(
+    run_id: str,
+    current_user: CurrentUser,
+) -> WorkflowRunStepListResponse:
+    result = await list_workflow_run_steps(run_id, user_id=current_user.id)
     return WorkflowRunStepListResponse.model_validate(result)
 
 
@@ -225,6 +243,9 @@ async def list_workflow_run_steps_route(run_id: str) -> WorkflowRunStepListRespo
         503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
     },
 )
-async def cancel_workflow_run_route(run_id: str) -> WorkflowRunCancelResponse:
-    result = await workflow_run_manager.cancel_run(run_id)
+async def cancel_workflow_run_route(
+    run_id: str,
+    current_user: CurrentUser,
+) -> WorkflowRunCancelResponse:
+    result = await workflow_run_manager.cancel_run(run_id, user_id=current_user.id)
     return WorkflowRunCancelResponse.model_validate(result)

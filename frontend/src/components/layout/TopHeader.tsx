@@ -2,6 +2,7 @@ import { ChevronRight, Menu } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { resolveRouteMeta } from '../../lib/navigation';
 import { BackendHealthBadge } from '../shared/BackendHealthBadge';
+import { AccountMenu } from './AccountMenu';
 
 export interface TopHeaderProps {
   onOpenMobileMenu: () => void;
@@ -68,6 +69,7 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
 
       <div className="flex items-center gap-2 shrink-0">
         <BackendHealthBadge />
+        <AccountMenu />
       </div>
     </header>
   );

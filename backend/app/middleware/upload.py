@@ -79,7 +79,11 @@ async def extract_single_upload(request: Request) -> UploadedDocumentPayload:
         )
 
     try:
-        form = await request.form(max_files=2, max_part_size=MAX_FILE_SIZE_BYTES + 1024)
+        form = await request.form(
+            max_files=2,
+            max_fields=20,
+            max_part_size=MAX_FILE_SIZE_BYTES + 1024,
+        )
     except Exception as exc:
         message = str(exc).lower()
         if "size" in message or "too large" in message:

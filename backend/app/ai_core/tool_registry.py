@@ -13,6 +13,7 @@ class ToolExecutionContext:
     """Runtime scoping context passed to validated tool handlers."""
 
     knowledge_base_id: str | None = None
+    user_id: str | None = None
 
 
 ToolHandler = Callable[[dict[str, Any], ToolExecutionContext], Awaitable[dict[str, Any]]]

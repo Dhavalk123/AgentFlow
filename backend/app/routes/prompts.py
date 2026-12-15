@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from ..ai_core.errors import PromptServiceError
 from ..ai_core.prompt_service import list_prompt_templates, render_prompt
+from ..auth.dependencies import CurrentUser
 from ..schemas import (
     ErrorResponse,
     PromptTemplatesListResponse,
@@ -17,7 +18,7 @@ router = APIRouter(tags=["Prompts"])
     summary="List prompt templates",
     description="Lists all registered prompt templates and their parameter schemas.",
 )
-async def list_templates_route() -> PromptTemplatesListResponse:
+async def list_templates_route(_current_user: CurrentUser) -> PromptTemplatesListResponse:
     return PromptTemplatesListResponse.model_validate(
         {"templates": list_prompt_templates()}
     )
@@ -34,7 +35,10 @@ async def list_templates_route() -> PromptTemplatesListResponse:
         404: {"model": ErrorResponse, "description": "Template not found."},
     },
 )
-async def render_prompt_route(payload: RenderPromptRequest) -> RenderPromptResponse:
+async def render_prompt_route(
+    payload: RenderPromptRequest,
+    _current_user: CurrentUser,
+) -> RenderPromptResponse:
     if not payload.templateId.strip():
         raise PromptServiceError(
             'A non-empty string "templateId" is required.',

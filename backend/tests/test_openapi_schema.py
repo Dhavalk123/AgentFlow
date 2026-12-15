@@ -11,6 +11,11 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
 
     expected_paths = {
         "/api/health",
+        "/api/auth/register",
+        "/api/auth/login",
+        "/api/auth/refresh",
+        "/api/auth/logout",
+        "/api/auth/me",
         "/api/llm/generate",
         "/api/prompts/templates",
         "/api/prompts/render",
@@ -54,6 +59,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
     tag_names = [tag["name"] for tag in spec["tags"]]
     assert tag_names == [
         "Health",
+        "Authentication",
         "LLM",
         "Prompts",
         "Summarization",
@@ -217,7 +223,8 @@ def test_get_endpoints_and_multipart_upload_schema() -> None:
         == "#/components/schemas/ExecutionDetailResponse"
     )
 
-    # Confirm Swagger UI HTML renders cleanly.
+    # Confirm HTTPBearer scheme and Swagger UI HTML render cleanly.
+    assert "HTTPBearer" in spec["components"].get("securitySchemes", {})
     docs_res = client.get("/docs")
     assert docs_res.status_code == 200
     assert "SwaggerUIBundle" in docs_res.text

@@ -12,12 +12,22 @@ class ServiceError(Exception):
         status_code: int,
         code: str,
         partial_execution: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.code = code
         self.partial_execution = partial_execution
+        self.headers = headers
+
+
+class AuthServiceError(ServiceError):
+    """Error raised for authentication, session, token, or CSRF validation failures."""
+
+
+class RateLimitServiceError(ServiceError):
+    """Error raised when per-process request rate limits are exceeded."""
 
 
 class LLMServiceError(ServiceError):

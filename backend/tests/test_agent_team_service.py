@@ -653,6 +653,7 @@ async def test_workflow_integration_with_agent_team_node_citations_failures_and_
         await asyncio.sleep(2.0)
         return {"status": "completed"}
 
+    test_user_id = "99999999-9999-9999-9999-999999999999"
     mgr = WorkflowRunManager(
         db_pool=pool,  # type: ignore[arg-type]
         registry=reg,
@@ -661,15 +662,15 @@ async def test_workflow_integration_with_agent_team_node_citations_failures_and_
     )
     await mgr.startup()
     try:
-        sub = await mgr.submit_run(wf_def, {"q": "leave policy"})
+        sub = await mgr.submit_run(wf_def, {"q": "leave policy"}, user_id=test_user_id)
         await asyncio.wait_for(team_started.wait(), timeout=2.0)
-        await mgr.cancel_run(sub["runId"])
+        await mgr.cancel_run(sub["runId"], user_id=test_user_id)
         await mgr.wait_until_idle(timeout=2.0)
 
-        run_detail = await get_workflow_run(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        run_detail = await get_workflow_run(sub["runId"], user_id=test_user_id, db_pool=pool)  # type: ignore[arg-type]
         assert run_detail["status"] == "cancelled"
         assert run_detail["error"]["code"] == "WORKFLOW_CANCELLED"
-        steps = await list_workflow_run_steps(sub["runId"], db_pool=pool)  # type: ignore[arg-type]
+        steps = await list_workflow_run_steps(sub["runId"], user_id=test_user_id, db_pool=pool)  # type: ignore[arg-type]
         assert [(s["nodeId"], s["nodeType"], s["status"]) for s in steps["steps"]] == [
             ("start", "input", "completed"),
             ("pre_ask", "tool", "completed"),

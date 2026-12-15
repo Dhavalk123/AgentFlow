@@ -5,6 +5,7 @@ from ..ai_core.execution_history_service import (
     track_top_level_execution,
 )
 from ..ai_core.summarizer_service import summarize_text
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import ErrorResponse, SummarizeRequest, SummarizeResponse
 
 router = APIRouter(tags=["Summarization"])
@@ -23,11 +24,15 @@ router = APIRouter(tags=["Summarization"])
     },
 )
 @router.post("/", response_model=SummarizeResponse, include_in_schema=False)
-async def summarize_route(payload: SummarizeRequest) -> SummarizeResponse:
+async def summarize_route(
+    payload: SummarizeRequest,
+    current_user: AIRateLimitedUser,
+) -> SummarizeResponse:
     params = payload.model_dump(exclude_none=True)
     result = await track_top_level_execution(
         execution_type="summarization",
         operation_name="summarize_text",
+        user_id=current_user.id,
         input_metadata={
             "textLength": len(payload.text.strip()),
             "textPreview": build_safe_prompt_preview(payload.text),

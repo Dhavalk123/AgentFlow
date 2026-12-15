@@ -1,12 +1,16 @@
 import { Suspense, lazy } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute, PublicOnlyRoute } from './components/auth/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { LoadingSpinner } from './components/ui';
+import { AuthProvider } from './context/AuthContext';
 import { appQueryClient } from './lib/queryClient';
+import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { RegisterPage } from './pages/RegisterPage';
 
 const WorkflowStudioPage = lazy(() => import('./pages/WorkflowStudioPage'));
 const WorkflowRunDetailPage = lazy(() => import('./pages/WorkflowRunDetailPage'));
@@ -28,9 +32,32 @@ function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={appQueryClient}>
-        <BrowserRouter>
-          <Routes>
-            <Route element={<AppShell />}>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route
+                path="/login"
+                element={
+                  <PublicOnlyRoute>
+                    <LoginPage />
+                  </PublicOnlyRoute>
+                }
+              />
+              <Route
+                path="/register"
+                element={
+                  <PublicOnlyRoute>
+                    <RegisterPage />
+                  </PublicOnlyRoute>
+                }
+              />
+              <Route
+                element={
+                  <ProtectedRoute>
+                    <AppShell />
+                  </ProtectedRoute>
+                }
+              >
               <Route path="/" element={<OverviewPage />} />
               <Route
                 path="/workflows"
@@ -92,7 +119,8 @@ function App() {
             </Route>
           </Routes>
         </BrowserRouter>
-      </QueryClientProvider>
+      </AuthProvider>
+    </QueryClientProvider>
     </ErrorBoundary>
   );
 }

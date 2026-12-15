@@ -5,6 +5,7 @@ from ..ai_core.execution_history_service import (
     build_safe_prompt_preview,
     track_top_level_execution,
 )
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import AgentRunRequest, AgentRunResponse, ErrorResponse
 
 router = APIRouter(tags=["Agents"])
@@ -28,18 +29,22 @@ router = APIRouter(tags=["Agents"])
         504: {"model": ErrorResponse, "description": "AI provider request timed out."},
     },
 )
-async def run_agent_route(payload: AgentRunRequest) -> AgentRunResponse:
+async def run_agent_route(
+    payload: AgentRunRequest,
+    current_user: AIRateLimitedUser,
+) -> AgentRunResponse:
     params = payload.model_dump(exclude_none=True)
     result = await track_top_level_execution(
         execution_type="agent",
         operation_name="run_agent",
+        user_id=current_user.id,
         knowledge_base_id=payload.knowledgeBaseId,
         input_metadata={
             "taskLength": len(payload.task.strip()),
             "taskPreview": build_safe_prompt_preview(payload.task),
             "maxSteps": payload.maxSteps,
         },
-        operation=lambda: run_agent(params),
+        operation=lambda: run_agent(params, user_id=current_user.id),
         outcome_extractor=lambda res: ExecutionOutcome(
             status=str(res.get("status") or "completed"),
             model=res.get("model"),

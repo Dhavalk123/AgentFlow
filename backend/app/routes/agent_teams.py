@@ -6,6 +6,7 @@ from ..ai_core.execution_history_service import (
     track_top_level_execution,
 )
 from ..ai_core.team_templates import list_agent_team_templates
+from ..auth.dependencies import AIRateLimitedUser, CurrentUser
 from ..schemas import (
     AgentTeamDefinitionSchema,
     AgentTeamRunRequest,
@@ -24,7 +25,9 @@ router = APIRouter(tags=["Agent Teams"])
     summary="List built-in multi-agent team templates",
     description="Returns specialized sequential multi-agent team templates ready for validation or execution.",
 )
-async def list_agent_team_templates_route() -> AgentTeamTemplateListResponse:
+async def list_agent_team_templates_route(
+    _current_user: CurrentUser,
+) -> AgentTeamTemplateListResponse:
     templates = list_agent_team_templates()
     return AgentTeamTemplateListResponse.model_validate(
         {"templates": templates, "totalTemplates": len(templates)}
@@ -42,6 +45,7 @@ async def list_agent_team_templates_route() -> AgentTeamTemplateListResponse:
 )
 async def validate_agent_team_route(
     payload: AgentTeamDefinitionSchema,
+    _current_user: CurrentUser,
 ) -> AgentTeamValidateResponse:
     result = validate_agent_team(payload.model_dump(exclude_none=True))
     return AgentTeamValidateResponse.model_validate(
@@ -72,11 +76,15 @@ async def validate_agent_team_route(
         503: {"model": ErrorResponse, "description": "Database or AI provider unavailable."},
     },
 )
-async def run_agent_team_route(payload: AgentTeamRunRequest) -> AgentTeamRunResponse:
+async def run_agent_team_route(
+    payload: AgentTeamRunRequest,
+    current_user: AIRateLimitedUser,
+) -> AgentTeamRunResponse:
     team_dict = payload.team.model_dump(exclude_none=True)
     result = await track_top_level_execution(
         execution_type="agent_team",
         operation_name=payload.team.name.strip() or "agent_team",
+        user_id=current_user.id,
         knowledge_base_id=payload.team.knowledgeBaseId,
         input_metadata={
             "teamName": payload.team.name.strip(),
@@ -84,7 +92,7 @@ async def run_agent_team_route(payload: AgentTeamRunRequest) -> AgentTeamRunResp
             "taskLength": len(payload.task.strip()),
             "taskPreview": build_safe_prompt_preview(payload.task),
         },
-        operation=lambda: run_agent_team(team_dict, payload.task),
+        operation=lambda: run_agent_team(team_dict, payload.task, user_id=current_user.id),
         outcome_extractor=lambda res: ExecutionOutcome(
             status=str(res.get("status") or "completed"),
             model=next(

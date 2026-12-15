@@ -5,6 +5,7 @@ from ..ai_core.execution_history_service import (
     track_top_level_execution,
 )
 from ..ai_core.rag_service import answer_question_with_rag
+from ..auth.dependencies import AIRateLimitedUser
 from ..schemas import ErrorResponse, RagAskRequest, RagAskResponse
 
 router = APIRouter(tags=["RAG"])
@@ -24,11 +25,15 @@ router = APIRouter(tags=["RAG"])
         504: {"model": ErrorResponse, "description": "AI provider request timed out."},
     },
 )
-async def rag_ask_route(payload: RagAskRequest) -> RagAskResponse:
+async def rag_ask_route(
+    payload: RagAskRequest,
+    current_user: AIRateLimitedUser,
+) -> RagAskResponse:
     params = payload.model_dump(exclude_none=True)
     result = await track_top_level_execution(
         execution_type="rag",
         operation_name="rag_ask",
+        user_id=current_user.id,
         input_metadata={
             "questionLength": len(payload.question.strip()),
             "questionPreview": build_safe_prompt_preview(payload.question),

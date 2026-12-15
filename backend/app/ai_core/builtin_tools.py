@@ -1,3 +1,4 @@
+import inspect
 from typing import Any, Awaitable, Callable
 from .extractor_service import MAX_FIELD_NAME_LENGTH, MAX_FIELDS_COUNT, extract_data
 from .knowledge_base_service import ask_knowledge_base, search_knowledge_base
@@ -43,12 +44,16 @@ def create_default_tool_registry(
         args: dict[str, Any], ctx: ToolExecutionContext
     ) -> dict[str, Any]:
         assert ctx.knowledge_base_id is not None
+        if "user_id" in inspect.signature(run_kb_search).parameters:
+            return await run_kb_search(ctx.knowledge_base_id, args, user_id=ctx.user_id)
         return await run_kb_search(ctx.knowledge_base_id, args)
 
     async def handle_kb_ask(
         args: dict[str, Any], ctx: ToolExecutionContext
     ) -> dict[str, Any]:
         assert ctx.knowledge_base_id is not None
+        if "user_id" in inspect.signature(run_kb_ask).parameters:
+            return await run_kb_ask(ctx.knowledge_base_id, args, user_id=ctx.user_id)
         return await run_kb_ask(ctx.knowledge_base_id, args)
 
     registry.register(

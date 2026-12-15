@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Database, Plus, Sparkles, Trash2, Users } from 'lucide-react';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { useAgentTeamTemplates } from '../../hooks/useAgents';
 import {
   DEFAULT_TEAM_AGENT_STEPS,
@@ -74,9 +75,14 @@ export function WorkflowAgentTeamEditor({
   inputNode,
   onChange,
 }: WorkflowAgentTeamEditorProps) {
+  const auth = useOptionalAuth();
+  const authUserId = auth?.user?.id;
   const team = normalizeTeam(rawTeam);
   const templatesQuery = useAgentTeamTemplates();
-  const [savedPresets] = useState(() => loadSavedTeamsFromStorage());
+  const [savedPresets, setSavedPresets] = useState(() => loadSavedTeamsFromStorage(authUserId));
+  useEffect(() => {
+    setSavedPresets(loadSavedTeamsFromStorage(authUserId));
+  }, [authUserId]);
 
   const toolsByName = new Map(tools.map((t) => [t.name, t]));
   const scopedTeamDraft: AgentTeamDefinitionSchema = {

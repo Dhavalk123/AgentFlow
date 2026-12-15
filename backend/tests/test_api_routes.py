@@ -8,10 +8,33 @@ from app.ai_core.errors import (
     RetrievalServiceError,
 )
 from app.ai_core.llm_service import LLMResponse
+from app.auth.dependencies import get_current_user
+from app.auth.rate_limit import rate_limiter
+from app.auth.service import AuthenticatedUser
 from app.main import app
 from tests.test_document_service import _build_synthetic_pdf
 
 client = TestClient(app)
+
+TEST_AUTH_USER = AuthenticatedUser(
+    id="11111111-1111-1111-1111-111111111111",
+    name="Test Engineer",
+    email="engineer@agentflow.test",
+    status="active",
+    created_at="2026-12-14T00:00:00.000Z",
+    updated_at="2026-12-14T00:00:00.000Z",
+)
+
+
+@pytest.fixture(autouse=True)
+def _override_authenticated_user():
+    rate_limiter.reset()
+    app.dependency_overrides[get_current_user] = lambda: TEST_AUTH_USER
+    try:
+        yield
+    finally:
+        app.dependency_overrides.clear()
+        rate_limiter.reset()
 
 
 def test_health_endpoint() -> None:
@@ -530,7 +553,7 @@ def test_tools_and_agent_run_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     assert bad_kb.json()["code"] == "INVALID_AGENT_INPUT"
 
     # Mocked successful agent execution via FastAPI route
-    async def mock_run_agent(params):
+    async def mock_run_agent(params, **_kwargs):
         assert params["task"] == "Find annual leave policy"
         assert params["maxSteps"] == 3
         return {
@@ -583,7 +606,7 @@ def test_tools_and_agent_run_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ok_body["sourceReferences"] == ["[Source 1]"]
 
     # Propagate provider unavailability -> 503 PROVIDER_UNAVAILABLE (first-turn: no execution field)
-    async def raise_provider_down(_params):
+    async def raise_provider_down(_params, **_kwargs):
         raise LLMServiceError("AI provider unavailable.", 503, "PROVIDER_UNAVAILABLE")
 
     monkeypatch.setattr("app.routes.agents.run_agent", raise_provider_down)
@@ -595,7 +618,7 @@ def test_tools_and_agent_run_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     }
 
     # Later-turn failure preserves partial execution inside HTTP 503 error response
-    async def raise_with_partial_trace(_params):
+    async def raise_with_partial_trace(_params, **_kwargs):
         raise LLMServiceError(
             "AI provider unavailable.",
             503,
@@ -746,7 +769,7 @@ async def test_documents_process_route_uses_asyncio_to_thread(
         )
 
     monkeypatch.setattr(docs_route, "extract_single_upload", fake_extract)
-    res = await docs_route.process_document_route(_FakeUploadRequest())  # type: ignore[arg-type]
+    res = await docs_route.process_document_route(_FakeUploadRequest(), TEST_AUTH_USER)  # type: ignore[arg-type]
     assert res.fileType == "txt"
     assert len(worker_thread_ids) == 1
     assert worker_thread_ids[0] != caller_thread_id
@@ -908,7 +931,7 @@ def test_agent_team_endpoints_templates_validation_and_execution(
     assert bad_run.status_code == 400
     assert bad_run.json()["code"] == "INVALID_AGENT_TEAM"
 
-    async def mock_run_team(team_payload, task_text):
+    async def mock_run_team(team_payload, task_text, **_kwargs):
         assert team_payload["name"] == "Document Analysis Team"
         assert "Q4 release" in task_text
         return {
@@ -970,8 +993,9 @@ def test_execution_history_routes_integration_and_validation(
         lambda db_pool=None: real_get_db_connection(db_pool or fake_pool),
     )
 
-    # Seed one persistent workflow run directly in fake workflow_runs
+    # Seed one persistent workflow run directly in fake workflow_runs owned by TEST_AUTH_USER
     wr_id = fake_pool.seed_workflow_run(
+        user_id=TEST_AUTH_USER.id,
         workflow_name="Persistent Seed Flow",
         status="completed",
         duration_ms=45,
@@ -987,7 +1011,7 @@ def test_execution_history_routes_integration_and_validation(
             "reductionPercentage": 70.0,
         }
 
-    async def mock_agent(_params):
+    async def mock_agent(_params, **_kwargs):
         return {
             "answer": "Agent completed task.",
             "status": "completed",

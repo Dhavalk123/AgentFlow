@@ -15,6 +15,68 @@ export interface ApiRequestOptions {
    */
   timeoutMs?: number | null;
   headers?: Record<string, string>;
+  skipAuth?: boolean;
+  includeCredentials?: boolean;
+  _retriedAfterRefresh?: boolean;
+}
+
+export interface AuthClientHooks {
+  refreshToken: () => Promise<string | null>;
+  onUnauthorized: (code?: string) => void;
+}
+
+let inMemoryAccessToken: string | null = null;
+let currentAuthEpoch = 0;
+let authClientHooks: AuthClientHooks | null = null;
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  inMemoryAccessToken = token;
+}
+
+export function getAuthEpoch(): number {
+  return currentAuthEpoch;
+}
+
+export function incrementAuthEpoch(): number {
+  currentAuthEpoch += 1;
+  return currentAuthEpoch;
+}
+
+export function registerAuthClientHooks(hooks: AuthClientHooks | null): void {
+  authClientHooks = hooks;
+}
+
+export function readBrowserCookie(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null;
+  }
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      const raw = trimmed.slice(prefix.length);
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    }
+  }
+  return null;
+}
+
+function isAuthLifecyclePath(path: string): boolean {
+  const normalized = path.split('?')[0] ?? path;
+  return (
+    normalized === '/api/auth/login' ||
+    normalized === '/api/auth/register' ||
+    normalized === '/api/auth/refresh' ||
+    normalized === '/api/auth/logout'
+  );
 }
 
 export interface ApiErrorOptions {
@@ -170,6 +232,9 @@ export async function apiRequest<T>(
     signal,
     timeoutMs = API_TIMEOUTS.standardMs,
     headers = {},
+    skipAuth = false,
+    includeCredentials = true,
+    _retriedAfterRefresh = false,
   } = options;
 
   const url = buildApiUrl(path, query);
@@ -177,6 +242,10 @@ export async function apiRequest<T>(
     Accept: 'application/json',
     ...headers,
   };
+
+  if (!skipAuth && inMemoryAccessToken && !requestHeaders.Authorization && !requestHeaders.authorization) {
+    requestHeaders.Authorization = `Bearer ${inMemoryAccessToken}`;
+  }
 
   let fetchBody: BodyInit | undefined;
   if (formData !== undefined) {
@@ -188,6 +257,7 @@ export async function apiRequest<T>(
   }
 
   const signalHandle = createRequestSignal(signal, timeoutMs);
+  const requestAuthEpoch = currentAuthEpoch;
 
   let response: Response;
   try {
@@ -196,6 +266,7 @@ export async function apiRequest<T>(
       headers: requestHeaders,
       body: fetchBody,
       signal: signalHandle.signal,
+      credentials: includeCredentials ? 'include' : 'same-origin',
     });
   } catch (err) {
     signalHandle.cleanup();
@@ -270,21 +341,47 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    if (isStructuredBackendError(parsedBody)) {
-      throw new ApiError({
-        message: parsedBody.error,
-        status: response.status,
-        code: parsedBody.code,
-        partialExecution: parsedBody.execution ?? null,
-      });
+    const apiErr = isStructuredBackendError(parsedBody)
+      ? new ApiError({
+          message: parsedBody.error,
+          status: response.status,
+          code: parsedBody.code,
+          partialExecution: parsedBody.execution ?? null,
+        })
+      : new ApiError({
+          message: extractFastApiDetail(parsedBody) ?? `Request failed with HTTP ${response.status}.`,
+          status: response.status,
+          code: `HTTP_${response.status}`,
+        });
+
+    const isLifecycleRoute = isAuthLifecyclePath(path);
+    if (
+      response.status === 401 &&
+      !skipAuth &&
+      !_retriedAfterRefresh &&
+      !isLifecycleRoute &&
+      authClientHooks
+    ) {
+      const epochAtFailure = currentAuthEpoch;
+      const refreshedToken = await authClientHooks.refreshToken();
+      if (refreshedToken && currentAuthEpoch === epochAtFailure && !signal?.aborted) {
+        return apiRequest<T>(path, {
+          ...options,
+          _retriedAfterRefresh: true,
+        });
+      }
+      if (currentAuthEpoch === epochAtFailure) {
+        authClientHooks.onUnauthorized(apiErr.code);
+      }
+    } else if (
+      response.status === 403 &&
+      apiErr.code === 'ACCOUNT_DISABLED' &&
+      !isLifecycleRoute
+    ) {
+      authClientHooks?.onUnauthorized(apiErr.code);
     }
 
-    const detailMessage = extractFastApiDetail(parsedBody);
-    throw new ApiError({
-      message: detailMessage ?? `Request failed with HTTP ${response.status}.`,
-      status: response.status,
-      code: `HTTP_${response.status}`,
-    });
+    throw apiErr;
   }
 
   if (!isJson) {
@@ -292,6 +389,15 @@ export async function apiRequest<T>(
       message: 'Expected a JSON response from the backend server.',
       status: response.status,
       code: 'INVALID_RESPONSE',
+    });
+  }
+
+  if (!skipAuth && requestAuthEpoch !== currentAuthEpoch) {
+    throw new ApiError({
+      message: 'Session changed before request completed.',
+      status: 0,
+      code: 'SESSION_CHANGED',
+      isAborted: true,
     });
   }
 

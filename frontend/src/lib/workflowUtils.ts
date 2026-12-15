@@ -4,6 +4,7 @@ import {
   validateTeamDraftClient,
   ZERO_UUID_SENTINEL,
 } from './agentUtils';
+import { resolveUserScopedStorageKey } from './userStorageScope';
 import type {
   AgentTeamDefinitionSchema,
   ConditionOperator,
@@ -1301,9 +1302,10 @@ export function isValidWorkflowDefinitionShape(
   return true;
 }
 
-export function loadSavedWorkflowsFromStorage(): SavedWorkflowPreset[] {
+export function loadSavedWorkflowsFromStorage(userId?: string | null): SavedWorkflowPreset[] {
+  const storageKey = resolveUserScopedStorageKey(SAVED_WORKFLOWS_STORAGE_KEY, userId);
   try {
-    const raw = window.localStorage.getItem(SAVED_WORKFLOWS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as Partial<SavedWorkflowEnvelopeV1>;
     if (parsed?.version !== 1 || !Array.isArray(parsed.items)) return [];
@@ -1324,8 +1326,10 @@ export function saveWorkflowPresetToStorage(options: {
   definition: WorkflowDefinitionSchema;
   viewport?: { x: number; y: number; zoom: number };
   overwriteId?: string;
+  userId?: string | null;
 }): { items: SavedWorkflowPreset[]; saved: boolean } {
-  const existing = loadSavedWorkflowsFromStorage();
+  const storageKey = resolveUserScopedStorageKey(SAVED_WORKFLOWS_STORAGE_KEY, options.userId);
+  const existing = loadSavedWorkflowsFromStorage(options.userId);
   const cleanDef: WorkflowDefinitionSchema = {
     ...structuredClone(options.definition),
     ...(stripZeroUuidSentinel(options.definition.knowledgeBaseId)
@@ -1348,7 +1352,7 @@ export function saveWorkflowPresetToStorage(options: {
 
   try {
     const envelope: SavedWorkflowEnvelopeV1 = { version: 1, items: updated };
-    window.localStorage.setItem(SAVED_WORKFLOWS_STORAGE_KEY, JSON.stringify(envelope));
+    window.localStorage.setItem(storageKey, JSON.stringify(envelope));
     return { items: updated, saved: true };
   } catch {
     return { items: existing, saved: false };
@@ -1358,10 +1362,12 @@ export function saveWorkflowPresetToStorage(options: {
 export function renameSavedWorkflowPresetInStorage(
   presetId: string,
   newName: string,
+  userId?: string | null,
 ): { items: SavedWorkflowPreset[]; saved: boolean } {
+  const storageKey = resolveUserScopedStorageKey(SAVED_WORKFLOWS_STORAGE_KEY, userId);
   const trimmed = newName.trim();
-  if (!trimmed) return { items: loadSavedWorkflowsFromStorage(), saved: false };
-  const updated = loadSavedWorkflowsFromStorage().map((item) =>
+  if (!trimmed) return { items: loadSavedWorkflowsFromStorage(userId), saved: false };
+  const updated = loadSavedWorkflowsFromStorage(userId).map((item) =>
     item.id === presetId
       ? {
           ...item,
@@ -1372,20 +1378,24 @@ export function renameSavedWorkflowPresetInStorage(
   );
   try {
     window.localStorage.setItem(
-      SAVED_WORKFLOWS_STORAGE_KEY,
+      storageKey,
       JSON.stringify({ version: 1, items: updated } satisfies SavedWorkflowEnvelopeV1),
     );
     return { items: updated, saved: true };
   } catch {
-    return { items: loadSavedWorkflowsFromStorage(), saved: false };
+    return { items: loadSavedWorkflowsFromStorage(userId), saved: false };
   }
 }
 
-export function deleteSavedWorkflowPresetFromStorage(presetId: string): SavedWorkflowPreset[] {
-  const updated = loadSavedWorkflowsFromStorage().filter((item) => item.id !== presetId);
+export function deleteSavedWorkflowPresetFromStorage(
+  presetId: string,
+  userId?: string | null,
+): SavedWorkflowPreset[] {
+  const storageKey = resolveUserScopedStorageKey(SAVED_WORKFLOWS_STORAGE_KEY, userId);
+  const updated = loadSavedWorkflowsFromStorage(userId).filter((item) => item.id !== presetId);
   try {
     window.localStorage.setItem(
-      SAVED_WORKFLOWS_STORAGE_KEY,
+      storageKey,
       JSON.stringify({ version: 1, items: updated } satisfies SavedWorkflowEnvelopeV1),
     );
   } catch {

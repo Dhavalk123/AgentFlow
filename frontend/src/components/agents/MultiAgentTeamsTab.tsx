@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { isApiError } from '../../api';
+import { useOptionalAuth } from '../../context/AuthContext';
 import {
   useAgentTeamTemplates,
   useRunAgentTeam,
@@ -151,9 +152,14 @@ export function MultiAgentTeamsTab() {
     result: AgentTeamValidateResponse;
   } | null>(null);
 
+  const auth = useOptionalAuth();
+  const authUserId = auth?.user?.id;
   const [savedTeams, setSavedTeams] = useState<SavedTeamPreset[]>(() =>
-    loadSavedTeamsFromStorage(),
+    loadSavedTeamsFromStorage(authUserId),
   );
+  useEffect(() => {
+    setSavedTeams(loadSavedTeamsFromStorage(authUserId));
+  }, [authUserId]);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importJsonText, setImportJsonText] = useState('');
@@ -321,7 +327,7 @@ export function MultiAgentTeamsTab() {
     if (!clientValidation.validForValidate) {
       return;
     }
-    const next = saveTeamPresetToStorage(teamDraft);
+    const next = saveTeamPresetToStorage(teamDraft, authUserId);
     setSavedTeams(next);
     setLocalNotice(
       `Saved "${teamDraft.name.trim()}" locally on this browser. Local presets are not synced across devices.`,
@@ -353,7 +359,7 @@ export function MultiAgentTeamsTab() {
   };
 
   const handleDeleteSaved = (presetId: string) => {
-    setSavedTeams(deleteSavedTeamPresetFromStorage(presetId));
+    setSavedTeams(deleteSavedTeamPresetFromStorage(presetId, authUserId));
   };
 
   const handleImportJson = () => {

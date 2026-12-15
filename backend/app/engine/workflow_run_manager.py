@@ -1,6 +1,7 @@
 import asyncio
 from collections import deque
 from dataclasses import dataclass
+import inspect
 import logging
 from typing import Any
 from psycopg_pool import AsyncConnectionPool
@@ -39,6 +40,7 @@ DEFAULT_SHUTDOWN_GRACE_SECONDS = 5.0
 @dataclass
 class _PendingRunJob:
     run_id: str
+    user_id: str
     raw_definition: dict[str, Any]
     raw_inputs: dict[str, Any]
     registry: ToolRegistry
@@ -235,6 +237,7 @@ class WorkflowRunManager:
         raw_definition: Any,
         raw_inputs: Any = None,
         *,
+        user_id: str,
         registry: ToolRegistry | None = None,
         agent_runner: AgentRunnerFn | None = None,
         team_runner: TeamRunnerFn | None = None,
@@ -243,7 +246,15 @@ class WorkflowRunManager:
         retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
         db_pool: AsyncConnectionPool | None = None,
     ) -> dict[str, Any]:
-        """Validates workflow + inputs, persists queued run, and schedules background execution."""
+        """Validates workflow + inputs, persists queued run under user_id, and schedules execution."""
+        if not isinstance(user_id, str) or not user_id.strip():
+            raise WorkflowServiceError(
+                "Authenticated user ownership is required.",
+                401,
+                "AUTHENTICATION_REQUIRED",
+            )
+        owner_uuid = user_id.strip()
+
         if (
             isinstance(max_duration_seconds, bool)
             or not isinstance(max_duration_seconds, (int, float))
@@ -272,7 +283,10 @@ class WorkflowRunManager:
 
         active_verify_kb = verify_kb_fn or self._verify_kb_fn or get_knowledge_base
         if definition.knowledge_base_id is not None:
-            await active_verify_kb(definition.knowledge_base_id)
+            if "user_id" in inspect.signature(active_verify_kb).parameters:
+                await active_verify_kb(definition.knowledge_base_id, user_id=owner_uuid)
+            else:
+                await active_verify_kb(definition.knowledge_base_id)
 
         async with cond:
             if self._shutting_down:
@@ -301,6 +315,7 @@ class WorkflowRunManager:
                 workflow_definition=normalized_definition,
                 knowledge_base_id=definition.knowledge_base_id,
                 input_metadata=safe_input_meta,
+                user_id=owner_uuid,
                 db_pool=active_pool,
             )
         except Exception:
@@ -310,6 +325,7 @@ class WorkflowRunManager:
 
         job = _PendingRunJob(
             run_id=submitted["runId"],
+            user_id=owner_uuid,
             raw_definition=normalized_definition,
             raw_inputs=inputs,
             registry=active_registry,
@@ -342,12 +358,13 @@ class WorkflowRunManager:
         self,
         run_id: str,
         *,
+        user_id: str,
         db_pool: AsyncConnectionPool | None = None,
     ) -> dict[str, Any]:
-        """Requests atomic cancellation for a queued or running persistent run."""
+        """Requests atomic cancellation for a user-owned queued or running persistent run."""
         active_pool = db_pool or self._db_pool
         result, action = await request_cancel_workflow_run(
-            run_id, db_pool=active_pool
+            run_id, user_id=user_id, db_pool=active_pool
         )
         target_id = result["runId"]
 
@@ -443,6 +460,7 @@ class WorkflowRunManager:
                 retry_backoff_seconds=job.retry_backoff_seconds,
                 observer=observer,
                 cancel_event=handle.cancel_event,
+                user_id=job.user_id,
             )
             executed_nodes = int(result.get("executedNodes") or 0)
             duration_ms = int(result.get("durationMs") or 0)

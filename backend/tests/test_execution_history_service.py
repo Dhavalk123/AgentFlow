@@ -56,6 +56,7 @@ class FakeExecutionPostgresPool:
         self,
         *,
         run_id: str | None = None,
+        user_id: str | None = None,
         workflow_name: str = "Persistent Workflow",
         status: str = "completed",
         knowledge_base_id: str | None = None,
@@ -70,6 +71,7 @@ class FakeExecutionPostgresPool:
         now = created_at or self._next_now()
         self.workflow_runs[rid] = {
             "id": rid,
+            "user_id": user_id,
             "workflow_name": workflow_name,
             "knowledge_base_id": knowledge_base_id,
             "status": status,
@@ -124,6 +126,7 @@ class _FakeExecutionConnection:
             rows.append(
                 {
                     "id": wr["id"],
+                    "user_id": wr.get("user_id"),
                     "execution_type": "workflow",
                     "operation_name": wr["workflow_name"],
                     "status": wr["status"],
@@ -152,6 +155,10 @@ class _FakeExecutionConnection:
     def _apply_filters(self, q: str, params: tuple) -> tuple[list[dict], int]:
         rows = self._unified_rows()
         idx = 0
+        if "user_id = %s" in q:
+            owner_val = str(params[idx])
+            idx += 1
+            rows = [r for r in rows if r.get("user_id") == owner_val]
         if "execution_type = %s" in q:
             val = params[idx]
             idx += 1
@@ -185,13 +192,14 @@ class _FakeExecutionConnection:
             now = self._pool._next_now()
             row = {
                 "id": eid,
-                "execution_type": p[0],
-                "operation_name": p[1],
+                "user_id": p[0],
+                "execution_type": p[1],
+                "operation_name": p[2],
                 "status": "running",
                 "model": None,
-                "knowledge_base_id": p[2],
-                "workflow_run_id": p[3],
-                "input_metadata": json.loads(p[4]),
+                "knowledge_base_id": p[3],
+                "workflow_run_id": p[4],
+                "input_metadata": json.loads(p[5]),
                 "output_preview": None,
                 "metrics": {},
                 "error": None,
@@ -240,9 +248,11 @@ class _FakeExecutionConnection:
             rows.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
             return _FakeResult(rows[offset : offset + limit])
 
-        if "FROM unified_executions WHERE id = %s" in q:
-            eid = str(p[0])
-            matches = [r for r in self._unified_rows() if r["id"] == eid]
+        if "FROM unified_executions WHERE id = %s AND user_id = %s" in q:
+            eid, owner_id = str(p[0]), str(p[1])
+            matches = [
+                r for r in self._unified_rows() if r["id"] == eid and r.get("user_id") == owner_id
+            ]
             return _FakeResult(matches[:1])
 
         if "COUNT(*) AS total_executions" in q:
@@ -286,6 +296,9 @@ class _FakeExecutionConnection:
         raise NotImplementedError(f"FakeExecutionPostgresPool unsupported SQL: {q}")
 
 
+TEST_USER_ID = "aaaaaaaa-0000-0000-0000-000000000001"
+
+
 @pytest.mark.anyio
 async def test_execution_record_lifecycle_and_privacy_redaction() -> None:
     pool = FakeExecutionPostgresPool()
@@ -297,6 +310,7 @@ async def test_execution_record_lifecycle_and_privacy_redaction() -> None:
     res = await track_top_level_execution(
         execution_type="llm_generation",
         operation_name="generate_text",
+        user_id=TEST_USER_ID,
         knowledge_base_id=kb_id,
         input_metadata={
             "promptPreview": build_safe_prompt_preview("Prompt using postgresql://admin:pw@host/db"),
@@ -316,7 +330,7 @@ async def test_execution_record_lifecycle_and_privacy_redaction() -> None:
     assert len(pool.execution_records) == 1
     rec_id = next(iter(pool.execution_records))
 
-    detail = await get_execution_detail(rec_id, db_pool=pool)  # type: ignore[arg-type]
+    detail = await get_execution_detail(rec_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert detail["status"] == "completed"
     assert detail["executionType"] == "llm_generation"
     assert detail["knowledgeBaseId"] == kb_id
@@ -343,6 +357,7 @@ async def test_execution_history_records_failures_timeouts_and_cancellations() -
         await track_top_level_execution(
             execution_type="agent",
             operation_name="run_agent",
+            user_id=TEST_USER_ID,
             input_metadata={"taskLength": 10},
             operation=fail_op,
             outcome_extractor=lambda _r: ExecutionOutcome(),
@@ -357,6 +372,7 @@ async def test_execution_history_records_failures_timeouts_and_cancellations() -
         await track_top_level_execution(
             execution_type="rag",
             operation_name="rag_ask",
+            user_id=TEST_USER_ID,
             input_metadata={"questionLength": 12},
             operation=timeout_op,
             outcome_extractor=lambda _r: ExecutionOutcome(),
@@ -374,6 +390,7 @@ async def test_execution_history_records_failures_timeouts_and_cancellations() -
         track_top_level_execution(
             execution_type="agent_team",
             operation_name="Research Team",
+            user_id=TEST_USER_ID,
             input_metadata={"taskLength": 8},
             operation=cancel_op,
             outcome_extractor=lambda _r: ExecutionOutcome(),
@@ -385,7 +402,7 @@ async def test_execution_history_records_failures_timeouts_and_cancellations() -
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    listed = await list_executions(db_pool=pool)  # type: ignore[arg-type]
+    listed = await list_executions(user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     statuses_by_type = {e["executionType"]: e for e in listed["executions"]}
     assert statuses_by_type["agent"]["status"] == "failed"
     assert "abcdef123456" not in statuses_by_type["agent"]["error"]["message"]
@@ -402,6 +419,7 @@ async def test_duplicate_execution_prevention_for_nested_operations() -> None:
         return await track_top_level_execution(
             execution_type="llm_generation",
             operation_name="inner_llm",
+            user_id=TEST_USER_ID,
             input_metadata={"promptLength": 5},
             operation=lambda: _async_val({"text": "inner", "model": "gemini-2.5-flash"}),
             outcome_extractor=lambda r: ExecutionOutcome(model=r["model"], output_preview=r["text"]),
@@ -415,6 +433,7 @@ async def test_duplicate_execution_prevention_for_nested_operations() -> None:
     result = await track_top_level_execution(
         execution_type="agent",
         operation_name="outer_agent",
+        user_id=TEST_USER_ID,
         input_metadata={"taskLength": 15},
         operation=outer_agent,
         outcome_extractor=lambda r: ExecutionOutcome(model=r["model"], output_preview=r["answer"]),
@@ -440,6 +459,7 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
     id1 = await create_execution_record(
         execution_type="summarization",
         operation_name="summarize_text",
+        user_id=TEST_USER_ID,
         input_metadata={"textLength": 100},
         db_pool=pool,  # type: ignore[arg-type]
     )
@@ -449,6 +469,7 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
     id2 = await create_execution_record(
         execution_type="rag",
         operation_name="ask_knowledge_base",
+        user_id=TEST_USER_ID,
         knowledge_base_id=kb_a,
         input_metadata={"questionLength": 20},
         db_pool=pool,  # type: ignore[arg-type]
@@ -458,6 +479,7 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
 
     # Seed an existing persistent workflow run directly in workflow_runs (no duplicate row in execution_records!)
     wr_id = pool.seed_workflow_run(
+        user_id=TEST_USER_ID,
         workflow_name="Persistent KB Flow",
         status="completed",
         knowledge_base_id=kb_a,
@@ -466,6 +488,7 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
         created_at=t_new,
     )
     pool.seed_workflow_run(
+        user_id=TEST_USER_ID,
         workflow_name="Other KB Cancelled",
         status="cancelled",
         knowledge_base_id=kb_b,
@@ -474,7 +497,7 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
     )
 
     # Full unified listing is newest first across both tables
-    all_page1 = await list_executions(limit=2, offset=0, db_pool=pool)  # type: ignore[arg-type]
+    all_page1 = await list_executions(user_id=TEST_USER_ID, limit=2, offset=0, db_pool=pool)  # type: ignore[arg-type]
     assert all_page1["total"] == 4
     assert len(all_page1["executions"]) == 2
     assert all_page1["executions"][0]["id"] == wr_id
@@ -483,20 +506,20 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
     assert all_page1["executions"][0]["metrics"]["persistent"] is True
 
     # Filter by KB, type, status, and date range
-    kb_a_res = await list_executions(knowledge_base_id=kb_a, db_pool=pool)  # type: ignore[arg-type]
+    kb_a_res = await list_executions(user_id=TEST_USER_ID, knowledge_base_id=kb_a, db_pool=pool)  # type: ignore[arg-type]
     assert kb_a_res["total"] == 2
-    wf_only = await list_executions(execution_type="workflow", db_pool=pool)  # type: ignore[arg-type]
+    wf_only = await list_executions(user_id=TEST_USER_ID, execution_type="workflow", db_pool=pool)  # type: ignore[arg-type]
     assert wf_only["total"] == 2
-    date_filtered = await list_executions(from_date="2026-12-06", to_date="2026-12-10", db_pool=pool)  # type: ignore[arg-type]
+    date_filtered = await list_executions(user_id=TEST_USER_ID, from_date="2026-12-06", to_date="2026-12-10", db_pool=pool)  # type: ignore[arg-type]
     assert [e["id"] for e in date_filtered["executions"]] == [wr_id]
 
     # Detail lookup finds persistent workflow_runs record directly by ID
-    wr_detail = await get_execution_detail(wr_id, db_pool=pool)  # type: ignore[arg-type]
+    wr_detail = await get_execution_detail(wr_id, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert wr_detail["workflowRunId"] == wr_id
     assert wr_detail["operationName"] == "Persistent KB Flow"
 
     # Aggregate statistics across unified records
-    stats = await get_execution_stats(db_pool=pool)  # type: ignore[arg-type]
+    stats = await get_execution_stats(user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert stats["totalExecutions"] == 4
     assert stats["successfulExecutions"] == 2
     assert stats["failedExecutions"] == 1
@@ -507,11 +530,11 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
 
     # Invalid IDs, missing records, and invalid filters
     with pytest.raises(ExecutionHistoryServiceError) as bad_id:
-        await get_execution_detail("bad-uuid", db_pool=pool)  # type: ignore[arg-type]
+        await get_execution_detail("bad-uuid", user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert bad_id.value.status_code == 400
 
     with pytest.raises(ExecutionHistoryServiceError) as missing:
-        await get_execution_detail(str(uuid.uuid4()), db_pool=pool)  # type: ignore[arg-type]
+        await get_execution_detail(str(uuid.uuid4()), user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
     assert missing.value.status_code == 404
     assert missing.value.code == "EXECUTION_NOT_FOUND"
 
@@ -526,7 +549,7 @@ async def test_unified_workflow_history_filtering_pagination_stats_and_errors() 
         {"from_date": "2026-12-10", "to_date": "2026-12-01"},
     ):
         with pytest.raises(ExecutionHistoryServiceError) as bad_flt:
-            await list_executions(**bad_kw, db_pool=pool)  # type: ignore[arg-type]
+            await list_executions(**bad_kw, user_id=TEST_USER_ID, db_pool=pool)  # type: ignore[arg-type]
         assert bad_flt.value.status_code == 400
         assert bad_flt.value.code == "INVALID_EXECUTION_FILTER"
 
@@ -539,6 +562,7 @@ async def test_database_failure_does_not_break_top_level_ai_operation() -> None:
     res1 = await track_top_level_execution(
         execution_type="summarization",
         operation_name="summarize_text",
+        user_id=TEST_USER_ID,
         input_metadata={"textLength": 20},
         operation=lambda: _async_val({"summary": "Clean summary", "model": "gemini-2.5-flash"}),
         outcome_extractor=lambda r: ExecutionOutcome(model=r["model"], output_preview=r["summary"]),
@@ -552,6 +576,7 @@ async def test_database_failure_does_not_break_top_level_ai_operation() -> None:
     res2 = await track_top_level_execution(
         execution_type="extraction",
         operation_name="extract_structured_data",
+        user_id=TEST_USER_ID,
         input_metadata={"textLength": 20},
         operation=lambda: _async_val({"data": {"name": "Alice"}, "model": "gemini-2.5-flash"}),
         outcome_extractor=lambda r: ExecutionOutcome(model=r["model"], output_preview=r["data"]),
@@ -569,6 +594,7 @@ async def test_database_failure_does_not_break_top_level_ai_operation() -> None:
     res3 = await track_top_level_execution(
         execution_type="extraction",
         operation_name="extract_structured_data",
+        user_id=TEST_USER_ID,
         input_metadata={"textLength": 20},
         operation=lambda: _async_val({"data": {"name": "Bob"}, "model": "gemini-2.5-flash"}),
         outcome_extractor=broken_extractor,

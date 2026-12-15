@@ -754,3 +754,35 @@ export interface ExecutionStatsResponse {
   countsByType: Record<string, number>;
   countsByStatus: Record<string, number>;
 }
+
+// Authentication & User Session
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthTokenResponse {
+  user: AuthUser;
+  accessToken: string;
+  tokenType: 'bearer';
+  expiresIn: number;
+}
+
+export interface AuthLogoutResponse {
+  loggedOut: boolean;
+}
+
+export interface AuthRegisterRequest {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface AuthLoginRequest {
+  email: string;
+  password: string;
+}

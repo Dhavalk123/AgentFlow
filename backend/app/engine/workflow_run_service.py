@@ -319,15 +319,27 @@ _RUN_DETAIL_COLUMNS = (
 )
 
 
+def _validate_owner_user_id(user_id: Any) -> str:
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise WorkflowServiceError(
+            "Authenticated user ownership is required.",
+            401,
+            "AUTHENTICATION_REQUIRED",
+        )
+    return validate_run_uuid(user_id, "userId")
+
+
 async def create_workflow_run(
     *,
     workflow_name: str,
     workflow_definition: dict[str, Any],
     knowledge_base_id: str | None,
     input_metadata: dict[str, Any],
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Inserts a newly validated persistent workflow run in 'queued' status."""
+    """Inserts a newly validated user-owned persistent workflow run in 'queued' status."""
+    owner_uuid = _validate_owner_user_id(user_id)
     safe_definition = sanitize_persisted_payload(workflow_definition)
     safe_input_meta = sanitize_persisted_payload(input_metadata)
 
@@ -337,16 +349,18 @@ async def create_workflow_run(
                 await conn.execute(
                     f"""
                     INSERT INTO workflow_runs (
+                        user_id,
                         workflow_name,
                         workflow_definition,
                         knowledge_base_id,
                         status,
                         input_metadata
                     )
-                    VALUES (%s, %s::jsonb, %s, 'queued', %s::jsonb)
+                    VALUES (%s, %s, %s::jsonb, %s, 'queued', %s::jsonb)
                     RETURNING {_RUN_SUMMARY_COLUMNS};
                     """,
                     (
+                        owner_uuid,
                         workflow_name,
                         json.dumps(safe_definition, ensure_ascii=False),
                         knowledge_base_id,
@@ -604,9 +618,11 @@ async def finalize_workflow_run(
 async def request_cancel_workflow_run(
     run_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> tuple[dict[str, Any], str]:
-    """Atomically cancels a queued run or records cancel_requested_at on a running run."""
+    """Atomically cancels a queued run or records cancel_requested_at on an owned running run."""
+    owner_uuid = _validate_owner_user_id(user_id)
     run_uuid = validate_run_uuid(run_id, "runId")
     queued_cancel_error = {
         "code": "WORKFLOW_CANCELLED",
@@ -626,10 +642,10 @@ async def request_cancel_workflow_run(
                         current_node_id = NULL,
                         error = %s::jsonb,
                         updated_at = NOW()
-                    WHERE id = %s AND status = 'queued'
+                    WHERE id = %s AND user_id = %s AND status = 'queued'
                     RETURNING {_RUN_SUMMARY_COLUMNS};
                     """,
-                    (json.dumps(queued_cancel_error), run_uuid),
+                    (json.dumps(queued_cancel_error), run_uuid, owner_uuid),
                 )
             ).fetchone()
             if queued_row is not None:
@@ -641,10 +657,10 @@ async def request_cancel_workflow_run(
                     UPDATE workflow_runs
                     SET cancel_requested_at = COALESCE(cancel_requested_at, NOW()),
                         updated_at = NOW()
-                    WHERE id = %s AND status = 'running'
+                    WHERE id = %s AND user_id = %s AND status = 'running'
                     RETURNING {_RUN_SUMMARY_COLUMNS};
                     """,
-                    (run_uuid,),
+                    (run_uuid, owner_uuid),
                 )
             ).fetchone()
             if running_row is not None:
@@ -652,8 +668,8 @@ async def request_cancel_workflow_run(
 
             existing = await (
                 await conn.execute(
-                    f"SELECT {_RUN_SUMMARY_COLUMNS} FROM workflow_runs WHERE id = %s;",
-                    (run_uuid,),
+                    f"SELECT {_RUN_SUMMARY_COLUMNS} FROM workflow_runs WHERE id = %s AND user_id = %s;",
+                    (run_uuid, owner_uuid),
                 )
             ).fetchone()
 
@@ -713,16 +729,18 @@ async def recover_interrupted_runs(
 async def get_workflow_run(
     run_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Fetches detailed persisted state for a single workflow run."""
+    """Fetches detailed persisted state for a single user-owned workflow run."""
+    owner_uuid = _validate_owner_user_id(user_id)
     run_uuid = validate_run_uuid(run_id, "runId")
 
     async with get_db_connection(db_pool) as conn:
         row = await (
             await conn.execute(
-                f"SELECT {_RUN_DETAIL_COLUMNS} FROM workflow_runs WHERE id = %s;",
-                (run_uuid,),
+                f"SELECT {_RUN_DETAIL_COLUMNS} FROM workflow_runs WHERE id = %s AND user_id = %s;",
+                (run_uuid, owner_uuid),
             )
         ).fetchone()
 
@@ -737,12 +755,14 @@ async def get_workflow_run(
 
 async def list_workflow_runs(
     *,
+    user_id: str,
     limit: int = DEFAULT_RUN_LIST_LIMIT,
     offset: int = 0,
     status: str | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Lists persisted workflow runs sorted newest first with optional status filter."""
+    """Lists user-owned persisted workflow runs sorted newest first with optional status filter."""
+    owner_uuid = _validate_owner_user_id(user_id)
     valid_limit, valid_offset, valid_status = validate_list_run_params(
         limit=limit, offset=offset, status=status
     )
@@ -751,8 +771,8 @@ async def list_workflow_runs(
         if valid_status is not None:
             count_row = await (
                 await conn.execute(
-                    "SELECT COUNT(*) AS total FROM workflow_runs WHERE status = %s;",
-                    (valid_status,),
+                    "SELECT COUNT(*) AS total FROM workflow_runs WHERE user_id = %s AND status = %s;",
+                    (owner_uuid, valid_status),
                 )
             ).fetchone()
             rows = await (
@@ -760,26 +780,30 @@ async def list_workflow_runs(
                     f"""
                     SELECT {_RUN_SUMMARY_COLUMNS}
                     FROM workflow_runs
-                    WHERE status = %s
+                    WHERE user_id = %s AND status = %s
                     ORDER BY created_at DESC, id DESC
                     LIMIT %s OFFSET %s;
                     """,
-                    (valid_status, valid_limit, valid_offset),
+                    (owner_uuid, valid_status, valid_limit, valid_offset),
                 )
             ).fetchall()
         else:
             count_row = await (
-                await conn.execute("SELECT COUNT(*) AS total FROM workflow_runs;")
+                await conn.execute(
+                    "SELECT COUNT(*) AS total FROM workflow_runs WHERE user_id = %s;",
+                    (owner_uuid,),
+                )
             ).fetchone()
             rows = await (
                 await conn.execute(
                     f"""
                     SELECT {_RUN_SUMMARY_COLUMNS}
                     FROM workflow_runs
+                    WHERE user_id = %s
                     ORDER BY created_at DESC, id DESC
                     LIMIT %s OFFSET %s;
                     """,
-                    (valid_limit, valid_offset),
+                    (owner_uuid, valid_limit, valid_offset),
                 )
             ).fetchall()
 
@@ -795,16 +819,18 @@ async def list_workflow_runs(
 async def list_workflow_run_steps(
     run_id: str,
     *,
+    user_id: str,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
-    """Lists persisted execution steps for a workflow run in execution order."""
+    """Lists persisted execution steps for an owned workflow run in execution order."""
+    owner_uuid = _validate_owner_user_id(user_id)
     run_uuid = validate_run_uuid(run_id, "runId")
 
     async with get_db_connection(db_pool) as conn:
         run_row = await (
             await conn.execute(
-                "SELECT id FROM workflow_runs WHERE id = %s;",
-                (run_uuid,),
+                "SELECT id FROM workflow_runs WHERE id = %s AND user_id = %s;",
+                (run_uuid, owner_uuid),
             )
         ).fetchone()
         if run_row is None:
@@ -818,26 +844,27 @@ async def list_workflow_run_steps(
             await conn.execute(
                 """
                 SELECT
-                    id,
-                    run_id,
-                    node_id,
-                    node_type,
-                    execution_sequence,
-                    status,
-                    attempt_count,
-                    input_summary,
-                    output_summary,
-                    selected_branch,
-                    agent_metadata,
-                    error,
-                    duration_ms,
-                    started_at,
-                    completed_at
-                FROM workflow_run_steps
-                WHERE run_id = %s
-                ORDER BY execution_sequence ASC, started_at ASC;
+                    ws.id,
+                    ws.run_id,
+                    ws.node_id,
+                    ws.node_type,
+                    ws.execution_sequence,
+                    ws.status,
+                    ws.attempt_count,
+                    ws.input_summary,
+                    ws.output_summary,
+                    ws.selected_branch,
+                    ws.agent_metadata,
+                    ws.error,
+                    ws.duration_ms,
+                    ws.started_at,
+                    ws.completed_at
+                FROM workflow_run_steps ws
+                JOIN workflow_runs wr ON wr.id = ws.run_id
+                WHERE ws.run_id = %s AND wr.user_id = %s
+                ORDER BY ws.execution_sequence ASC, ws.started_at ASC;
                 """,
-                (run_uuid,),
+                (run_uuid, owner_uuid),
             )
         ).fetchall()
 

@@ -1,4 +1,5 @@
 import { isApiError } from '../api/client';
+import { resolveUserScopedStorageKey } from './userStorageScope';
 import type { StatusTone } from '../components/ui';
 import type {
   AgentSourceSchema,
@@ -564,9 +565,10 @@ export function isValidTeamDefinitionShape(raw: unknown): raw is AgentTeamDefini
   return obj.agents.every(isValidMemberShape);
 }
 
-export function loadSavedTeamsFromStorage(): SavedTeamPreset[] {
+export function loadSavedTeamsFromStorage(userId?: string | null): SavedTeamPreset[] {
+  const storageKey = resolveUserScopedStorageKey(SAVED_TEAMS_STORAGE_KEY, userId);
   try {
-    const raw = window.localStorage.getItem(SAVED_TEAMS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) {
       return [];
     }
@@ -589,9 +591,11 @@ export function loadSavedTeamsFromStorage(): SavedTeamPreset[] {
 
 export function saveTeamPresetToStorage(
   definition: AgentTeamDefinitionSchema,
+  userId?: string | null,
 ): SavedTeamPreset[] {
+  const storageKey = resolveUserScopedStorageKey(SAVED_TEAMS_STORAGE_KEY, userId);
   const sanitizedDef = buildTeamDefinitionPayload(definition);
-  const existing = loadSavedTeamsFromStorage();
+  const existing = loadSavedTeamsFromStorage(userId);
   const nextItem: SavedTeamPreset = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     savedAt: new Date().toISOString(),
@@ -600,18 +604,22 @@ export function saveTeamPresetToStorage(
   const updated = [nextItem, ...existing].slice(0, 20);
   try {
     const envelope: SavedTeamsEnvelopeV1 = { version: 1, items: updated };
-    window.localStorage.setItem(SAVED_TEAMS_STORAGE_KEY, JSON.stringify(envelope));
+    window.localStorage.setItem(storageKey, JSON.stringify(envelope));
   } catch {
     // Ignore quota errors cleanly.
   }
   return updated;
 }
 
-export function deleteSavedTeamPresetFromStorage(presetId: string): SavedTeamPreset[] {
-  const updated = loadSavedTeamsFromStorage().filter((item) => item.id !== presetId);
+export function deleteSavedTeamPresetFromStorage(
+  presetId: string,
+  userId?: string | null,
+): SavedTeamPreset[] {
+  const storageKey = resolveUserScopedStorageKey(SAVED_TEAMS_STORAGE_KEY, userId);
+  const updated = loadSavedTeamsFromStorage(userId).filter((item) => item.id !== presetId);
   try {
     const envelope: SavedTeamsEnvelopeV1 = { version: 1, items: updated };
-    window.localStorage.setItem(SAVED_TEAMS_STORAGE_KEY, JSON.stringify(envelope));
+    window.localStorage.setItem(storageKey, JSON.stringify(envelope));
   } catch {
     // Ignore storage restrictions cleanly.
   }
