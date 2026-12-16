@@ -18,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Select,
   Textarea,
 } from '../ui';
@@ -101,7 +102,10 @@ export function EmbeddingsUtility() {
       <Card variant="elevated">
         <CardHeader>
           <div>
-            <CardTitle>Numerical Text Representation (Embeddings)</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span>Numerical Text Representation (Embeddings)</span>
+              <InfoHelp topicId="workbenchEmbeddings" />
+            </CardTitle>
             <CardDescription>
               An embedding converts text into a numerical representation so that related information
               can be compared mathematically.
@@ -122,6 +126,7 @@ export function EmbeddingsUtility() {
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <Textarea
               label="Text to Embed"
+              helpTopicId="embeddings"
               rows={4}
               value={text}
               disabled={mutation.isPending}
@@ -137,6 +142,7 @@ export function EmbeddingsUtility() {
             <div className="sm:max-w-xs">
               <Select
                 label="Embedding Purpose"
+                helpTopicId="embeddings"
                 value={purpose}
                 disabled={mutation.isPending}
                 options={EMBEDDING_PURPOSE_OPTIONS}
@@ -177,7 +183,7 @@ export function EmbeddingsUtility() {
       {snapshot ? (
         <WorkbenchResultCard
           title="Generated Embedding Vector"
-          subtitle="High-dimensional numerical representation (summary preview first)"
+          subtitle="High-dimensional numerical representation (3,072 dims for Gemini default)"
           trackedInHistory={false}
           actions={
             <div className="flex flex-wrap items-center gap-2">
@@ -216,10 +222,13 @@ export function EmbeddingsUtility() {
 
           <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3.5 space-y-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[#e2e8f0]">
-                {showFullVector
-                  ? `Complete Vector (${snapshot.response.embedding.length.toLocaleString()} values)`
-                  : `Numerical Preview (first 16 of ${snapshot.response.embedding.length.toLocaleString()} dimensions)`}
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#e2e8f0]">
+                <span>
+                  {showFullVector
+                    ? `Complete Vector (${snapshot.response.embedding.length.toLocaleString()} values)`
+                    : `Numerical Preview (first 16 of ${snapshot.response.embedding.length.toLocaleString()} dimensions)`}
+                </span>
+                <InfoHelp topicId="vectorDimensions" />
               </span>
               <button
                 type="button"

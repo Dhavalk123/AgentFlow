@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InfoHelp,
   Skeleton,
   Tooltip,
 } from '../ui';
@@ -94,6 +95,7 @@ export function ExecutionAnalyticsCharts({
             <CardTitle className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Activity by Feature</span>
+              <InfoHelp topicId="activityByType" />
             </CardTitle>
             <CardDescription>
               Execution volume split across AI modules (<code className="font-mono text-[11px]">countsByType</code>)
@@ -162,6 +164,7 @@ export function ExecutionAnalyticsCharts({
             <CardTitle className="flex items-center gap-2">
               <PieChart className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
               <span>Outcome Distribution</span>
+              <InfoHelp topicId="activityByStatus" />
             </CardTitle>
             <CardDescription>
               Breakdown by execution status (<code className="font-mono text-[11px]">countsByStatus</code>)

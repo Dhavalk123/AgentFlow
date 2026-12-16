@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   CardContent,
+  InfoHelp,
   LoadingSpinner,
   PageHeader,
   StatusIndicator,
@@ -87,8 +88,9 @@ export function OverviewPage() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-[#f1f5f9]">
-                  API Server Status
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f1f5f9]">
+                  <span>API Server Status</span>
+                  <InfoHelp topicId="backendHealth" />
                 </span>
                 <StatusIndicator
                   status={health.connectionState}

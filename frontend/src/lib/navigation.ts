@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
+  BookOpen,
   Bot,
   Database,
   FlaskConical,
@@ -80,6 +81,13 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         path: '/executions',
         icon: Activity,
         description: 'Unified cross-module execution history, filters, and trace inspection.',
+      },
+      {
+        id: 'guide',
+        label: 'Help & Guide',
+        path: '/guide',
+        icon: BookOpen,
+        description: 'Plain-language guide, workflow examples, and technical glossary.',
       },
     ],
   },

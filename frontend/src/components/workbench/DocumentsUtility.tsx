@@ -44,6 +44,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   StatusIndicator,
   Textarea,
@@ -215,7 +216,10 @@ export function DocumentsUtility({
       <Card variant="elevated">
         <CardHeader>
           <div>
-            <CardTitle>Document Processing &amp; Text Chunking</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span>Document Processing &amp; Text Chunking</span>
+              <InfoHelp topicId="workbenchDocuments" />
+            </CardTitle>
             <CardDescription>
               Stateless extraction &amp; character slicing. Files processed here are never stored in
               the database or Knowledge Bases.
@@ -327,9 +331,12 @@ export function DocumentsUtility({
                         browse files
                       </button>
                     </div>
-                    <p className="text-[11px] text-[#64748b]">
-                      Max {formatFileSize(MAX_UPLOAD_FILE_SIZE_BYTES)} · Up to {MAX_PDF_PAGES} PDF
-                      pages · Scanned PDFs without text are rejected (OCR unsupported).
+                    <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748b]">
+                      <span>
+                        Max {formatFileSize(MAX_UPLOAD_FILE_SIZE_BYTES)} · Up to {MAX_PDF_PAGES} PDF
+                        pages · Scanned PDFs without text are rejected (OCR unsupported).
+                      </span>
+                      <InfoHelp topicId="supportedFileTypes" />
                     </p>
                   </div>
                 )}
@@ -348,6 +355,7 @@ export function DocumentsUtility({
                   max={MAX_CHUNK_SIZE}
                   step={1}
                   label="Text Segment Size (chunkSize)"
+                  helpTopicId="chunkSize"
                   value={chunkSizeInput}
                   disabled={isBusy}
                   error={validationErrors.chunkSize}
@@ -359,6 +367,7 @@ export function DocumentsUtility({
                   min={0}
                   step={1}
                   label="Shared Text Between Segments (overlap)"
+                  helpTopicId="chunkOverlap"
                   value={overlapInput}
                   disabled={isBusy}
                   error={validationErrors.overlap}
@@ -433,6 +442,7 @@ export function DocumentsUtility({
                   max={MAX_CHUNK_SIZE}
                   step={1}
                   label="Text Segment Size (chunkSize)"
+                  helpTopicId="chunkSize"
                   value={chunkSizeInput}
                   disabled={isBusy}
                   error={validationErrors.chunkSize}
@@ -444,6 +454,7 @@ export function DocumentsUtility({
                   min={0}
                   step={1}
                   label="Shared Text Between Segments (overlap)"
+                  helpTopicId="chunkOverlap"
                   value={overlapInput}
                   disabled={isBusy}
                   error={validationErrors.overlap}

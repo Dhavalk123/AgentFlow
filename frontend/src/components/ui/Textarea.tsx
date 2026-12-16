@@ -1,9 +1,11 @@
 import { useId } from 'react';
 import type { TextareaHTMLAttributes } from 'react';
 import { cn } from '../../lib/cn';
+import { InfoHelp } from './InfoHelp';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
+  helpTopicId?: string;
   hint?: string;
   error?: string;
   monospace?: boolean;
@@ -11,6 +13,7 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 
 export function Textarea({
   label,
+  helpTopicId,
   hint,
   error,
   monospace = false,
@@ -26,9 +29,12 @@ export function Textarea({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={textareaId} className="text-xs font-medium text-[#cbd5e1]">
-          {label}
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor={textareaId} className="text-xs font-medium text-[#cbd5e1]">
+            {label}
+          </label>
+          {helpTopicId ? <InfoHelp topicId={helpTopicId} /> : null}
+        </div>
       ) : null}
 
       <textarea

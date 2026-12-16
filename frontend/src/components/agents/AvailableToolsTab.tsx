@@ -17,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InfoHelp,
   JsonViewer,
   Skeleton,
   StatusIndicator,
@@ -40,6 +41,7 @@ export function AvailableToolsTab() {
             <CardTitle className="flex items-center gap-2">
               <Wrench className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Available AI Tools</span>
+              <InfoHelp topicId="availableTools" />
               {toolsQuery.data ? (
                 <StatusIndicator
                   status="accent"

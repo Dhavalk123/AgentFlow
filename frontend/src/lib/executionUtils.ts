@@ -564,14 +564,18 @@ export function describeFriendlyBackendError(
   friendlyMessage: string;
   technicalCode: string | null;
   technicalDetail: string;
+  helpTopicId?: string;
 } {
   if (isApiError(error)) {
+    const normalizedCode = (error.code ?? '').toUpperCase();
+
     if (error.isTimeout) {
       return {
         title: `${resourceLabel} took too long to respond`,
-        friendlyMessage: `The request for ${resourceLabel.toLowerCase()} timed out before the server responded. Please try again.`,
+        friendlyMessage: `The request for ${resourceLabel.toLowerCase()} timed out before the server responded. Please check Activity History before retrying if AI execution may have started.`,
         technicalCode: error.code,
         technicalDetail: error.message,
+        helpTopicId: 'errorTimeout',
       };
     }
 
@@ -581,6 +585,27 @@ export function describeFriendlyBackendError(
         friendlyMessage: `Your ${resourceLabel.toLowerCase()} could not be loaded because the backend server is currently unreachable.`,
         technicalCode: error.code,
         technicalDetail: error.message,
+        helpTopicId: 'errorNetworkFailure',
+      };
+    }
+
+    if (error.status === 401 || normalizedCode === 'UNAUTHORIZED' || normalizedCode === 'TOKEN_EXPIRED') {
+      return {
+        title: `Session expired or sign-in required`,
+        friendlyMessage: `Your session is no longer active for ${resourceLabel.toLowerCase()}. Please sign in again to continue.`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorAuthExpired',
+      };
+    }
+
+    if (error.status === 403 || normalizedCode === 'FORBIDDEN' || normalizedCode === 'CSRF_FAILED') {
+      return {
+        title: `Permission denied`,
+        friendlyMessage: `Your current account cannot access this ${resourceLabel.toLowerCase()} resource, or the security check expired. Refresh the page or sign in with the owning account.`,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorPermissionDenied',
       };
     }
 
@@ -590,6 +615,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `${resourceLabel} could not connect to the database right now. Please try again shortly.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorProviderUnavailable',
       };
     }
 
@@ -599,6 +625,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `A required backend or AI service for ${resourceLabel.toLowerCase()} is temporarily unavailable. Please try again shortly.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorProviderUnavailable',
       };
     }
 
@@ -609,6 +636,7 @@ export function describeFriendlyBackendError(
           friendlyMessage: `Your account already has the maximum number of active AI requests running for ${resourceLabel.toLowerCase()}. Wait for a running task to complete and retry.`,
           technicalCode: error.code,
           technicalDetail: `HTTP ${error.status} — ${error.message}`,
+          helpTopicId: 'errorConcurrencyLimit',
         };
       }
       if (error.code === 'SYSTEM_CONCURRENCY_LIMIT') {
@@ -617,6 +645,7 @@ export function describeFriendlyBackendError(
           friendlyMessage: `AgentFlow is currently handling peak concurrent AI executions across active sessions. Please retry in a few seconds.`,
           technicalCode: error.code,
           technicalDetail: `HTTP ${error.status} — ${error.message}`,
+          helpTopicId: 'errorConcurrencyLimit',
         };
       }
       if (error.code === 'RATE_LIMITED') {
@@ -625,6 +654,7 @@ export function describeFriendlyBackendError(
           friendlyMessage: `Too many requests were submitted in a short period for ${resourceLabel.toLowerCase()}. Please wait briefly before retrying.`,
           technicalCode: error.code,
           technicalDetail: `HTTP ${error.status} — ${error.message}`,
+          helpTopicId: 'errorRateLimit',
         };
       }
       return {
@@ -632,6 +662,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `Google Gemini quota or rate limits temporarily paused ${resourceLabel.toLowerCase()}. Please wait a moment before retrying.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorRateLimit',
       };
     }
 
@@ -641,6 +672,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `The selected document is too large. Upload a PDF or TXT file that is 5 MB or smaller.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorFileTooLarge',
       };
     }
 
@@ -650,6 +682,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `No extractable text was found in this PDF (scanned or image-only PDFs are not supported without OCR).`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorInvalidDocument',
       };
     }
 
@@ -662,12 +695,43 @@ export function describeFriendlyBackendError(
       };
     }
 
+    if (normalizedCode.includes('REFERENCE') || normalizedCode.includes('MISSING_INPUT')) {
+      return {
+        title: `Missing or invalid step reference`,
+        friendlyMessage: error.message,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorMissingReference',
+      };
+    }
+
+    if (normalizedCode.startsWith('WORKFLOW_')) {
+      return {
+        title: `Workflow configuration issue`,
+        friendlyMessage: error.message,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorInvalidWorkflow',
+      };
+    }
+
+    if (normalizedCode.includes('INSUFFICIENT_CONTEXT')) {
+      return {
+        title: `Not enough matching context`,
+        friendlyMessage: error.message,
+        technicalCode: error.code,
+        technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorInsufficientContext',
+      };
+    }
+
     if (error.status === 502) {
       return {
         title: `${resourceLabel} processing error`,
         friendlyMessage: `${error.message}`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorProviderUnavailable',
       };
     }
 
@@ -677,6 +741,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `${resourceLabel} failed due to a server error. Please try again.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorProviderUnavailable',
       };
     }
 
@@ -685,6 +750,10 @@ export function describeFriendlyBackendError(
       friendlyMessage: error.message,
       technicalCode: error.code,
       technicalDetail: `HTTP ${error.status} — ${error.message}`,
+      helpTopicId:
+        normalizedCode.includes('FILE') || normalizedCode.includes('PDF') || normalizedCode.includes('DOCUMENT')
+          ? 'errorInvalidDocument'
+          : undefined,
     };
   }
 

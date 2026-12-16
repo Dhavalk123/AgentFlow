@@ -43,6 +43,7 @@ import {
   CardTitle,
   CopyButton,
   EmptyState,
+  InfoHelp,
   Input,
   JsonViewer,
   LoadingSpinner,
@@ -192,6 +193,8 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
             <CardTitle className="flex items-center gap-2">
               <UploadCloud className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Add Document</span>
+              <InfoHelp topicId="documentIngestion" />
+              <InfoHelp topicId="supportedFileTypes" ariaLabel="About supported file types and limits" />
             </CardTitle>
             <CardDescription>
               Upload a PDF or UTF-8 TXT file to split it into text segments, compute
@@ -339,6 +342,7 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                     max={MAX_CHUNK_SIZE}
                     step={1}
                     label="Text Segment Size (chunkSize)"
+                    helpTopicId="chunkSize"
                     value={chunkSizeInput}
                     disabled={ingestMutation.isPending}
                     error={chunkValidation.errors.chunkSize}
@@ -352,6 +356,7 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                     max={MAX_CHUNK_SIZE - 1}
                     step={1}
                     label="Shared Text Between Segments (overlap)"
+                    helpTopicId="chunkOverlap"
                     value={overlapInput}
                     disabled={ingestMutation.isPending}
                     error={chunkValidation.errors.overlap}
@@ -451,7 +456,10 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                 aria-hidden="true"
               />
               <div>
-                <CardTitle>Document Indexed Successfully</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <span>Document Indexed Successfully</span>
+                  <InfoHelp topicId="documentMetrics" />
+                </CardTitle>
                 <CardDescription>
                   {lastIngested.filename} is stored and searchable in this knowledge base.
                 </CardDescription>

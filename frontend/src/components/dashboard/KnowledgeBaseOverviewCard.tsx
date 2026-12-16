@@ -1,4 +1,4 @@
-import { ArrowUpRight, Database, FileStack, HelpCircle } from 'lucide-react';
+import { ArrowUpRight, Database, FileStack } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useKnowledgeBases } from '../../hooks/useKnowledgeBases';
 import {
@@ -14,8 +14,8 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InfoHelp,
   Skeleton,
-  Tooltip,
 } from '../ui';
 
 export function KnowledgeBaseOverviewCard() {
@@ -29,6 +29,7 @@ export function KnowledgeBaseOverviewCard() {
           <CardTitle className="flex items-center gap-2">
             <Database className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
             <span>Knowledge Bases</span>
+            <InfoHelp topicId="kbStatsOverview" />
           </CardTitle>
           <CardDescription>
             Document collections indexed for grounded Q&amp;A and agent research.
@@ -84,17 +85,9 @@ export function KnowledgeBaseOverviewCard() {
               </div>
 
               <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-3.5 py-2.5">
-                <div className="flex items-center gap-1 text-xs text-[#94a3b8]">
+                <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
                   <span>Indexed Passages</span>
-                  <Tooltip content="Document chunks: smaller text segments stored with vector embeddings so AI can search relevant passages fast.">
-                    <button
-                      type="button"
-                      aria-label="What are document chunks"
-                      className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </Tooltip>
+                  <InfoHelp topicId="documentChunks" ariaLabel="What are document chunks" />
                 </div>
                 <div className="mt-1 font-mono text-lg font-semibold text-[#f8fafc] tabular-nums">
                   {totals.totalChunks.toLocaleString()}

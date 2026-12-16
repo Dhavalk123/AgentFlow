@@ -5,7 +5,6 @@ import {
   BookOpenCheck,
   ChevronDown,
   ChevronRight,
-  HelpCircle,
   Info,
   MessageSquareText,
   Send,
@@ -38,6 +37,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   LoadingSpinner,
@@ -296,6 +296,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
             <CardTitle className="flex items-center gap-2">
               <MessageSquareText className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
               <span>Ask Your Documents</span>
+              <InfoHelp topicId="rag" />
             </CardTitle>
             <CardDescription>
               Ask a standalone question grounded strictly in stored documents from this knowledge
@@ -364,6 +365,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                   max={MAX_TOP_K}
                   step={1}
                   label="Maximum Retrieved Sources (topK)"
+                  helpTopicId="topK"
                   value={topKInput}
                   disabled={askMutation.isPending}
                   error={validationErrors.topK}
@@ -377,6 +379,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                   max={1}
                   step="0.05"
                   label="Minimum Relevance Score (minScore, optional)"
+                  helpTopicId="minScore"
                   placeholder="Default (> 0.0)"
                   value={minScoreInput}
                   disabled={askMutation.isPending}
@@ -503,8 +506,9 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                     aria-hidden="true"
                   />
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#fef3c7]">
-                      Not enough matching document information found
+                    <div className="flex items-center gap-1.5 font-semibold text-[#fef3c7]">
+                      <span>Not enough matching document information found</span>
+                      <InfoHelp topicId="insufficientContext" />
                     </div>
                     <p className="leading-relaxed">{activeResponse.answer}</p>
                   </div>
@@ -576,13 +580,14 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                   <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
                     <span>Round-Trip</span>
                     <Tooltip content="Measured in browser from request submission to complete response arrival.">
-                      <button
-                        type="button"
+                      <span
+                        tabIndex={0}
+                        role="note"
                         aria-label="About round-trip duration"
                         className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
                       >
-                        <HelpCircle className="h-3 w-3" aria-hidden="true" />
-                      </button>
+                        <Info className="h-3 w-3" aria-hidden="true" />
+                      </span>
                     </Tooltip>
                   </div>
                   <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
@@ -618,10 +623,11 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
             <div className="space-y-4">
               {citedSources.length > 0 ? (
                 <section aria-label="Cited sources" className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
                       Sources Cited in Answer ({citedSources.length})
                     </h3>
+                    <InfoHelp topicId="citedSources" />
                   </div>
                   <div className="space-y-2.5">
                     {citedSources.map((src) => (
@@ -644,21 +650,24 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
 
               {uncitedSources.length > 0 ? (
                 <section aria-label="Retrieved uncited sources" className="space-y-2.5">
-                  <button
-                    type="button"
-                    aria-expanded={showUncited}
-                    onClick={() => setShowUncited((prev) => !prev)}
-                    className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#94a3b8] hover:text-[#f8fafc] cursor-pointer"
-                  >
-                    {showUncited ? (
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span>
-                      Retrieved Context Not Cited in Answer ({uncitedSources.length})
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-expanded={showUncited}
+                      onClick={() => setShowUncited((prev) => !prev)}
+                      className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#94a3b8] hover:text-[#f8fafc] cursor-pointer"
+                    >
+                      {showUncited ? (
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        Retrieved Context Not Cited in Answer ({uncitedSources.length})
+                      </span>
+                    </button>
+                    <InfoHelp topicId="retrievedSources" />
+                  </div>
 
                   {showUncited ? (
                     <div className="space-y-2.5">

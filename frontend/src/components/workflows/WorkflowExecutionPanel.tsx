@@ -42,6 +42,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   LoadingSpinner,
@@ -203,12 +204,16 @@ export function WorkflowExecutionModal({
               {MAX_EXECUTED_NODES} executed steps · max{' '}
               {MAX_WORKFLOW_INPUT_CHARS.toLocaleString()} input chars
             </span>
+            <InfoHelp topicId="workflowLimits" />
           </div>
         </div>
 
         {/* Execution Mode Selection */}
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-[#e2e8f0]">Execution Mode</label>
+          <div className="flex items-center gap-1.5">
+            <label className="text-xs font-semibold text-[#e2e8f0]">Execution Mode</label>
+            <InfoHelp topicId="backgroundExecution" />
+          </div>
           <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
             <button
               type="button"
@@ -474,15 +479,18 @@ export function WorkflowSyncResultPanel({
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={onStopWaiting}
-              leftIcon={<Square className="h-3 w-3" />}
-            >
-              Stop Waiting
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                onClick={onStopWaiting}
+                leftIcon={<Square className="h-3 w-3" />}
+              >
+                Stop Waiting
+              </Button>
+              <InfoHelp topicId="stopClientWait" />
+            </div>
           </div>
         ) : null}
 
@@ -537,19 +545,28 @@ export function WorkflowSyncResultPanel({
             {/* Summary Metrics */}
             <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-4 text-xs">
               <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="text-[#94a3b8]">Steps Executed</div>
+                <div className="flex items-center gap-1 text-[#94a3b8]">
+                  <span>Steps Executed</span>
+                  <InfoHelp topicId="executedSteps" />
+                </div>
                 <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                   {result.executedNodes}
                 </div>
               </div>
               <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="text-[#94a3b8]">Time Taken</div>
+                <div className="flex items-center gap-1 text-[#94a3b8]">
+                  <span>Time Taken</span>
+                  <InfoHelp topicId="executionDuration" />
+                </div>
                 <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                   {formatDuration(result.durationMs)}
                 </div>
               </div>
               <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="text-[#94a3b8]">Cited References</div>
+                <div className="flex items-center gap-1 text-[#94a3b8]">
+                  <span>Cited References</span>
+                  <InfoHelp topicId="citedSources" />
+                </div>
                 <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                   {result.sourceReferences.length}
                 </div>
@@ -628,8 +645,9 @@ export function WorkflowSyncResultPanel({
 
             {/* Per-Node Execution Trace */}
             <div className="space-y-2.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
-                Step-by-Step Execution Details ({result.trace.length})
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                <span>Step-by-Step Execution Details ({result.trace.length})</span>
+                <InfoHelp topicId="executionTrace" />
               </h4>
 
               <div className="space-y-2">

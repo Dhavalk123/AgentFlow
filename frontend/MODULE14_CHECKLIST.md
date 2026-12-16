@@ -1,6 +1,6 @@
 # AgentFlow — Module 14 Readiness Checklist (Pre-Production Hardening & Backlog)
 
-Last updated: **Module 14B Completed** (`AI Evaluation, Correctness, Reliability & Pre-Deployment Readiness`)
+Last updated: **Module 14B.1 Completed** (`AI Evaluation, Reliability, UI Simplification, Contextual Help & Pre-Deployment Readiness`)
 
 ---
 
@@ -27,6 +27,8 @@ Last updated: **Module 14B Completed** (`AI Evaluation, Correctness, Reliability
   - Added `MAX_MULTIPART_BODY_BYTES` (`5 MB + 256 KB`) ASGI receive byte counting in `_SecurityHeadersAndBodyLimitMiddleware` and tightened non-file `max_part_size` (`64 KB`) so chunked uploads without `Content-Length` fail fast with `413 FILE_TOO_LARGE`.
 - **Lightweight Offline + Opt-In Live Evaluation Framework (`backend/eval/`) — RESOLVED**:
   - Added reusable `backend/eval/` datasets, deterministic metrics (`accuracy`, `field_level_accuracy`, `Precision@K`, `Recall@K`, `MRR`, citation validity, latency summary), CLI runner (`python -m eval.runner --mode offline|live`), and `backend/EVALUATION.md` with zero unauthenticated eval endpoints exposed.
+- **Beginner-Accessible UI, Contextual Help & Self-Service Education (Module 14B.1) — RESOLVED**:
+  - Added centralized `helpRegistry.ts` (`115` topics across `8` categories), accessible portal `InfoHelp` popover (`138` active UI attachment points), searchable offline `/guide` page (`GuidePage.tsx`) linked from navigation & popovers, and `12`-category plain-language error guidance (`describeFriendlyBackendError` + `FriendlyErrorCard`) preserving 100% of technical capabilities and accurate disclaimers (cosine similarity vs factual probability, browser `localStorage` presets, client `Stop Waiting` vs server `/cancel`).
 
 ---
 

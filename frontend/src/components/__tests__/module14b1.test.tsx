@@ -1,0 +1,249 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
+import { describeFriendlyBackendError } from '../../lib/executionUtils';
+import {
+  getAllHelpTopics,
+  getHelpTopic,
+  HELP_CATEGORY_LABELS,
+  HELP_TOPICS,
+  searchHelpTopics,
+  type HelpCategory,
+} from '../../lib/helpRegistry';
+import { GuidePage } from '../../pages/GuidePage';
+import { FriendlyErrorCard } from '../shared/FriendlyErrorCard';
+import { InfoHelp } from '../ui';
+
+describe('Module 14B.1: Help Registry, InfoHelp, GuidePage & Friendly Errors', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('helpRegistry validates structure and keeps technical explanations honest', () => {
+    const topics = getAllHelpTopics();
+    expect(topics.length).toBeGreaterThanOrEqual(80);
+
+    for (const topic of topics) {
+      expect(topic.id.length).toBeGreaterThan(0);
+      expect(HELP_CATEGORY_LABELS[topic.category]).toBeDefined();
+      expect(topic.title.length).toBeGreaterThan(0);
+      expect(topic.shortSummary.length).toBeGreaterThan(0);
+      expect(topic.whatIsIt.length).toBeGreaterThan(0);
+    }
+
+    expect(getHelpTopic('similarityScore')?.limitsOrNotes).toMatch(
+      /not calibrated probabilities of answer correctness/i,
+    );
+    expect(getHelpTopic('localPresets')?.limitsOrNotes).toMatch(/browser only/i);
+    expect(getHelpTopic('stopClientWait')?.whatIsIt).toMatch(/AbortController/i);
+    expect(getHelpTopic('nonexistent_topic_id')).toBeUndefined();
+
+    const filtered = searchHelpTopics('cosine');
+    expect(filtered.some((t) => t.id === 'similarityScore')).toBe(true);
+    expect(
+      searchHelpTopics('cosine', 'errors').some((t) => t.id === 'similarityScore'),
+    ).toBe(false);
+  });
+
+  it('InfoHelp supports hover preview, click dialog, Escape, outside click, touch tap, and viewport clamping', () => {
+    const origInnerWidth = window.innerWidth;
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+
+    render(
+      <MemoryRouter>
+        <div>
+          <label htmlFor="demo-chunk-input">Text Segment Size</label>
+          <input id="demo-chunk-input" defaultValue="1000" />
+          <InfoHelp topicId="chunkSize" />
+          <button type="button">Outside Element</button>
+        </div>
+      </MemoryRouter>,
+    );
+
+    // Ensure getByLabelText on the form field remains unambiguous even with InfoHelp present
+    expect(screen.getByLabelText(/text segment size/i)).toHaveValue('1000');
+
+    const trigger = screen.getByRole('button', {
+      name: /learn more about text segment size/i,
+    });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      x: 340,
+      y: 790,
+      left: 340,
+      right: 356,
+      top: 790,
+      bottom: 806,
+      width: 16,
+      height: 16,
+      toJSON: () => ({}),
+    });
+
+    // Hover opens preview tooltip only
+    fireEvent.mouseEnter(trigger.parentElement!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/click for detailed explanation/i);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Click opens portal dialog with structured sections and Open in Help & Guide link
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(HELP_TOPICS.chunkSize.whatIsIt);
+    expect(dialog).toHaveTextContent(/what is it\?/i);
+    expect(dialog).toHaveTextContent(/how it works/i);
+    expect(dialog).toHaveTextContent(/1,000 characters/i);
+    expect(screen.getByRole('link', { name: /open in help & guide/i })).toHaveAttribute(
+      'href',
+      '/guide?topic=chunkSize',
+    );
+    expect(parseFloat(dialog.style.left)).toBeGreaterThanOrEqual(12);
+    expect(parseFloat(dialog.style.top)).toBeGreaterThanOrEqual(12);
+
+    // Escape closes dialog
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Touch tap opens dialog without sticking on hover tooltip, and outside click closes it
+    fireEvent.pointerDown(trigger, { pointerType: 'touch' });
+    fireEvent.focus(trigger);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /outside element/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
+  });
+
+  it('InfoHelp works gracefully inside FriendlyErrorCard even outside a Router context', () => {
+    render(
+      <FriendlyErrorCard
+        error={
+          new ApiError({
+            message: 'Session expired.',
+            status: 401,
+            code: 'UNAUTHORIZED',
+          })
+        }
+        resourceLabel="Knowledge Bases"
+      />,
+    );
+
+    expect(screen.getByText('Session expired or sign-in required')).toBeInTheDocument();
+    const helpBtn = screen.getByRole('button', {
+      name: /learn more about session expired/i,
+    });
+    fireEvent.click(helpBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open in help & guide/i })).toHaveAttribute(
+      'href',
+      '/guide?topic=errorAuthExpired',
+    );
+  });
+
+  it('GuidePage renders static help offline, filters by category & keyword, handles empty search, and highlights ?topic=', () => {
+    render(
+      <MemoryRouter initialEntries={['/guide?topic=similarityScore']}>
+        <Routes>
+          <Route path="/guide" element={<GuidePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { name: /agentflow help & guide/i })).toBeInTheDocument();
+    expect(screen.getByText(/static documentation topics/i)).toBeInTheDocument();
+    expect(screen.getByText('Highlighted')).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText(/search agentflow help topics/i);
+    fireEvent.change(searchInput, { target: { value: 'xyznonexistentterm999' } });
+    expect(screen.getByText('No matching help topics found')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /clear search & show all topics/i }));
+    expect(screen.queryByText('No matching help topics found')).not.toBeInTheDocument();
+
+    const errorsCategoryBtn = screen.getByRole('button', {
+      name: HELP_CATEGORY_LABELS['errors' satisfies HelpCategory],
+    });
+    fireEvent.click(errorsCategoryBtn);
+    expect(screen.getByText('AI Provider Temporarily Unavailable (503)')).toBeInTheDocument();
+  });
+
+  it('describeFriendlyBackendError covers all 12 documented failure scenarios with help topics and no auto-retry leakage', () => {
+    const cases: Array<{ err: ApiError; expectedTopic: string; label?: string }> = [
+      {
+        err: new ApiError({ message: 'Gemini 503', status: 503, code: 'PROVIDER_UNAVAILABLE' }),
+        expectedTopic: 'errorProviderUnavailable',
+      },
+      {
+        err: new ApiError({ message: 'Rate exceeded', status: 429, code: 'RATE_LIMITED' }),
+        expectedTopic: 'errorRateLimit',
+      },
+      {
+        err: new ApiError({ message: 'Active slots full', status: 429, code: 'AI_CONCURRENCY_LIMIT' }),
+        expectedTopic: 'errorConcurrencyLimit',
+      },
+      {
+        err: new ApiError({ message: 'Timed out', status: 504, code: 'TIMEOUT', isTimeout: true }),
+        expectedTopic: 'errorTimeout',
+      },
+      {
+        err: new ApiError({ message: 'Cycle detected in DAG', status: 400, code: 'WORKFLOW_CYCLE' }),
+        expectedTopic: 'errorInvalidWorkflow',
+      },
+      {
+        err: new ApiError({
+          message: 'Unknown step reference {{nodes.missing.output}}',
+          status: 400,
+          code: 'WORKFLOW_MISSING_REFERENCE',
+        }),
+        expectedTopic: 'errorMissingReference',
+      },
+      {
+        err: new ApiError({ message: 'Scanned PDF not supported', status: 422, code: 'SCANNED_PDF' }),
+        expectedTopic: 'errorInvalidDocument',
+      },
+      {
+        err: new ApiError({ message: 'Payload too large', status: 413, code: 'FILE_TOO_LARGE' }),
+        expectedTopic: 'errorFileTooLarge',
+      },
+      {
+        err: new ApiError({
+          message: 'No matching document context found.',
+          status: 400,
+          code: 'INSUFFICIENT_CONTEXT',
+        }),
+        expectedTopic: 'errorInsufficientContext',
+      },
+      {
+        err: new ApiError({ message: 'Expired JWT', status: 401, code: 'UNAUTHORIZED' }),
+        expectedTopic: 'errorAuthExpired',
+      },
+      {
+        err: new ApiError({ message: 'Not owner', status: 403, code: 'FORBIDDEN' }),
+        expectedTopic: 'errorPermissionDenied',
+      },
+      {
+        err: new ApiError({
+          message: 'Failed to connect',
+          status: 0,
+          code: 'NETWORK_ERROR',
+          isNetworkError: true,
+        }),
+        expectedTopic: 'errorNetworkFailure',
+      },
+    ];
+
+    for (const c of cases) {
+      const info = describeFriendlyBackendError(c.err, c.label ?? 'AI Execution');
+      expect(info.helpTopicId).toBe(c.expectedTopic);
+      expect(info.title.length).toBeGreaterThan(0);
+      expect(info.friendlyMessage).not.toMatch(/GEMINI_API_KEY|DATABASE_URL|JWT_SECRET/i);
+    }
+
+    const timeoutInfo = describeFriendlyBackendError(cases[3].err, 'Workflow Execution');
+    expect(timeoutInfo.friendlyMessage).toMatch(/check Activity History before retrying/i);
+  });
+});

@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Database,
   FileText,
-  HelpCircle,
   Plus,
   RefreshCw,
   Search,
@@ -21,11 +20,11 @@ import {
   CardContent,
   CardFooter,
   EmptyState,
+  InfoHelp,
   Input,
   LoadingSpinner,
   PageHeader,
   Skeleton,
-  Tooltip,
 } from '../components/ui';
 import {
   useDeleteKnowledgeBase,
@@ -189,7 +188,10 @@ export function KnowledgeBasesPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="text-xs text-[#94a3b8]">Knowledge Bases</div>
+              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
+                <span>Knowledge Bases</span>
+                <InfoHelp topicId="knowledgeBase" />
+              </div>
               <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
                 {totals.totalKnowledgeBases.toLocaleString()}
               </div>
@@ -199,7 +201,10 @@ export function KnowledgeBasesPage() {
 
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="text-xs text-[#94a3b8]">Indexed Documents</div>
+              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
+                <span>Indexed Documents</span>
+                <InfoHelp topicId="documentIngestion" />
+              </div>
               <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
                 {totals.totalDocuments.toLocaleString()}
               </div>
@@ -209,17 +214,12 @@ export function KnowledgeBasesPage() {
 
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1 text-xs text-[#94a3b8]">
+              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
                 <span>Indexed Text Segments</span>
-                <Tooltip content="Technical name: document chunks. Files are split into overlapping text segments with 3072-dimension vector embeddings.">
-                  <button
-                    type="button"
-                    aria-label="What are indexed text segments"
-                    className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </Tooltip>
+                <InfoHelp
+                  topicId="documentChunks"
+                  ariaLabel="What are indexed text segments"
+                />
               </div>
               <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
                 {totals.totalChunks.toLocaleString()}

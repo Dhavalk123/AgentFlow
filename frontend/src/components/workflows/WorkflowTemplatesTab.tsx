@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InfoHelp,
   Skeleton,
   StatusIndicator,
 } from '../ui';
@@ -55,6 +56,7 @@ export function WorkflowTemplatesTab({
             <CardTitle className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Backend Workflow Templates</span>
+              <InfoHelp topicId="workflowTemplates" />
               {templatesQuery.data ? (
                 <StatusIndicator
                   status="accent"
@@ -195,6 +197,7 @@ export function WorkflowTemplatesTab({
             <CardTitle className="flex items-center gap-2">
               <Bot className="h-4 w-4 text-[#f59e0b]" aria-hidden="true" />
               <span>Flagship Example Workflows (Frontend Presets)</span>
+              <InfoHelp topicId="workflowTemplates" />
             </CardTitle>
             <CardDescription>
               Multi-pattern starter demonstrations showing conditional routing and embedded

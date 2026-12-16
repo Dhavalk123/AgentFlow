@@ -33,6 +33,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InfoHelp,
   Input,
   Modal,
   Select,
@@ -135,6 +136,8 @@ export function WorkflowRunsTab() {
             <CardTitle className="flex flex-wrap items-center gap-2">
               <Workflow className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Persistent Workflow Runs</span>
+              <InfoHelp topicId="backgroundExecution" />
+              <InfoHelp topicId="workflowCancellation" ariaLabel="Learn about workflow cancellation" />
               {runsQuery.data ? (
                 <StatusIndicator status="accent" label={`${total} total`} showDot={false} />
               ) : null}
@@ -172,6 +175,7 @@ export function WorkflowRunsTab() {
           <div className="grid gap-3 md:grid-cols-3">
             <Select
               label="Server Status Filter"
+              helpTopicId="filteringPagination"
               value={statusFilter}
               options={RUN_STATUS_OPTIONS}
               onChange={(e) => {

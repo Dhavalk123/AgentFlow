@@ -1,4 +1,4 @@
-import { ChevronRight, Menu } from 'lucide-react';
+import { BookOpen, ChevronRight, Menu } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { resolveRouteMeta } from '../../lib/navigation';
 import { BackendHealthBadge } from '../shared/BackendHealthBadge';
@@ -68,6 +68,14 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
+        <Link
+          to="/guide"
+          aria-label="Open Help and Guide"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(148,163,184,0.2)] bg-[#131c31] px-2.5 py-1 text-xs font-medium text-[#cbd5e1] hover:border-[rgba(129,140,248,0.4)] hover:text-[#f8fafc] transition-colors"
+        >
+          <BookOpen className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+          <span className="hidden sm:inline">Guide</span>
+        </Link>
         <BackendHealthBadge />
         <AccountMenu />
       </div>

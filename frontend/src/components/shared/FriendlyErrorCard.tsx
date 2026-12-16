@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { describeFriendlyBackendError } from '../../lib/executionUtils';
-import { Button } from '../ui';
+import { Button, InfoHelp } from '../ui';
 
 export interface FriendlyErrorCardProps {
   error: unknown;
@@ -37,7 +37,10 @@ export function FriendlyErrorCard({
             aria-hidden="true"
           />
           <div className="min-w-0 space-y-1">
-            <h3 className="text-sm font-semibold text-[#ffe4e6]">{info.title}</h3>
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#ffe4e6]">
+              <span>{info.title}</span>
+              {info.helpTopicId ? <InfoHelp topicId={info.helpTopicId} /> : null}
+            </h3>
             <p className="text-xs text-[#fecdd3]/90 leading-relaxed">
               {info.friendlyMessage}
             </p>

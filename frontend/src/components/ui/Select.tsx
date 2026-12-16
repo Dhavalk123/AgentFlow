@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { SelectHTMLAttributes } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { InfoHelp } from './InfoHelp';
 
 export interface SelectOption {
   value: string;
@@ -11,6 +12,7 @@ export interface SelectOption {
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
+  helpTopicId?: string;
   hint?: string;
   error?: string;
   options: SelectOption[];
@@ -19,6 +21,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 export function Select({
   label,
+  helpTopicId,
   hint,
   error,
   options,
@@ -34,9 +37,12 @@ export function Select({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={selectId} className="text-xs font-medium text-[#cbd5e1]">
-          {label}
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor={selectId} className="text-xs font-medium text-[#cbd5e1]">
+            {label}
+          </label>
+          {helpTopicId ? <InfoHelp topicId={helpTopicId} /> : null}
+        </div>
       ) : null}
 
       <div className="relative">

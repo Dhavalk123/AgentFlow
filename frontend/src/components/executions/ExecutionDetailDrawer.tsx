@@ -26,6 +26,7 @@ import type { KnowledgeBaseResponse } from '../../types/api';
 import {
   buttonStyles,
   CopyButton,
+  InfoHelp,
   JsonViewer,
   Skeleton,
   StatusIndicator,
@@ -373,8 +374,9 @@ export function ExecutionDetailDrawer({
 
               {/* Execution Metrics */}
               <section aria-label="Execution metrics" className="space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
-                  Execution Metrics
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                  <span>Execution Metrics</span>
+                  <InfoHelp topicId="executionMetadata" />
                 </h3>
 
                 {metricEntries.length > 0 ? (
@@ -408,8 +410,9 @@ export function ExecutionDetailDrawer({
               {/* Input Details */}
               <section aria-label="Input details" className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
-                    Input Details
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                    <span>Input Details</span>
+                    <InfoHelp topicId="inputMetadata" />
                   </h3>
                   <button
                     type="button"

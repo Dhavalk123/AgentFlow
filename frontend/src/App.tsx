@@ -19,6 +19,7 @@ const KnowledgeBasesPage = lazy(() => import('./pages/KnowledgeBasesPage'));
 const KnowledgeBaseDetailPage = lazy(() => import('./pages/KnowledgeBaseDetailPage'));
 const ExecutionsPage = lazy(() => import('./pages/ExecutionsPage'));
 const WorkbenchPage = lazy(() => import('./pages/WorkbenchPage'));
+const GuidePage = lazy(() => import('./pages/GuidePage'));
 
 function RouteLoadingFallback({ label }: { label: string }) {
   return (
@@ -112,6 +113,14 @@ function App() {
                 element={
                   <Suspense fallback={<RouteLoadingFallback label="Loading AI Workbench…" />}>
                     <WorkbenchPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/guide"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Help & Guide…" />}>
+                    <GuidePage />
                   </Suspense>
                 }
               />

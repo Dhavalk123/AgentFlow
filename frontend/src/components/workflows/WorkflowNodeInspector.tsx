@@ -26,7 +26,7 @@ import type {
   ToolSchema,
   WorkflowNodeSchema,
 } from '../../types/api';
-import { Button, Input, Select, Textarea } from '../ui';
+import { Button, InfoHelp, Input, Select, Textarea } from '../ui';
 import {
   ReferencePickerButton,
   TypedValueEditor,
@@ -161,9 +161,26 @@ export function WorkflowNodeInspector({
       {/* Header & Validation Banner */}
       <div className="space-y-2 border-b border-[rgba(148,163,184,0.14)] pb-3">
         <div className="flex items-center justify-between gap-2">
-          <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}>
-            {meta.label} ({meta.type})
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}>
+              {meta.label} ({meta.type})
+            </span>
+            <InfoHelp
+              topicId={
+                nodeType === 'input'
+                  ? 'nodeInput'
+                  : nodeType === 'tool'
+                    ? 'nodeTool'
+                    : nodeType === 'agent'
+                      ? 'nodeAgent'
+                      : nodeType === 'agent_team'
+                        ? 'nodeAgentTeam'
+                        : nodeType === 'condition'
+                          ? 'nodeCondition'
+                          : 'nodeOutput'
+              }
+            />
+          </div>
           <Button
             type="button"
             variant="danger"
@@ -222,9 +239,12 @@ export function WorkflowNodeInspector({
               Rename
             </Button>
           </div>
-          <p className="text-[11px] text-[#64748b]">
-            Used in <code className="font-mono">&#123;&#123;nodes.{nodeId}.output&#125;&#125;</code>{' '}
-            references.
+          <p className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
+            <span>
+              Used in <code className="font-mono">&#123;&#123;nodes.{nodeId}.output&#125;&#125;</code>{' '}
+              references.
+            </span>
+            <InfoHelp topicId="dynamicReferences" />
           </p>
         </div>
       </div>
@@ -340,6 +360,7 @@ export function WorkflowNodeInspector({
 
           <Select
             label="Selected Backend Tool"
+            helpTopicId="toolRegistry"
             placeholder="Select a registered tool…"
             value={activeToolName}
             options={tools.map((t) => ({
@@ -366,6 +387,7 @@ export function WorkflowNodeInspector({
             <div className="space-y-1.5">
               <Textarea
                 label="Tool Arguments JSON"
+                helpTopicId="toolArguments"
                 monospace
                 rows={7}
                 value={rawArgsDraft}
@@ -500,7 +522,10 @@ export function WorkflowNodeInspector({
 
       {nodeType === 'agent' ? (
         <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="text-xs font-semibold text-[#e2e8f0]">AI Agent Step Settings</div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+            <span>AI Agent Step Settings</span>
+            <InfoHelp topicId="nodeAgent" />
+          </div>
           <p className="text-[11px] text-[#94a3b8]">
             {workflowKnowledgeBaseId
               ? 'General tools and Knowledge Base document tools are enabled via the workflow KB scope.'
@@ -539,6 +564,7 @@ export function WorkflowNodeInspector({
             max={MAX_AGENT_STEPS_LIMIT}
             step={1}
             label={`Max Execution Steps (1–${MAX_AGENT_STEPS_LIMIT})`}
+            helpTopicId="agentMaxSteps"
             value={String(typeof cfg.maxSteps === 'number' ? cfg.maxSteps : 5)}
             onChange={(e) => {
               const parsed = Number(e.target.value);
@@ -575,7 +601,10 @@ export function WorkflowNodeInspector({
 
       {nodeType === 'condition' ? (
         <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="text-xs font-semibold text-[#e2e8f0]">Decision Rule</div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+            <span>Decision Rule</span>
+            <InfoHelp topicId="conditionalBranching" />
+          </div>
           <TypedValueEditor
             key={`${nodeId}-left`}
             label="Left Value or Reference"
@@ -590,6 +619,7 @@ export function WorkflowNodeInspector({
 
           <Select
             label="Comparison Operator"
+            helpTopicId="conditionalBranching"
             value={String(cfg.operator ?? 'exists')}
             options={CONDITION_OPERATORS_META.map((op) => ({
               value: op.operator,
@@ -629,7 +659,10 @@ export function WorkflowNodeInspector({
 
       {nodeType === 'output' ? (
         <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="text-xs font-semibold text-[#e2e8f0]">Final Output Fields</div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+            <span>Final Output Fields</span>
+            <InfoHelp topicId="nodeOutput" />
+          </div>
           <p className="text-[11px] text-[#94a3b8]">
             Map returned result fields from workflow inputs or predecessor step outputs.
           </p>
@@ -730,6 +763,7 @@ export function WorkflowNodeInspector({
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
             <RotateCcw className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
             <span>Retry Policy (Transient Errors)</span>
+            <InfoHelp topicId="retrySettings" />
           </div>
           <Select
             label={`Max Automatic Retries (0–${MAX_NODE_RETRIES})`}
@@ -755,6 +789,7 @@ export function WorkflowNodeInspector({
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
             <Link2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
             <span>Step Connections</span>
+            <InfoHelp topicId={nodeType === 'condition' ? 'trueFalseBranches' : 'workflowConnections'} />
           </div>
           {nodeType === 'condition' ? (
             <div className="space-y-2.5">

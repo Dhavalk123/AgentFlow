@@ -10,7 +10,16 @@ import {
 } from '../../lib/workbenchUtils';
 import type { GenerateTextResponse } from '../../types/api';
 import { SafeFormattedText } from '../agents/SafeFormattedText';
-import { Button, Card, CardContent, CardHeader, CardTitle, CopyButton, Textarea } from '../ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CopyButton,
+  InfoHelp,
+  Textarea,
+} from '../ui';
 import {
   WorkbenchExampleButton,
   WorkbenchMetricsGrid,
@@ -108,7 +117,10 @@ export function PlaygroundUtility({
     <div className="space-y-6">
       <Card variant="elevated">
         <CardHeader>
-          <CardTitle>Generate AI Response</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <span>Generate AI Response</span>
+            <InfoHelp topicId="workbenchPlayground" />
+          </CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <WorkbenchExampleButton
               label="Insert Example Prompt"
@@ -140,6 +152,7 @@ export function PlaygroundUtility({
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <Textarea
               label="User Prompt"
+              helpTopicId="workbenchPlayground"
               rows={5}
               value={prompt}
               disabled={mutation.isPending}
@@ -172,6 +185,7 @@ export function PlaygroundUtility({
                 <div className="border-t border-[rgba(148,163,184,0.12)] p-4 space-y-3">
                   <Textarea
                     label="System Instruction (Optional)"
+                    helpTopicId="agentInstructions"
                     rows={3}
                     value={systemInstruction}
                     disabled={mutation.isPending}

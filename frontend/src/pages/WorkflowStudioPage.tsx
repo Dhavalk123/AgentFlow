@@ -39,6 +39,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   Modal,
@@ -1000,6 +1001,7 @@ export function WorkflowStudioPage() {
                   <div className="flex-1 min-w-0">
                     <Select
                       label="Knowledge Base Scope (Optional)"
+                      helpTopicId="knowledgeBase"
                       placeholder="None — general steps only"
                       value={meta.knowledgeBaseId ?? ''}
                       options={kbOptions}
@@ -1137,8 +1139,9 @@ export function WorkflowStudioPage() {
             {/* Left: Workflow Step Palette & Accessible Step List */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-xs uppercase tracking-wider text-[#94a3b8]">
-                  Add Workflow Step
+                <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#94a3b8]">
+                  <span>Add Workflow Step</span>
+                  <InfoHelp topicId="workflowNodes" />
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -1290,8 +1293,9 @@ export function WorkflowStudioPage() {
             {/* Right: Selected Step Inspector */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-xs uppercase tracking-wider text-[#94a3b8]">
-                  Step Settings
+                <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#94a3b8]">
+                  <span>Step Settings</span>
+                  <InfoHelp topicId="workflowConnections" />
                 </CardTitle>
               </CardHeader>
               <CardContent className="max-h-[600px] overflow-y-auto">
@@ -1503,8 +1507,9 @@ export function WorkflowStudioPage() {
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#e2e8f0]">
-                Backend WorkflowDefinition JSON
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+                <span>Backend WorkflowDefinition JSON</span>
+                <InfoHelp topicId="jsonImportExport" />
               </span>
               <CopyButton
                 value={JSON.stringify(canonicalDefinition, null, 2)}

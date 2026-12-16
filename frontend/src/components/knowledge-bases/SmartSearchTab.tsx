@@ -3,7 +3,6 @@ import type { FormEvent } from 'react';
 import {
   ChevronDown,
   ChevronRight,
-  HelpCircle,
   Search,
   Settings2,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import {
   CardTitle,
   CopyButton,
   EmptyState,
+  InfoHelp,
   Input,
   JsonViewer,
   LoadingSpinner,
@@ -124,6 +124,7 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
             <CardTitle className="flex items-center gap-2">
               <Search className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Smart Document Search</span>
+              <InfoHelp topicId="semanticSearch" />
             </CardTitle>
             <CardDescription>
               Find matching text segments by meaning (exact pgvector cosine similarity search).
@@ -180,6 +181,7 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
                     max={MAX_TOP_K}
                     step={1}
                     label="Maximum Search Results (topK)"
+                    helpTopicId="topK"
                     value={topKInput}
                     disabled={searchMutation.isPending}
                     error={validationErrors.topK}
@@ -193,6 +195,7 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
                     max={1}
                     step="0.05"
                     label="Minimum Relevance Score (minScore, optional)"
+                    helpTopicId="minScore"
                     placeholder="No threshold"
                     value={minScoreInput}
                     disabled={searchMutation.isPending}
@@ -252,17 +255,9 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1 text-[11px] text-[#94a3b8]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
               <span>Cosine similarity (-1 to 1)</span>
-              <Tooltip content="Cosine similarity reflects geometric closeness between query and text segment vectors — not factual truth or calibrated probability.">
-                <button
-                  type="button"
-                  aria-label="About cosine similarity scores"
-                  className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </Tooltip>
+              <InfoHelp topicId="similarityScore" ariaLabel="About cosine similarity scores" />
             </span>
           </div>
 

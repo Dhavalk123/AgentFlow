@@ -27,6 +27,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   Select,
@@ -159,7 +160,10 @@ export function RagPlaygroundUtility({
       <Card variant="elevated">
         <CardHeader>
           <div>
-            <CardTitle>RAG Playground (Stateless Grounded Q&amp;A)</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span>RAG Playground (Stateless Grounded Q&amp;A)</span>
+              <InfoHelp topicId="workbenchRag" />
+            </CardTitle>
             <CardDescription>
               1. Find relevant context segments → 2. Supply bounded context to Gemini → 3. Generate
               an answer with [Source N] citations.
@@ -187,6 +191,7 @@ export function RagPlaygroundUtility({
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <Input
               label="Question to Answer"
+              helpTopicId="rag"
               value={question}
               disabled={mutation.isPending}
               error={errors.question}
@@ -280,6 +285,7 @@ export function RagPlaygroundUtility({
                     max={MAX_RETRIEVAL_CHUNKS}
                     step={1}
                     label="Top K Results"
+                    helpTopicId="topK"
                     value={topKInput}
                     error={errors.topK}
                     onChange={(e) => setTopKInput(e.target.value)}
@@ -290,6 +296,7 @@ export function RagPlaygroundUtility({
                     max={1}
                     step="0.05"
                     label="Min Score (-1..1)"
+                    helpTopicId="minScore"
                     placeholder="None"
                     value={minScoreInput}
                     error={errors.minScore}
@@ -309,6 +316,7 @@ export function RagPlaygroundUtility({
                         max={MAX_CHUNK_SIZE}
                         step={1}
                         label="Chunk Size"
+                        helpTopicId="chunkSize"
                         placeholder={String(DEFAULT_CHUNK_SIZE)}
                         value={chunkSizeInput}
                         error={errors.chunkSize}
@@ -319,6 +327,7 @@ export function RagPlaygroundUtility({
                         min={0}
                         step={1}
                         label="Chunk Overlap"
+                        helpTopicId="chunkOverlap"
                         placeholder={String(DEFAULT_CHUNK_OVERLAP)}
                         value={overlapInput}
                         error={errors.overlap}
@@ -373,7 +382,10 @@ export function RagPlaygroundUtility({
             >
               <AlertTriangle className="h-4 w-4 text-[#f59e0b] shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-[#fef3c7]">Insufficient Matching Context</div>
+                <div className="flex items-center gap-1.5 font-semibold text-[#fef3c7]">
+                <span>Insufficient Matching Context</span>
+                <InfoHelp topicId="insufficientContext" />
+              </div>
                 <p className="mt-0.5">
                   No relevant segments met your criteria, so the backend returned without calling the
                   language model to invent an answer.
@@ -405,8 +417,9 @@ export function RagPlaygroundUtility({
 
           {splitSources.citedSources.length > 0 ? (
             <div className="space-y-2.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
-                Sources Cited in Answer ({splitSources.citedSources.length})
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                <span>Sources Cited in Answer ({splitSources.citedSources.length})</span>
+                <InfoHelp topicId="citedSources" />
               </h4>
               <div className="space-y-2">
                 {splitSources.citedSources.map((src) => {

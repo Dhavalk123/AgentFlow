@@ -1,9 +1,11 @@
 import { useId } from 'react';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { InfoHelp } from './InfoHelp';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  helpTopicId?: string;
   hint?: string;
   error?: string;
   leftAddon?: ReactNode;
@@ -12,6 +14,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export function Input({
   label,
+  helpTopicId,
   hint,
   error,
   leftAddon,
@@ -27,9 +30,12 @@ export function Input({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={inputId} className="text-xs font-medium text-[#cbd5e1]">
-          {label}
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor={inputId} className="text-xs font-medium text-[#cbd5e1]">
+            {label}
+          </label>
+          {helpTopicId ? <InfoHelp topicId={helpTopicId} /> : null}
+        </div>
       ) : null}
 
       <div

@@ -17,7 +17,17 @@ import type {
   ToneOption,
 } from '../../types/api';
 import { SafeFormattedText } from '../agents/SafeFormattedText';
-import { Button, Card, CardContent, CardHeader, CardTitle, CopyButton, Select, Textarea } from '../ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CopyButton,
+  InfoHelp,
+  Select,
+  Textarea,
+} from '../ui';
 import {
   WorkbenchExampleButton,
   WorkbenchMetricsGrid,
@@ -104,7 +114,10 @@ export function SummarizeUtility({
     <div className="space-y-6">
       <Card variant="elevated">
         <CardHeader>
-          <CardTitle>Summarize Text</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <span>Summarize Text</span>
+            <InfoHelp topicId="workbenchSummarize" />
+          </CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <WorkbenchExampleButton
               label="Insert Sample Report"
@@ -136,6 +149,7 @@ export function SummarizeUtility({
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <Textarea
               label="Source Text"
+              helpTopicId="workbenchSummarize"
               rows={6}
               value={text}
               disabled={mutation.isPending}

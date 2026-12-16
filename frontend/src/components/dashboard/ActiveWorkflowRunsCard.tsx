@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InfoHelp,
   Modal,
   Skeleton,
   StatusIndicator,
@@ -99,6 +100,7 @@ export function ActiveWorkflowRunsCard() {
             <CardTitle className="flex items-center gap-2">
               <PlayCircle className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
               <span>Active Workflows</span>
+              <InfoHelp topicId="activeWorkflows" />
               {activeRuns.length > 0 ? (
                 <StatusIndicator
                   status="running"

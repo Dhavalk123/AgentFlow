@@ -25,6 +25,7 @@ import {
   CardTitle,
   CopyButton,
   EmptyState,
+  InfoHelp,
   Input,
   StatusIndicator,
   Textarea,
@@ -122,7 +123,10 @@ export function RetrievalUtility({
       <Card variant="elevated">
         <CardHeader>
           <div>
-            <CardTitle>Smart Information Search (Stateless Retrieval)</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span>Smart Information Search (Stateless Retrieval)</span>
+              <InfoHelp topicId="workbenchRetrieval" />
+            </CardTitle>
             <CardDescription>
               Splits supplied text into chunks, embeds them alongside your query, and ranks the most
               similar segments without saving anything in PostgreSQL.
@@ -149,6 +153,7 @@ export function RetrievalUtility({
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <Input
               label="Search Query"
+              helpTopicId="semanticSearch"
               value={query}
               disabled={mutation.isPending}
               error={errors.query}
@@ -196,6 +201,7 @@ export function RetrievalUtility({
                     max={MAX_RETRIEVAL_CHUNKS}
                     step={1}
                     label="Matching Results (topK)"
+                    helpTopicId="topK"
                     value={topKInput}
                     error={errors.topK}
                     onChange={(e) => setTopKInput(e.target.value)}
@@ -206,6 +212,7 @@ export function RetrievalUtility({
                     max={1}
                     step="0.05"
                     label="Min Relevance (-1..1)"
+                    helpTopicId="minScore"
                     placeholder="None"
                     value={minScoreInput}
                     error={errors.minScore}
@@ -217,6 +224,7 @@ export function RetrievalUtility({
                     max={MAX_CHUNK_SIZE}
                     step={1}
                     label="Segment Size (chunkSize)"
+                    helpTopicId="chunkSize"
                     value={chunkSizeInput}
                     error={errors.chunkSize}
                     onChange={(e) => setChunkSizeInput(e.target.value)}
@@ -226,6 +234,7 @@ export function RetrievalUtility({
                     min={0}
                     step={1}
                     label="Segment Overlap"
+                    helpTopicId="chunkOverlap"
                     value={overlapInput}
                     error={errors.overlap}
                     onChange={(e) => setOverlapInput(e.target.value)}

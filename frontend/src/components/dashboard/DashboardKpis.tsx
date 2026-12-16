@@ -1,8 +1,8 @@
-import { Activity, CheckCircle2, Clock, HelpCircle, Layers, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Clock, Layers, XCircle } from 'lucide-react';
 import { computeExecutionKpis, formatDuration } from '../../lib/executionUtils';
 import type { ExecutionStatsResponse } from '../../types/api';
 import { FriendlyErrorCard } from '../shared/FriendlyErrorCard';
-import { Card, CardContent, Skeleton, StatusIndicator, Tooltip } from '../ui';
+import { Card, CardContent, InfoHelp, Skeleton, StatusIndicator } from '../ui';
 
 export interface DashboardKpisProps {
   stats: ExecutionStatsResponse | undefined;
@@ -61,7 +61,10 @@ export function DashboardKpis({
         <Card variant="elevated">
           <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#94a3b8]">
-              <span>Total Activity</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span>Total Activity</span>
+                <InfoHelp topicId="totalExecutions" />
+              </span>
               <Layers className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
@@ -77,17 +80,12 @@ export function DashboardKpis({
         <Card variant="elevated">
           <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#94a3b8]">
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1.5">
                 <span>Success Rate</span>
-                <Tooltip content="Successful runs divided by finished runs (excludes queued and running executions).">
-                  <button
-                    type="button"
-                    aria-label="How success rate is calculated"
-                    className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </Tooltip>
+                <InfoHelp
+                  topicId="successRate"
+                  ariaLabel="How success rate is calculated"
+                />
               </span>
               <CheckCircle2 className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
             </div>
@@ -105,17 +103,12 @@ export function DashboardKpis({
         <Card variant="elevated">
           <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#94a3b8]">
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1.5">
                 <span>Unsuccessful Runs</span>
-                <Tooltip content="Combined count of failed, timed out, and limit-reached runs. Cancelled runs are shown separately.">
-                  <button
-                    type="button"
-                    aria-label="What counts as unsuccessful runs"
-                    className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </Tooltip>
+                <InfoHelp
+                  topicId="unsuccessfulExecutions"
+                  ariaLabel="What counts as unsuccessful runs"
+                />
               </span>
               <XCircle className="h-4 w-4 text-[#f43f5e]" aria-hidden="true" />
             </div>
@@ -132,17 +125,12 @@ export function DashboardKpis({
         <Card variant="elevated">
           <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#94a3b8]">
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1.5">
                 <span>Average Time Taken</span>
-                <Tooltip content="Mean duration across executions that have recorded timing data.">
-                  <button
-                    type="button"
-                    aria-label="How average time taken is calculated"
-                    className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </Tooltip>
+                <InfoHelp
+                  topicId="averageDuration"
+                  ariaLabel="How average time taken is calculated"
+                />
               </span>
               <Clock className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
             </div>
@@ -164,6 +152,7 @@ export function DashboardKpis({
           <div className="flex items-center gap-2 text-xs font-medium text-[#cbd5e1]">
             <Activity className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
             <span>Status Breakdown</span>
+            <InfoHelp topicId="inProgressExecutions" />
             <span className="text-[#64748b]">·</span>
             <span className="text-[#94a3b8]">
               {kpis.inProgressExecutions.toLocaleString()} in progress
@@ -183,6 +172,7 @@ export function DashboardKpis({
               <span className="font-mono font-semibold text-[#f8fafc] tabular-nums">
                 {kpis.runningCount.toLocaleString()}
               </span>
+              <InfoHelp topicId="runningRuns" />
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-2.5 py-1">
@@ -190,6 +180,7 @@ export function DashboardKpis({
               <span className="font-mono font-semibold text-[#f8fafc] tabular-nums">
                 {kpis.queuedCount.toLocaleString()}
               </span>
+              <InfoHelp topicId="queuedRuns" />
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-2.5 py-1">
@@ -204,6 +195,7 @@ export function DashboardKpis({
               <span className="font-mono font-semibold text-[#f8fafc] tabular-nums">
                 {kpis.timedOutCount.toLocaleString()}
               </span>
+              <InfoHelp topicId="timedOutStatus" />
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-2.5 py-1">
@@ -211,6 +203,7 @@ export function DashboardKpis({
               <span className="font-mono font-semibold text-[#f8fafc] tabular-nums">
                 {kpis.budgetExhaustedCount.toLocaleString()}
               </span>
+              <InfoHelp topicId="limitReachedStatus" />
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-2.5 py-1">
@@ -218,6 +211,7 @@ export function DashboardKpis({
               <span className="font-mono font-semibold text-[#f8fafc] tabular-nums">
                 {kpis.cancelledExecutions.toLocaleString()}
               </span>
+              <InfoHelp topicId="cancelledExecutions" />
             </div>
           </div>
         </CardContent>

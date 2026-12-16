@@ -82,6 +82,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   LoadingSpinner,
@@ -691,8 +692,9 @@ export function MultiAgentTeamsTab() {
             <div className="rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0b1120] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-xs font-semibold text-[#f8fafc]">
-                    Saved Teams on This Device
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#f8fafc]">
+                    <span>Saved Teams on This Device</span>
+                    <InfoHelp topicId="localPresets" />
                   </h4>
                   <p className="text-[11px] text-[#94a3b8]">
                     Stored locally in this browser (not synced across devices and never stores
@@ -764,6 +766,7 @@ export function MultiAgentTeamsTab() {
 
               <Select
                 label="Shared Knowledge Base Scope (Optional)"
+                helpTopicId="knowledgeBase"
                 placeholder="None — general tools only"
                 value={teamDraft.knowledgeBaseId ?? ''}
                 options={kbSelectOptions}
@@ -794,6 +797,7 @@ export function MultiAgentTeamsTab() {
 
             <Textarea
               label="Team Task Instruction"
+              helpTopicId="agentTask"
               placeholder="Example: Analyze Q4 release notes: extract metrics, identify risks, and write a concise executive brief."
               rows={3}
               value={task}
@@ -806,8 +810,10 @@ export function MultiAgentTeamsTab() {
             {/* Sequential Pipeline Visualizer */}
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120]/70 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#e2e8f0]">
-                  Sequential Execution Order
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+                  <span>Sequential Execution Order</span>
+                  <InfoHelp topicId="sequentialExecution" />
+                  <InfoHelp topicId="agentHandoff" />
                 </span>
                 <span className="text-[11px] text-[#94a3b8]">
                   Runs sequentially; bounded output passes forward ({MAX_HANDOFF_ENTRY_CHARS} chars/agent,{' '}
@@ -939,6 +945,7 @@ export function MultiAgentTeamsTab() {
                           />
                           <Input
                             label="Role"
+                            helpTopicId="agentRoles"
                             maxLength={MAX_AGENT_ROLE_LENGTH}
                             value={member.role}
                             disabled={runMutation.isPending}
@@ -951,6 +958,7 @@ export function MultiAgentTeamsTab() {
                             max={MAX_TEAM_AGENT_STEPS}
                             step={1}
                             label={`Max Steps (1–${MAX_TEAM_AGENT_STEPS})`}
+                            helpTopicId="agentMaxSteps"
                             value={String(member.maxSteps ?? DEFAULT_TEAM_AGENT_STEPS)}
                             disabled={runMutation.isPending}
                             error={memberErr?.maxSteps}
@@ -965,6 +973,7 @@ export function MultiAgentTeamsTab() {
 
                         <Textarea
                           label="Instructions"
+                          helpTopicId="agentInstructions"
                           rows={2}
                           value={member.instructions}
                           disabled={runMutation.isPending}
@@ -978,8 +987,9 @@ export function MultiAgentTeamsTab() {
                         {/* Explicit Allowed Tools Selection */}
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="font-medium text-[#cbd5e1]">
-                              Allowed Tools ({member.allowedTools.length} selected)
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#cbd5e1]">
+                              <span>Allowed Tools ({member.allowedTools.length} selected)</span>
+                              <InfoHelp topicId="allowedTools" />
                             </span>
                             <span className="text-[11px] text-[#64748b]">
                               Enforced strictly by server; empty = synthesis/reasoning only
@@ -1048,6 +1058,8 @@ export function MultiAgentTeamsTab() {
               <div className="flex items-center gap-1.5 font-semibold text-[#cbd5e1]">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#10b981]" aria-hidden="true" />
                 <span>Fixed Backend Team Safety Budgets (Read-Only)</span>
+                <InfoHelp topicId="multiAgentTeam" />
+                <InfoHelp topicId="agentDeadline" />
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#94a3b8]">
                 <span>Max agents: {MAX_TEAM_AGENTS}</span>
@@ -1298,7 +1310,10 @@ export function MultiAgentTeamsTab() {
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Aggregate Steps</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Aggregate Steps</span>
+                          <InfoHelp topicId="agentMaxSteps" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {res.totalStepsExecuted} / {MAX_TEAM_AGGREGATE_ITERATIONS}
                         </div>
@@ -1310,7 +1325,10 @@ export function MultiAgentTeamsTab() {
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Total Tool Calls</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Total Tool Calls</span>
+                          <InfoHelp topicId="toolCallBudget" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {res.totalToolCalls} / {MAX_TEAM_AGGREGATE_TOOL_CALLS}
                         </div>
@@ -1322,7 +1340,10 @@ export function MultiAgentTeamsTab() {
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Time vs Budget</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Time vs Budget</span>
+                          <InfoHelp topicId="agentDeadline" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {formatDuration(res.durationMs)}
                         </div>
@@ -1340,7 +1361,10 @@ export function MultiAgentTeamsTab() {
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Cited Sources</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Cited Sources</span>
+                          <InfoHelp topicId="sharedCitations" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {res.sourceReferences.length}
                         </div>
@@ -1488,40 +1512,50 @@ export function MultiAgentTeamsTab() {
                                       &rarr; Receiving agent:{' '}
                                       <code className="font-mono">{member.agentId}</code>
                                     </div>
-                                    <div>
-                                      Original characters:{' '}
-                                      <code className="font-mono">{hm.originalCharacters}</code> ·
-                                      {hm.entryBoundedCharacters !== undefined &&
-                                      hm.entryBoundedCharacters !== null ? (
-                                        <>
-                                          {' '}
-                                          After per-agent cap:{' '}
-                                          <code className="font-mono">
-                                            {hm.entryBoundedCharacters}
-                                          </code>{' '}
-                                          ·
-                                        </>
-                                      ) : null}{' '}
-                                      Passed handoff characters:{' '}
-                                      <code className="font-mono">{hm.handoffCharacters}</code> ·
-                                      Truncated:{' '}
-                                      <code className="font-mono">{String(hm.truncated)}</code>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
-                                      <span>
-                                        Per-agent capped:{' '}
-                                        <code className="font-mono text-[#cbd5e1]">
-                                          {String(Boolean(hm.entryTruncated))}
-                                        </code>
-                                      </span>
-                                      <span>·</span>
-                                      <span>
-                                        Aggregate capped:{' '}
-                                        <code className="font-mono text-[#cbd5e1]">
-                                          {String(Boolean(hm.aggregateTruncated))}
-                                        </code>
-                                      </span>
-                                    </div>
+                                      <div>
+                                        <span className="inline-flex items-center gap-1">
+                                          <span>Original characters:</span>
+                                          <InfoHelp topicId="originalHandoffChars" />
+                                        </span>{' '}
+                                        <code className="font-mono">{hm.originalCharacters}</code> ·
+                                        {hm.entryBoundedCharacters !== undefined &&
+                                        hm.entryBoundedCharacters !== null ? (
+                                          <>
+                                            {' '}
+                                            <span className="inline-flex items-center gap-1">
+                                              <span>After per-agent cap:</span>
+                                              <InfoHelp topicId="entryBoundedChars" />
+                                            </span>{' '}
+                                            <code className="font-mono">
+                                              {hm.entryBoundedCharacters}
+                                            </code>{' '}
+                                            ·
+                                          </>
+                                        ) : null}{' '}
+                                        <span className="inline-flex items-center gap-1">
+                                          <span>Passed handoff characters:</span>
+                                          <InfoHelp topicId="transmittedHandoffChars" />
+                                        </span>{' '}
+                                        <code className="font-mono">{hm.handoffCharacters}</code> ·
+                                        Truncated:{' '}
+                                        <code className="font-mono">{String(hm.truncated)}</code>
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
+                                        <span className="inline-flex items-center gap-1">
+                                          <span>Per-agent capped:</span>
+                                          <InfoHelp topicId="individualAggregateTruncation" />
+                                          <code className="font-mono text-[#cbd5e1]">
+                                            {String(Boolean(hm.entryTruncated))}
+                                          </code>
+                                        </span>
+                                        <span>·</span>
+                                        <span>
+                                          Aggregate capped:{' '}
+                                          <code className="font-mono text-[#cbd5e1]">
+                                            {String(Boolean(hm.aggregateTruncated))}
+                                          </code>
+                                        </span>
+                                      </div>
                                   </div>
                                 ) : null}
                               </div>
@@ -1581,7 +1615,10 @@ export function MultiAgentTeamsTab() {
                               Did not run because an earlier agent stopped execution.
                             </p>
                           </div>
-                          <StatusIndicator status="neutral" label="Not Executed" showDot={false} />
+                          <div className="flex items-center gap-1.5">
+                            <StatusIndicator status="neutral" label="Not Executed" showDot={false} />
+                            <InfoHelp topicId="unexecutedAgents" />
+                          </div>
                         </CardContent>
                       </Card>
                     ))}

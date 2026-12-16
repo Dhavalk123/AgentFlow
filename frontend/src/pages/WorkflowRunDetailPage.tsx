@@ -27,6 +27,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   JsonViewer,
   Modal,
   PageHeader,
@@ -210,7 +211,10 @@ export function WorkflowRunDetailPage() {
         <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[#94a3b8]">Run ID:</span>
+              <span className="inline-flex items-center gap-1 text-xs text-[#94a3b8]">
+                <span>Run ID:</span>
+                <InfoHelp topicId="runId" />
+              </span>
               <code className="font-mono text-xs text-[#f8fafc] break-all">{runId || '—'}</code>
               {statusInfo ? <StatusIndicator status={statusInfo.tone} label={statusInfo.label} /> : null}
               {cancelRequested && isActive ? (
@@ -310,17 +314,26 @@ export function WorkflowRunDetailPage() {
           {/* Metrics & Timestamps */}
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-3">
-              <div className="text-[#94a3b8]">Current Step</div>
+              <div className="flex items-center gap-1 text-[#94a3b8]">
+                <span>Current Step</span>
+                <InfoHelp topicId="currentStep" />
+              </div>
               <div className="mt-1 font-mono font-semibold text-[#f8fafc] truncate">
                 {run.currentNodeId ?? (isTerminal ? 'Finished' : 'Queued')}
               </div>
             </div>
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-3">
-              <div className="text-[#94a3b8]">Executed Steps</div>
+              <div className="flex items-center gap-1 text-[#94a3b8]">
+                <span>Executed Steps</span>
+                <InfoHelp topicId="executedSteps" />
+              </div>
               <div className="mt-1 font-mono font-semibold text-[#f8fafc]">{run.executedNodes}</div>
             </div>
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-3">
-              <div className="text-[#94a3b8]">Queue Wait Time</div>
+              <div className="flex items-center gap-1 text-[#94a3b8]">
+                <span>Queue Wait Time</span>
+                <InfoHelp topicId="queueWaitTime" />
+              </div>
               <div className="mt-1 font-mono font-semibold text-[#f8fafc]">
                 {run.queueWaitMs !== null && run.queueWaitMs !== undefined
                   ? formatDuration(run.queueWaitMs)
@@ -328,7 +341,10 @@ export function WorkflowRunDetailPage() {
               </div>
             </div>
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-3">
-              <div className="text-[#94a3b8]">Execution Duration</div>
+              <div className="flex items-center gap-1 text-[#94a3b8]">
+                <span>Execution Duration</span>
+                <InfoHelp topicId="executionDuration" />
+              </div>
               <div className="mt-1 font-mono font-semibold text-[#f8fafc]">
                 {run.durationMs !== null && run.durationMs !== undefined
                   ? formatDuration(run.durationMs)
@@ -336,14 +352,20 @@ export function WorkflowRunDetailPage() {
               </div>
             </div>
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-3">
-              <div className="text-[#94a3b8]">Knowledge Base</div>
+              <div className="flex items-center gap-1 text-[#94a3b8]">
+                <span>Knowledge Base</span>
+                <InfoHelp topicId="knowledgeBase" />
+              </div>
               <div className="mt-1 flex items-center gap-1 text-[#e2e8f0] truncate">
                 {run.knowledgeBaseId ? <Database className="h-3 w-3 shrink-0 text-[#818cf8]" /> : null}
                 <span className="truncate">{kbName ?? 'None'}</span>
               </div>
             </div>
             <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-3">
-              <div className="text-[#94a3b8]">Cited References</div>
+              <div className="flex items-center gap-1 text-[#94a3b8]">
+                <span>Cited References</span>
+                <InfoHelp topicId="citedSources" />
+              </div>
               <div className="mt-1 font-mono font-semibold text-[#f8fafc]">
                 {run.sourceReferences.length}
               </div>
@@ -411,7 +433,10 @@ export function WorkflowRunDetailPage() {
           <Card variant="elevated">
             <CardHeader>
               <div>
-                <CardTitle>Persisted Execution Timeline</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <span>Persisted Execution Timeline</span>
+                  <InfoHelp topicId="executionTrace" />
+                </CardTitle>
                 <CardDescription>
                   Ordered step records saved by the backend workflow engine (`GET
                   /api/workflows/runs/{'{runId}'}/steps`).
@@ -567,7 +592,10 @@ export function WorkflowRunDetailPage() {
             <Card variant="elevated">
               <CardHeader>
                 <div>
-                  <CardTitle>Final Output</CardTitle>
+                  <CardTitle className="flex items-center gap-2">
+                    <span>Final Output</span>
+                    <InfoHelp topicId="finalOutput" />
+                  </CardTitle>
                   <CardDescription>Resolved output returned by the terminal workflow step.</CardDescription>
                 </div>
                 <CopyButton

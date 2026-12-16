@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   Select,
   Skeleton,
@@ -157,7 +158,10 @@ export function PromptBuilderUtility({
       <Card variant="elevated">
         <CardHeader>
           <div>
-            <CardTitle>Prepare AI Instructions</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span>Prepare AI Instructions</span>
+              <InfoHelp topicId="workbenchPrompts" />
+            </CardTitle>
             <CardDescription>
               Select a registered backend prompt template, supply parameters, and render instructions
               without invoking Gemini.
@@ -212,6 +216,7 @@ export function PromptBuilderUtility({
             <form noValidate onSubmit={(e) => void handleRender(e)} className="space-y-4">
               <Select
                 label="Prompt Template"
+                helpTopicId="workbenchPrompts"
                 value={selectedId}
                 options={templates.map((t) => ({
                   value: t.id,

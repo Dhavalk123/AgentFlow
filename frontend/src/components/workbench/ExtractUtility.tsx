@@ -22,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   Select,
@@ -184,7 +185,10 @@ export function ExtractUtility({
     <div className="space-y-6">
       <Card variant="elevated">
         <CardHeader>
-          <CardTitle>Extract Information</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <span>Extract Information</span>
+            <InfoHelp topicId="workbenchExtract" />
+          </CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <WorkbenchExampleButton
               label="Insert NovaTech Example"
@@ -210,6 +214,7 @@ export function ExtractUtility({
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
             <Textarea
               label="Source Text"
+              helpTopicId="workbenchExtract"
               rows={4}
               value={text}
               disabled={mutation.isPending}
@@ -227,9 +232,12 @@ export function ExtractUtility({
             {/* Extraction Fields Schema */}
             <div className="space-y-3 rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-[#e2e8f0]">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+                <span>
                   Requested Fields ({fields.length} / {MAX_EXTRACT_FIELDS_COUNT})
-                </div>
+                </span>
+                <InfoHelp topicId="workbenchExtract" />
+              </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

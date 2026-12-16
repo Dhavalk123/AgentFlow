@@ -45,6 +45,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InfoHelp,
   Input,
   JsonViewer,
   LoadingSpinner,
@@ -215,6 +216,11 @@ export function SingleAgentTab() {
             <CardTitle className="flex items-center gap-2">
               <Bot className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
               <span>Single AI Agent Configuration</span>
+              <InfoHelp topicId="aiAgent" />
+              <InfoHelp
+                topicId="chatbotVsAgent"
+                ariaLabel="Learn the difference between a chatbot and an AI agent"
+              />
             </CardTitle>
             <CardDescription>
               Give one autonomous agent a task and an optional document knowledge base. The
@@ -229,6 +235,7 @@ export function SingleAgentTab() {
             <div className="space-y-2">
               <Textarea
                 label="Task Instruction"
+                helpTopicId="agentTask"
                 placeholder="Example: Read the available company policy documents and summarize the employee leave rules."
                 rows={4}
                 value={task}
@@ -268,6 +275,7 @@ export function SingleAgentTab() {
                 <div className="flex-1 min-w-0">
                   <Select
                     label="Documents Agent Can Access (Knowledge Base Scope)"
+                    helpTopicId="knowledgeBase"
                     placeholder="None — general tools only (no document access)"
                     value={selectedKbId}
                     options={kbSelectOptions}
@@ -334,6 +342,7 @@ export function SingleAgentTab() {
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#e2e8f0]">
                   <Wrench className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
                   <span>Tools Active for This Single-Agent Run</span>
+                  <InfoHelp topicId="toolRegistry" />
                 </div>
                 <span className="text-[11px] text-[#94a3b8]">
                   {selectedKbId
@@ -425,6 +434,7 @@ export function SingleAgentTab() {
                       max={MAX_AGENT_STEPS_LIMIT}
                       step={1}
                       label="Maximum Execution Steps (maxSteps)"
+                      helpTopicId="agentMaxSteps"
                       value={maxStepsInput}
                       disabled={runMutation.isPending}
                       error={validationErrors.maxSteps}
@@ -493,15 +503,18 @@ export function SingleAgentTab() {
                   </div>
                 </div>
 
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={handleStopWaiting}
-                  leftIcon={<Square className="h-3 w-3" />}
-                >
-                  Stop Waiting
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={handleStopWaiting}
+                    leftIcon={<Square className="h-3 w-3" />}
+                  >
+                    Stop Waiting
+                  </Button>
+                  <InfoHelp topicId="stopClientWait" />
+                </div>
               </div>
             ) : null}
 
@@ -666,19 +679,28 @@ export function SingleAgentTab() {
                     {/* Execution Metrics */}
                     <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Execution Steps</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Execution Steps</span>
+                          <InfoHelp topicId="agentMaxSteps" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {res.stepsExecuted} / {latestSnapshot.maxSteps}
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Tool Calls</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Tool Calls</span>
+                          <InfoHelp topicId="toolCallBudget" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {res.totalToolCalls} / {MAX_SINGLE_AGENT_TOOL_CALLS}
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Time Taken</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Time Taken</span>
+                          <InfoHelp topicId="agentDeadline" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {formatDuration(res.durationMs)}
                         </div>
@@ -690,7 +712,10 @@ export function SingleAgentTab() {
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Document Scope</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Document Scope</span>
+                          <InfoHelp topicId="knowledgeBase" />
+                        </div>
                         <div className="mt-0.5 text-xs text-[#e2e8f0] truncate">
                           {res.knowledgeBaseId
                             ? latestSnapshot.kbName ?? `${res.knowledgeBaseId.slice(0, 8)}…`
@@ -698,7 +723,10 @@ export function SingleAgentTab() {
                         </div>
                       </div>
                       <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Cited Sources</div>
+                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                          <span>Cited Sources</span>
+                          <InfoHelp topicId="citedSources" />
+                        </div>
                         <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
                           {res.sourceReferences.length}
                         </div>
@@ -729,8 +757,9 @@ export function SingleAgentTab() {
 
                 {/* Step-by-Step Tool Trace */}
                 <section aria-label="Step-by-step execution details" className="space-y-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
-                    Step-by-Step Execution Details ({res.trace.length})
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                    <span>Step-by-Step Execution Details ({res.trace.length})</span>
+                    <InfoHelp topicId="executionTrace" />
                   </h3>
                   <AgentTraceViewer trace={res.trace} />
                 </section>

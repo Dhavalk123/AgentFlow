@@ -31,6 +31,8 @@ export { Modal } from './Modal';
 export type { ModalProps } from './Modal';
 export { Tooltip } from './Tooltip';
 export type { TooltipProps } from './Tooltip';
+export { InfoHelp } from './InfoHelp';
+export type { InfoHelpProps } from './InfoHelp';
 export { CopyButton } from './CopyButton';
 export type { CopyButtonProps } from './CopyButton';
 export { JsonViewer } from './JsonViewer';

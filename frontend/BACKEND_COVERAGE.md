@@ -1,11 +1,11 @@
 # AgentFlow — Frontend-to-Backend Capability Coverage Checklist
 
-Last updated: **Module 14B (Evaluation, Concurrency Protection & Handoff Telemetry Fixed — Verified Complete)**
+Last updated: **Module 14B.1 (UI Simplification, Contextual Help & `/guide` User Education — Verified Complete)**
 
 ## Coverage Summary
 
 - **Backend Routers Audited**: 16 routers mounted in `backend/app/main.py`
-- **Canonical Public Endpoints**: **41** (`41 / 41` — **100%** with typed frontend wrappers, dedicated UI surfaces, automated tests, and live integration verification)
+- **Canonical Public Endpoints**: **41** (`41 / 41` — **100%** with typed frontend wrappers, dedicated UI surfaces, automated tests, live integration verification, and plain-language contextual help coverage)
   - `1` Public Health endpoint (`GET /api/health`)
   - `4` Public Authentication endpoints (`POST /api/auth/register`, `/login`, `/refresh`, `/logout`)
   - `36` Authenticated & User-Isolated endpoints (`GET /api/auth/me` + 35 workspace/AI/KB/agent/workflow/execution endpoints requiring Bearer JWT & active user verification; user-owned DB tables filter strictly by `user_id`)
@@ -58,3 +58,13 @@ Legend for **Integration Status**:
 | **Unified Execution History** | `GET` | `/api/executions` | Bearer JWT + `user_id` filter | `executionsApi.list` | `RecentActivityCard`, `ExecutionsPage` | 13B / 14A | **Live Verified** | Unit + Live + Browser | Filters unified `execution_records` + `workflow_runs` strictly to `current_user.id`. |
 | **Execution Statistics** | `GET` | `/api/executions/stats` | Bearer JWT + `user_id` filter | `executionsApi.stats` | `DashboardKpis`, `ExecutionAnalyticsCharts`, `ExecutionsPage` | 13B / 14A | **Live Verified** | Unit + Live + Browser | Aggregated KPIs scoped strictly to `current_user.id`. |
 | **Execution Details** | `GET` | `/api/executions/{execution_id}` | Bearer JWT + owner check (`404`) | `executionsApi.get` | `ExecutionDetailDrawer` | 13B / 14A | **Live Verified** | Unit + Live + Browser | Cross-user or legacy ID returns `404`. |
+
+---
+
+## UX & Contextual Help Layer (Module 14B.1)
+
+Added beginner-accessible educational UX across the workspace without removing or dumbing down backend capabilities:
+- **Centralized Registry (`frontend/src/lib/helpRegistry.ts`)**: `115` documented topics across `8` categories covering metrics, execution statuses, Knowledge Bases, chunking/RAG/similarity mechanics, single/multi-agent budgets & handoff truncation telemetry, all `6` workflow node types + dynamic `{{...}}` references, local presets vs persistent background runs, all `8` AI Workbench utilities, and `12` structured error classes.
+- **Accessible Portal Help Trigger (`frontend/src/components/ui/InfoHelp.tsx`)**: Hover/focus preview tooltip + click/tap rich `role="dialog"` popover with viewport collision clamping, `Escape`/outside-click dismissal, Router-safe navigation, and seamless `<Input>` / `<Textarea>` / `<Select>` label pairing (`138` active help attachment points verified across all pages).
+- **Offline Help & Guide Page (`frontend/src/pages/GuidePage.tsx` at `/guide`)**: 4-step Getting Started guide, 5 practical workflow examples, keyword + category filters, empty-search state, and `?topic=<id>` deep-link highlighting.
+- **12-Category Error Mapping (`frontend/src/lib/executionUtils.ts` & `FriendlyErrorCard.tsx`)**: User-friendly explanations for `401`, `403`, `413`, `422` (scanned PDF), `429` (rate & concurrency limits), `503`, timeouts, network errors, invalid workflows, missing references, and insufficient RAG context, each linking directly to its contextual help topic.
