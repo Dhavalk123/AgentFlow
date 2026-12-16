@@ -1,6 +1,6 @@
 # AgentFlow — Module 14 Readiness Checklist (Pre-Production Hardening & Backlog)
 
-Last updated: **Module 14A Completed** (`Authentication, Authorization, Multi-User Isolation & Security Hardening`)
+Last updated: **Module 14B Completed** (`AI Evaluation, Correctness, Reliability & Pre-Deployment Readiness`)
 
 ---
 
@@ -17,10 +17,21 @@ Last updated: **Module 14A Completed** (`Authentication, Authorization, Multi-Us
 
 ---
 
-## 2. Correctness & Integration Items Remaining
+## 2. Correctness & Reliability Items Resolved in Module 14B
 
-- **Multi-Agent Handoff `truncated` Flag Heuristic (`POST /api/agent-teams/run`)**:
-  - Backend sets `handoff.truncated = true` if any single prior agent's answer exceeds 900 raw characters, even when the combined formatted handoff stays within the 3,000-character aggregate budget. Frontend surfaces this transparently via `AgentTeams` handoff warnings.
+- **Multi-Agent Handoff Metadata Accuracy (`POST /api/agent-teams/run`) — RESOLVED**:
+  - `_build_handoff_context` (`backend/app/ai_core/agent_team_service.py`) now preserves true pre-entry `originalCharacters`, intermediate `entryBoundedCharacters`, final `handoffCharacters`, `entryTruncated`, and `aggregateTruncated` flags (`AgentTeamHandoffMetadataSchema`), eliminating equal-length reporting when per-entry truncation triggers without aggregate overflow. Updated `MultiAgentTeamsTab.tsx` removes the temporary workaround explanation.
+- **Concurrent AI Execution Protection (`backend/app/auth/concurrency.py`) — RESOLVED (Single-Process Scope)**:
+  - Added fail-fast per-user (`MAX_CONCURRENT_AI_PER_USER=3`) and global (`MAX_CONCURRENT_AI_GLOBAL=8`) active execution caps via `AIConcurrencyLimiter` on all expensive top-level AI/document routes, returning `429 AI_CONCURRENCY_LIMIT` / `429 SYSTEM_CONCURRENCY_LIMIT` with `Retry-After` and guaranteed `finally:` slot cleanup on error, timeout, or cancellation without blocking nested internal tool calls.
+- **Streaming Chunked Multipart Upload Cap (`backend/app/main.py`, `upload.py`) — RESOLVED**:
+  - Added `MAX_MULTIPART_BODY_BYTES` (`5 MB + 256 KB`) ASGI receive byte counting in `_SecurityHeadersAndBodyLimitMiddleware` and tightened non-file `max_part_size` (`64 KB`) so chunked uploads without `Content-Length` fail fast with `413 FILE_TOO_LARGE`.
+- **Lightweight Offline + Opt-In Live Evaluation Framework (`backend/eval/`) — RESOLVED**:
+  - Added reusable `backend/eval/` datasets, deterministic metrics (`accuracy`, `field_level_accuracy`, `Precision@K`, `Recall@K`, `MRR`, citation validity, latency summary), CLI runner (`python -m eval.runner --mode offline|live`), and `backend/EVALUATION.md` with zero unauthenticated eval endpoints exposed.
+
+---
+
+## 3. Remaining Known Limitations & Integration Notes
+
 - **Run Monitor Reload Loses Visual DAG Overlay (`GET /api/workflows/runs/{runId}`)**:
   - `workflow_runs` stores the definition snapshot in PostgreSQL, but `GET /api/workflows/runs/{runId}` does not expose a sanitized `workflowDefinition` in its response schema. Reloading `/workflows/runs/:runId` after session state clears falls back cleanly to the ordered step trace timeline instead of interactive DAG node status inspection.
 - **Chunking (`<= 2,000` chunks) vs Retrieval/RAG (`<= 50` chunks) Ceiling Mismatch**:
@@ -30,26 +41,31 @@ Last updated: **Module 14A Completed** (`Authentication, Authorization, Multi-Us
 
 ---
 
-## 3. Reliability & Operational Hardening (Module 14B+ Candidates)
+## 4. Module 14C — Production Deployment Readiness Checklist & Remaining Blockers
 
-- **Distributed Rate Limiting (Redis / Shared Store)**:
-  - Current `SlidingWindowRateLimiter` stores state in Python process memory (`SECURITY.md` documents single-worker boundary). Multi-worker/multi-instance deployments should back rate limiting with Redis.
-- **Account Management UI, Email Verification & Password Reset**:
-  - Self-service password change, account disablement UI, email verification tokens, and forgot-password recovery require transactional email delivery and were intentionally omitted rather than stubbed.
-- **Readiness vs Liveness Probes (`GET /api/health`)**:
-  - `/api/health` checks FastAPI HTTP reachability only. Adding a DB connectivity readiness probe (`SELECT 1`) remains helpful for load balancers.
-- **Multi-Worker Background Queue & Crash Recovery (`workflow_run_manager`)**:
-  - Background workflow execution uses an in-process asyncio manager (`max_concurrent=2`, `max_pending=20`); startup recovery (`recover_interrupted_runs`) reconciles interrupted rows cleanly for single-process runs.
-- **Vector Index Scaling for Larger Knowledge Bases**:
-  - Persistent KB semantic search uses exact `<=>` cosine distance on `vector(3072)`. Evaluate `halfvec` / reduced dimensions + HNSW index if chunk counts outgrow exact-scan budgets.
+### Explicit Public Deployment Blockers
+
+Before opening AgentFlow to untrusted public internet traffic, address these remaining blockers:
+
+1. **Open Public Registration Sharing One Gemini API Key**: `POST /api/auth/register` is open (IP rate-limited at `15/min`), and all authenticated users share one backend `GOOGLE_GENERATIVE_AI_API_KEY`. Deploy with **controlled demo access** first (proxy/network gate on `/api/auth/register` or pre-seeded demo accounts + strict Google AI Studio billing/quota caps).
+2. **Single-Process In-Memory Limiters & Queue (`workers=1` Constraint)**: `SlidingWindowRateLimiter`, `AIConcurrencyLimiter`, and `WorkflowRunManager` operate in local process memory. Running `uvicorn --workers > 1` without Redis/shared storage multiplies effective rate and concurrency limits per worker.
+3. **Production TLS & Environment Hardening**: Ensure HTTPS termination with `APP_ENV=production`, strong `JWT_SECRET` (`>= 32` chars), `COOKIE_SECURE=true`, explicit `https://` `CORS_ORIGINS`, explicit `ALLOWED_HOSTS`, and `EXPOSE_DOCS=false` (enforced fail-closed by `validate_security_settings`).
+4. **Database Readiness Check Absence**: `GET /api/health` confirms HTTP liveness only without verifying PostgreSQL (`SELECT 1`); orchestrators needing DB readiness gates must account for this or wait for a `/api/health/ready` endpoint.
+5. **Stateless Pre-Expiry Logout Window (`<= 15` min)**: Voluntary logout clears cookies and revokes the refresh session in PostgreSQL, while any already-issued JWT remains cryptographically valid until `ACCESS_TOKEN_EXPIRE_MINUTES` expires (`15` min default; disabled accounts are still rejected immediately via DB status checks).
+
+### Deployment Verification Steps
+
+- [ ] Set `APP_ENV=production`, cryptographically strong `JWT_SECRET` (`>= 32` chars), `EXPOSE_DOCS=false`, `COOKIE_SECURE=true`, explicit HTTPS `CORS_ORIGINS`, explicit `ALLOWED_HOSTS`, and HTTPS proxy configuration (`TRUST_PROXY_HEADERS` / `TRUSTED_PROXY_IPS`).
+- [ ] Enforce controlled demo signup / quota protection around `POST /api/auth/register` and configure Google AI Studio quota/spend alerts.
+- [ ] Apply database migrations `001`–`005` cleanly (`python -m app.db.migrate`) against production Neon PostgreSQL (`sslmode=require`) and assign any legacy unowned rows (`python -m app.db.assign_legacy_owner`).
+- [ ] Confirm single-process deployment limits (`workers=1` Uvicorn process unless upgrading `SlidingWindowRateLimiter`, `AIConcurrencyLimiter`, and `WorkflowRunManager` to Redis/external queue) and set `CONCURRENCY_LIMIT_ENABLED=true`, `MAX_CONCURRENT_AI_PER_USER`, `MAX_CONCURRENT_AI_GLOBAL` appropriately.
+- [ ] Verify automated backups, log redaction, and monitoring across PostgreSQL (`users`, `refresh_sessions`, `knowledge_bases`, `documents`, `document_chunks`, `workflow_runs`, `execution_records`).
 
 ---
 
-## 4. Optional Product & UX Enhancements
+## 5. Optional Future Enhancements (Post-Module 14)
 
-- **Persistent Server-Side Workflow & Agent Team CRUD**:
-  - Saved custom workflow and agent team presets are stored in browser `localStorage` (now namespaced per authenticated `user.id` as a convenience store); database-backed CRUD would enable cross-device sync and sharing.
-- **KB Chunk Browser & Original Document Metadata Download**
-- **LLM Parameter Overrides & Streaming (SSE / WebSocket)**
-- **Rename / Patch Knowledge Base (`PATCH /api/knowledge-bases/{id}`)**
-- **Prompt Template Authoring CRUD**
+- **Distributed Coordination (Redis)**: Cross-worker rate limiting, concurrency slots, and multi-worker background job queue.
+- **Account Management UI, Email Verification & Password Reset**
+- **Persistent Server-Side Workflow & Agent Team CRUD**
+- **Readiness Probe (`GET /api/health/ready`), Vector Index Scaling (`halfvec`/HNSW), KB Chunk Browser, SSE Streaming, KB Rename (`PATCH`) & Prompt Template CRUD**

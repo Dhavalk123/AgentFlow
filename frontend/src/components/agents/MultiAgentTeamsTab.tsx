@@ -1387,11 +1387,6 @@ export function MultiAgentTeamsTab() {
                       const isOpen = Boolean(expandedMembers[member.agentId]);
                       const handoffOpen = Boolean(expandedHandoffs[member.agentId]);
                       const hm = member.handoffMetadata;
-                      const showEqualLenNote =
-                        Boolean(hm?.truncated) &&
-                        hm !== null &&
-                        hm !== undefined &&
-                        hm.handoffCharacters === hm.originalCharacters;
 
                       return (
                         <Card key={member.agentId} variant="elevated">
@@ -1494,22 +1489,39 @@ export function MultiAgentTeamsTab() {
                                       <code className="font-mono">{member.agentId}</code>
                                     </div>
                                     <div>
-                                      Passed characters:{' '}
-                                      <code className="font-mono">{hm.handoffCharacters}</code> ·
-                                      Reported original characters:{' '}
+                                      Original characters:{' '}
                                       <code className="font-mono">{hm.originalCharacters}</code> ·
+                                      {hm.entryBoundedCharacters !== undefined &&
+                                      hm.entryBoundedCharacters !== null ? (
+                                        <>
+                                          {' '}
+                                          After per-agent cap:{' '}
+                                          <code className="font-mono">
+                                            {hm.entryBoundedCharacters}
+                                          </code>{' '}
+                                          ·
+                                        </>
+                                      ) : null}{' '}
+                                      Passed handoff characters:{' '}
+                                      <code className="font-mono">{hm.handoffCharacters}</code> ·
                                       Truncated:{' '}
                                       <code className="font-mono">{String(hm.truncated)}</code>
                                     </div>
-                                    {showEqualLenNote ? (
-                                      <p className="text-[#fcd34d]">
-                                        Note: Backend caps each agent entry at{' '}
-                                        {MAX_HANDOFF_ENTRY_CHARS} characters before computing
-                                        aggregate handoff length ({MAX_HANDOFF_CONTEXT_CHARS}{' '}
-                                        max), so <code>truncated=true</code> can coincide with equal
-                                        reported handoff/original character counts.
-                                      </p>
-                                    ) : null}
+                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
+                                      <span>
+                                        Per-agent capped:{' '}
+                                        <code className="font-mono text-[#cbd5e1]">
+                                          {String(Boolean(hm.entryTruncated))}
+                                        </code>
+                                      </span>
+                                      <span>·</span>
+                                      <span>
+                                        Aggregate capped:{' '}
+                                        <code className="font-mono text-[#cbd5e1]">
+                                          {String(Boolean(hm.aggregateTruncated))}
+                                        </code>
+                                      </span>
+                                    </div>
                                   </div>
                                 ) : null}
                               </div>

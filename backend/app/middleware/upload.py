@@ -82,13 +82,15 @@ async def extract_single_upload(request: Request) -> UploadedDocumentPayload:
         form = await request.form(
             max_files=2,
             max_fields=20,
-            max_part_size=MAX_FILE_SIZE_BYTES + 1024,
+            max_part_size=64 * 1024,
         )
+    except DocumentServiceError:
+        raise
     except Exception as exc:
         message = str(exc).lower()
         if "size" in message or "too large" in message:
             raise DocumentServiceError(
-                f"Uploaded file exceeds the {MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB size limit.",
+                f"Uploaded file or form field exceeds size limits (max {MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB per file).",
                 413,
                 "FILE_TOO_LARGE",
             ) from exc

@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
-from .ai_core.errors import ServiceError
+from .ai_core.errors import MultipartPayloadTooLargeError, ServiceError
 from .config.env import get_settings, validate_security_settings
 from .db.pool import close_db_pool
 from .engine.workflow_run_manager import workflow_run_manager
@@ -38,6 +38,7 @@ if sys.platform == "win32":
 logger = logging.getLogger(__name__)
 
 MAX_JSON_BODY_BYTES = 2 * 1024 * 1024  # 2 MB cap for non-multipart API requests
+MAX_MULTIPART_BODY_BYTES = 5 * 1024 * 1024 + 256 * 1024  # 5 MB file + bounded multipart framing
 
 
 class _SecurityHeadersAndBodyLimitMiddleware:
@@ -92,7 +93,56 @@ class _SecurityHeadersAndBodyLimitMiddleware:
             await send(message)
 
         is_multipart = "multipart/form-data" in content_type
-        if not is_multipart and content_length_raw is not None:
+        if is_multipart:
+            if content_length_raw is not None:
+                try:
+                    if int(content_length_raw.decode("latin-1")) > MAX_MULTIPART_BODY_BYTES:
+                        too_large = JSONResponse(
+                            status_code=413,
+                            content={
+                                "error": "Uploaded file exceeds the 5 MB size limit.",
+                                "code": "FILE_TOO_LARGE",
+                            },
+                        )
+                        await too_large(scope, receive, send_with_security_headers)
+                        return
+                except ValueError:
+                    pass
+
+            multipart_bytes_received = 0
+            response_started = False
+
+            async def send_multipart(message: Message) -> None:
+                nonlocal response_started
+                if message.get("type") == "http.response.start":
+                    response_started = True
+                await send_with_security_headers(message)
+
+            async def bounded_multipart_receive() -> Message:
+                nonlocal multipart_bytes_received
+                message = await receive()
+                if message.get("type") == "http.request":
+                    chunk = message.get("body") or b""
+                    multipart_bytes_received += len(chunk)
+                    if multipart_bytes_received > MAX_MULTIPART_BODY_BYTES:
+                        raise MultipartPayloadTooLargeError()
+                return message
+
+            try:
+                await self.app(scope, bounded_multipart_receive, send_multipart)
+            except MultipartPayloadTooLargeError:
+                if not response_started:
+                    too_large = JSONResponse(
+                        status_code=413,
+                        content={
+                            "error": "Uploaded file exceeds the 5 MB size limit.",
+                            "code": "FILE_TOO_LARGE",
+                        },
+                    )
+                    await too_large(scope, receive, send_with_security_headers)
+            return
+
+        if content_length_raw is not None:
             try:
                 if int(content_length_raw.decode("latin-1")) > MAX_JSON_BODY_BYTES:
                     too_large = JSONResponse(
@@ -106,10 +156,6 @@ class _SecurityHeadersAndBodyLimitMiddleware:
                     return
             except ValueError:
                 pass
-
-        if is_multipart:
-            await self.app(scope, receive, send_with_security_headers)
-            return
 
         method = str(scope.get("method") or "GET").upper()
         should_read_body = (

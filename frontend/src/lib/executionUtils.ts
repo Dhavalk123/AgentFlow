@@ -603,6 +603,30 @@ export function describeFriendlyBackendError(
     }
 
     if (error.status === 429) {
+      if (error.code === 'AI_CONCURRENCY_LIMIT') {
+        return {
+          title: `Too many concurrent AI tasks`,
+          friendlyMessage: `Your account already has the maximum number of active AI requests running for ${resourceLabel.toLowerCase()}. Wait for a running task to complete and retry.`,
+          technicalCode: error.code,
+          technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        };
+      }
+      if (error.code === 'SYSTEM_CONCURRENCY_LIMIT') {
+        return {
+          title: `Server AI capacity busy`,
+          friendlyMessage: `AgentFlow is currently handling peak concurrent AI executions across active sessions. Please retry in a few seconds.`,
+          technicalCode: error.code,
+          technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        };
+      }
+      if (error.code === 'RATE_LIMITED') {
+        return {
+          title: `Request rate limit reached`,
+          friendlyMessage: `Too many requests were submitted in a short period for ${resourceLabel.toLowerCase()}. Please wait briefly before retrying.`,
+          technicalCode: error.code,
+          technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        };
+      }
       return {
         title: `AI rate limit reached`,
         friendlyMessage: `Google Gemini quota or rate limits temporarily paused ${resourceLabel.toLowerCase()}. Please wait a moment before retrying.`,

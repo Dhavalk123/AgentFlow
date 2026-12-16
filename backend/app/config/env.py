@@ -21,6 +21,9 @@ DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 15
 DEFAULT_REFRESH_TOKEN_EXPIRE_DAYS = 7
 DEFAULT_AUTH_RATE_LIMIT_PER_MINUTE = 15
 DEFAULT_AI_RATE_LIMIT_PER_MINUTE = 30
+DEFAULT_CONCURRENCY_LIMIT_ENABLED = True
+DEFAULT_MAX_CONCURRENT_AI_PER_USER = 3
+DEFAULT_MAX_CONCURRENT_AI_GLOBAL = 8
 MIN_JWT_SECRET_LENGTH = 32
 
 # Per-process fallback used ONLY in non-production development/test runs when JWT_SECRET is omitted.
@@ -103,6 +106,9 @@ class Settings:
     rate_limit_enabled: bool
     auth_rate_limit_per_minute: int
     ai_rate_limit_per_minute: int
+    concurrency_limit_enabled: bool
+    max_concurrent_ai_per_user: int
+    max_concurrent_ai_global: int
 
     @property
     def is_production(self) -> bool:
@@ -237,6 +243,22 @@ def get_settings() -> Settings:
             DEFAULT_AI_RATE_LIMIT_PER_MINUTE,
             minimum=1,
             maximum=1_000,
+        ),
+        concurrency_limit_enabled=_parse_bool(
+            os.getenv("CONCURRENCY_LIMIT_ENABLED"),
+            DEFAULT_CONCURRENCY_LIMIT_ENABLED,
+        ),
+        max_concurrent_ai_per_user=_parse_int(
+            os.getenv("MAX_CONCURRENT_AI_PER_USER"),
+            DEFAULT_MAX_CONCURRENT_AI_PER_USER,
+            minimum=1,
+            maximum=100,
+        ),
+        max_concurrent_ai_global=_parse_int(
+            os.getenv("MAX_CONCURRENT_AI_GLOBAL"),
+            DEFAULT_MAX_CONCURRENT_AI_GLOBAL,
+            minimum=1,
+            maximum=500,
         ),
     )
 

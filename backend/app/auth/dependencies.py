@@ -1,8 +1,10 @@
+from collections.abc import AsyncIterator
 from typing import Annotated
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from ..ai_core.errors import AuthServiceError
 from ..config.env import get_settings
+from .concurrency import acquire_ai_concurrency_slot, ai_concurrency_limiter
 from .rate_limit import check_ai_rate_limit_for_user
 from .security import decode_access_token, verify_csrf_tokens
 from .service import (
@@ -55,10 +57,15 @@ CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 async def require_ai_rate_limited_user(
     request: Request,
     current_user: CurrentUser,
-) -> AuthenticatedUser:
-    """Authenticated active user dependency combined with per-user AI rate limiting."""
+) -> AsyncIterator[AuthenticatedUser]:
+    """Authenticated active user dependency combined with rate limiting and concurrency guard."""
     check_ai_rate_limit_for_user(request, current_user.id)
-    return current_user
+    acquired = acquire_ai_concurrency_slot(current_user.id)
+    try:
+        yield current_user
+    finally:
+        if acquired:
+            ai_concurrency_limiter.release(current_user.id)
 
 
 AIRateLimitedUser = Annotated[AuthenticatedUser, Depends(require_ai_rate_limited_user)]

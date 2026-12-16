@@ -1014,7 +1014,10 @@ class AgentTeamRunRequest(BaseModel):
 
 class AgentTeamHandoffMetadataSchema(BaseModel):
     truncated: bool
+    entryTruncated: bool = False
+    aggregateTruncated: bool = False
     handoffCharacters: int
+    entryBoundedCharacters: int | None = None
     originalCharacters: int
     includedAgentIds: list[str]
 

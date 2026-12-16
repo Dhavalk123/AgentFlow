@@ -1,0 +1,136 @@
+{
+  "datasetVersion": "1.1.0",
+  "generatedAt": "2026-12-15T05:45:44.643260+00:00",
+  "mode": "live",
+  "selectedCapabilities": [
+    "documents",
+    "extraction",
+    "rag",
+    "workflows"
+  ],
+  "liveBudget": {
+    "maxRequests": 8,
+    "usedRequests": 6
+  },
+  "summary": {
+    "totalCases": 4,
+    "passedCases": 4,
+    "failedCases": 0,
+    "passRate": 1.0,
+    "timeoutCount": 0,
+    "errorCount": 0,
+    "timeoutRate": 0.0,
+    "errorRate": 0.0
+  },
+  "overallLatency": {
+    "sampleCount": 4,
+    "avgMs": 5074.93,
+    "medianMs": 6345.74,
+    "p95Ms": 7595.65,
+    "status": "measured"
+  },
+  "sections": [
+    {
+      "capability": "documents",
+      "mode": "live",
+      "totalCases": 1,
+      "passedCases": 1,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 1,
+        "avgMs": 12.61,
+        "medianMs": 12.61,
+        "p95Ms": 12.61,
+        "status": "measured"
+      },
+      "cases": [
+        {
+          "id": "live-pdf-extract",
+          "passed": true,
+          "latencyMs": 12.61
+        }
+      ]
+    },
+    {
+      "capability": "extraction",
+      "mode": "live",
+      "totalCases": 1,
+      "passedCases": 1,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "meanFieldAccuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 1,
+        "avgMs": 5523.94,
+        "medianMs": 5523.94,
+        "p95Ms": 5523.94,
+        "status": "measured"
+      },
+      "cases": [
+        {
+          "id": "live-novatech-typed-extraction",
+          "passed": true,
+          "fieldAccuracy": 1.0,
+          "latencyMs": 5523.94
+        }
+      ]
+    },
+    {
+      "capability": "rag",
+      "mode": "live",
+      "totalCases": 1,
+      "passedCases": 1,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 1,
+        "avgMs": 7167.53,
+        "medianMs": 7167.53,
+        "p95Ms": 7167.53,
+        "status": "measured"
+      },
+      "cases": [
+        {
+          "id": "live-rag-multi-doc",
+          "passed": true,
+          "validCitationCount": 2,
+          "invalidCitationCount": 0,
+          "hallucinatedCitation": false,
+          "groundingStatusCorrect": true
+        }
+      ]
+    },
+    {
+      "capability": "workflows",
+      "mode": "live",
+      "totalCases": 1,
+      "passedCases": 1,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 1,
+        "avgMs": 7595.65,
+        "medianMs": 7595.65,
+        "p95Ms": 7595.65,
+        "status": "measured"
+      },
+      "cases": [
+        {
+          "id": "live-escalation-workflow",
+          "passed": true,
+          "route": "urgent_escalation"
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

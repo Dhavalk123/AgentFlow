@@ -394,7 +394,9 @@ def _build_handoff_context(
     if not completed_results:
         return None, None
 
+    untruncated_sections: list[str] = []
     raw_sections: list[tuple[str, str]] = []
+    entry_truncated = False
     for member in completed_results:
         agent_id = str(member["agentId"])
         agent_name = str(member["name"])
@@ -402,23 +404,29 @@ def _build_handoff_context(
         raw_answer = _SECRET_LEAK_RE.sub("[REDACTED]", str(member.get("answer") or ""))
         refs = [str(r) for r in (member.get("sourceReferences") or [])]
 
+        unbounded_body = _clean_text_preview(raw_answer, len(raw_answer) + 1)
         entry_body = _clean_text_preview(raw_answer, max_entry_chars)
+        if len(unbounded_body) > max_entry_chars:
+            entry_truncated = True
+
         ref_line = f"\nCited sources: {', '.join(refs)}" if refs else ""
+        untruncated_sections.append(
+            f"[{agent_name} ({agent_role}, id={agent_id})]\n{unbounded_body}{ref_line}"
+        )
         section = f"[{agent_name} ({agent_role}, id={agent_id})]\n{entry_body}{ref_line}"
         raw_sections.append((agent_id, section))
 
-    full_unbounded = "\n\n".join(sec for _, sec in raw_sections)
-    original_chars = len(full_unbounded)
-    truncated = any(
-        len(_SECRET_LEAK_RE.sub("[REDACTED]", str(m.get("answer") or "")).strip())
-        > max_entry_chars
-        for m in completed_results
-    )
+    original_chars = len("\n\n".join(untruncated_sections))
+    full_entry_bounded = "\n\n".join(sec for _, sec in raw_sections)
+    entry_bounded_chars = len(full_entry_bounded)
 
-    if original_chars <= max_total_chars:
-        return full_unbounded, {
-            "truncated": truncated,
-            "handoffCharacters": len(full_unbounded),
+    if entry_bounded_chars <= max_total_chars:
+        return full_entry_bounded, {
+            "truncated": entry_truncated,
+            "entryTruncated": entry_truncated,
+            "aggregateTruncated": False,
+            "handoffCharacters": entry_bounded_chars,
+            "entryBoundedCharacters": entry_bounded_chars,
             "originalCharacters": original_chars,
             "includedAgentIds": [aid for aid, _ in raw_sections],
         }
@@ -452,7 +460,10 @@ def _build_handoff_context(
 
     return rendered, {
         "truncated": True,
+        "entryTruncated": entry_truncated,
+        "aggregateTruncated": True,
         "handoffCharacters": len(rendered),
+        "entryBoundedCharacters": entry_bounded_chars,
         "originalCharacters": original_chars,
         "includedAgentIds": [aid for aid, _ in selected],
     }

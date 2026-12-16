@@ -1,6 +1,6 @@
 # AgentFlow — Frontend-to-Backend Capability Coverage Checklist
 
-Last updated: **Module 14A (Authenticated & User-Isolated — Verified Complete)**
+Last updated: **Module 14B (Evaluation, Concurrency Protection & Handoff Telemetry Fixed — Verified Complete)**
 
 ## Coverage Summary
 
@@ -46,7 +46,7 @@ Legend for **Integration Status**:
 | **Single-Agent Execution** | `POST` | `/api/agents/run` | Bearer JWT + AI rate limit + KB owner check | `agentsApi.run` | `SingleAgentTab` (`AgentsPage`) | 13D / 14A | **Live Verified** | Unit + Live + Browser | KB scope verified for `current_user.id` prior to Gemini call. |
 | **Multi-Agent Templates** | `GET` | `/api/agent-teams/templates` | Bearer JWT | `agentTeamsApi.listTemplates` | `MultiAgentTeamsTab` | 13D / 14A | **Live Verified** | Unit + Browser | Device-local presets isolated in `localStorage` by `user.id`. |
 | **Multi-Agent Validation** | `POST` | `/api/agent-teams/validate` | Bearer JWT | `agentTeamsApi.validate` | `MultiAgentTeamsTab` | 13D / 14A | **Live Verified** | Unit + Browser | Validates team schema + KB format. |
-| **Multi-Agent Execution** | `POST` | `/api/agent-teams/run` | Bearer JWT + AI rate limit + KB owner check | `agentTeamsApi.run` | `MultiAgentTeamsTab` | 13D / 14A | **Live Verified** | Unit + Live + Browser | Enforces team KB ownership across nested agents before LLM calls. |
+| **Multi-Agent Execution** | `POST` | `/api/agent-teams/run` | Bearer JWT + AI rate/concurrency limit + KB owner check | `agentTeamsApi.run` | `MultiAgentTeamsTab` | 13D / 14A / 14B | **Live Verified** | Unit + Component + Live | Enforces team KB ownership and distinguishes pre-entry `originalCharacters`, `entryBoundedCharacters`, `handoffCharacters`, `entryTruncated`, and `aggregateTruncated`. |
 | **Workflow Templates** | `GET` | `/api/workflows/templates` | Bearer JWT | `workflowsApi.listTemplates` | `WorkflowTemplatesTab` | 13E / 14A | **Live Verified** | Unit + Browser | Device-local presets isolated in `localStorage` by `user.id`. |
 | **Workflow Validation** | `POST` | `/api/workflows/validate` | Bearer JWT | `workflowsApi.validate` | `WorkflowStudioPage` | 13E / 14A | **Live Verified** | Unit + Browser | Blocks static/dynamic KB override tricks. |
 | **Sync Workflow Execution** | `POST` | `/api/workflows/run` | Bearer JWT + AI rate limit + KB owner check | `workflowsApi.runSync` | `WorkflowExecutionModal` | 13E / 14A | **Live Verified** | Unit + Live + Browser | Enforces `user_id` ownership and blocks runtime `knowledgeBaseId`/`userId` overrides (`400 AUTHORIZATION_SCOPE_OVERRIDE_FORBIDDEN`). |

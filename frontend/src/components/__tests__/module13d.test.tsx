@@ -469,7 +469,10 @@ describe('Module 13D Agents, Tools, and Teams Components', () => {
           handoffMetadata: {
             includedAgentIds: ['extractor'],
             handoffCharacters: 900,
-            originalCharacters: 900,
+            entryBoundedCharacters: 900,
+            originalCharacters: 1250,
+            entryTruncated: true,
+            aggregateTruncated: false,
             truncated: true,
           },
           error: null,
@@ -553,13 +556,16 @@ describe('Module 13D Agents, Tools, and Teams Components', () => {
       screen.getByText(/Did not run because an earlier agent stopped execution\./i),
     ).toBeInTheDocument();
 
-    // Expand handoff metadata inspector and verify backend quirk explanatory note
+    // Expand handoff metadata inspector and verify accurate pre- vs post-cap counts
     fireEvent.click(
       screen.getByRole('button', { name: /information passed from previous agents/i }),
     );
+    expect(screen.getByText('1250')).toBeInTheDocument();
+    expect(screen.getAllByText('900').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Per-agent capped:/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Backend caps each agent entry at 900 characters/i),
-    ).toBeInTheDocument();
+      screen.queryByText(/Backend caps each agent entry at 900 characters/i),
+    ).not.toBeInTheDocument();
 
     // Last executed agent auto-expands -> toggle collapse & expand cleanly
     const traceSection = screen.getByLabelText('Per-agent execution breakdown');

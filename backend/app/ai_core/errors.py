@@ -58,6 +58,13 @@ class DocumentServiceError(ServiceError):
     """Error raised during file upload validation, extraction, or size checks."""
 
 
+class MultipartPayloadTooLargeError(DocumentServiceError):
+    """Raised when a streaming multipart payload exceeds MAX_MULTIPART_BODY_BYTES."""
+
+    def __init__(self, message: str = "Uploaded file exceeds the 5 MB size limit.") -> None:
+        super().__init__(message, 413, "FILE_TOO_LARGE")
+
+
 class VectorServiceError(ServiceError):
     """Error raised for invalid vector shapes, non-finite values, or rank options."""
 

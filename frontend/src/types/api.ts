@@ -412,7 +412,10 @@ export interface AgentTeamRunRequest {
 
 export interface AgentTeamHandoffMetadataSchema {
   truncated: boolean;
+  entryTruncated?: boolean;
+  aggregateTruncated?: boolean;
   handoffCharacters: number;
+  entryBoundedCharacters?: number | null;
   originalCharacters: number;
   includedAgentIds: string[];
 }

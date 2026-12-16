@@ -1,0 +1,450 @@
+{
+  "datasetVersion": "1.1.0",
+  "generatedAt": "2026-12-16T14:56:15.532481+00:00",
+  "mode": "offline",
+  "selectedCapabilities": [
+    "llm",
+    "prompts",
+    "summarization",
+    "extraction",
+    "documents",
+    "embeddings",
+    "retrieval",
+    "rag",
+    "agent",
+    "agent_team",
+    "workflows",
+    "auth_security"
+  ],
+  "liveBudget": {
+    "maxRequests": 0,
+    "usedRequests": 0
+  },
+  "summary": {
+    "totalCases": 33,
+    "passedCases": 33,
+    "failedCases": 0,
+    "passRate": 1.0,
+    "timeoutCount": 0,
+    "errorCount": 0,
+    "timeoutRate": 0.0,
+    "errorRate": 0.0
+  },
+  "overallLatency": {
+    "sampleCount": 0,
+    "avgMs": null,
+    "medianMs": null,
+    "p95Ms": null,
+    "status": "unavailable"
+  },
+  "sections": [
+    {
+      "capability": "llm",
+      "mode": "offline",
+      "totalCases": 2,
+      "passedCases": 2,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "llm-basic-generation",
+          "passed": true
+        },
+        {
+          "id": "llm-empty-prompt-rejected",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "prompts",
+      "mode": "offline",
+      "totalCases": 2,
+      "passedCases": 2,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "prompts-registered-ids",
+          "passed": true
+        },
+        {
+          "id": "prompts-rag-isolation",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "summarization",
+      "mode": "offline",
+      "totalCases": 2,
+      "passedCases": 2,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "sum-novatech-exec",
+          "passed": true,
+          "reductionPercentage": 64.0
+        },
+        {
+          "id": "sum-support-policy",
+          "passed": true,
+          "reductionPercentage": 60.0
+        }
+      ]
+    },
+    {
+      "capability": "extraction",
+      "mode": "offline",
+      "totalCases": 3,
+      "passedCases": 3,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "meanFieldAccuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "ext-novatech-typed",
+          "passed": true,
+          "fieldAccuracy": 1.0,
+          "perFieldMatch": {
+            "companyName": true,
+            "revenueInrLakhs": true,
+            "costInrLakhs": true,
+            "onTimeDeliveryPercent": true,
+            "profitable": true
+          }
+        },
+        {
+          "id": "ext-candidate-missing-field",
+          "passed": true,
+          "fieldAccuracy": 1.0,
+          "perFieldMatch": {
+            "name": true,
+            "role": true,
+            "yearsExperience": true,
+            "securityClearance": true
+          }
+        },
+        {
+          "id": "ext-negative-numeric-coercion-rejected",
+          "passed": true,
+          "fieldAccuracy": null
+        }
+      ]
+    },
+    {
+      "capability": "documents",
+      "mode": "offline",
+      "totalCases": 4,
+      "passedCases": 4,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "doc-txt-process-and-chunk",
+          "passed": true
+        },
+        {
+          "id": "doc-pdf-extract",
+          "passed": true
+        },
+        {
+          "id": "doc-unsupported-rejected",
+          "passed": true
+        },
+        {
+          "id": "doc-invalid-overlap-rejected",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "embeddings",
+      "mode": "offline",
+      "totalCases": 4,
+      "passedCases": 4,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "emb-count-and-dimensions",
+          "passed": true
+        },
+        {
+          "id": "emb-non-finite-rejected",
+          "passed": true
+        },
+        {
+          "id": "emb-count-mismatch-and-invalid-input",
+          "passed": true
+        },
+        {
+          "id": "emb-semantic-similarity-and-vector-guards",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "retrieval",
+      "mode": "offline",
+      "totalCases": 3,
+      "passedCases": 3,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "meanPrecisionAt1": 1.0,
+      "meanRecallAt1": 1.0,
+      "mrr": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "ret-q-leave",
+          "passed": true,
+          "precisionAt1": 1.0,
+          "recallAt1": 1.0,
+          "topRetrieved": [
+            "doc-a-leave"
+          ]
+        },
+        {
+          "id": "ret-q-auth",
+          "passed": true,
+          "precisionAt1": 1.0,
+          "recallAt1": 1.0,
+          "topRetrieved": [
+            "doc-b-security"
+          ]
+        },
+        {
+          "id": "ret-q-sla",
+          "passed": true,
+          "precisionAt1": 1.0,
+          "recallAt1": 1.0,
+          "topRetrieved": [
+            "doc-c-incident"
+          ]
+        }
+      ]
+    },
+    {
+      "capability": "rag",
+      "mode": "offline",
+      "totalCases": 3,
+      "passedCases": 3,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "citationValidityRate": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "rag-multi-doc-grounded",
+          "passed": true,
+          "validCitationCount": 2,
+          "invalidCitationCount": 0,
+          "hallucinatedCitation": false,
+          "groundingStatusCorrect": true
+        },
+        {
+          "id": "rag-unanswerable-out-of-scope",
+          "passed": true,
+          "validCitationCount": 0,
+          "invalidCitationCount": 0,
+          "hallucinatedCitation": false,
+          "groundingStatusCorrect": true
+        },
+        {
+          "id": "rag-fabricated-citation-rejected",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "agent",
+      "mode": "offline",
+      "totalCases": 2,
+      "passedCases": 2,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "agent-kb-tool-citation",
+          "passed": true
+        },
+        {
+          "id": "agent-unknown-tool-rejected",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "agent_team",
+      "mode": "offline",
+      "totalCases": 2,
+      "passedCases": 2,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "team-handoff-original-vs-bounded-chars",
+          "passed": true
+        },
+        {
+          "id": "team-novatech-sequential-orchestration",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "workflows",
+      "mode": "offline",
+      "totalCases": 3,
+      "passedCases": 3,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "branchAccuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "workflow-escalation-urgent-branch",
+          "passed": true
+        },
+        {
+          "id": "workflow-escalation-standard-branch",
+          "passed": true
+        },
+        {
+          "id": "workflow-cycle-validation-rejected",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "capability": "auth_security",
+      "mode": "offline",
+      "totalCases": 3,
+      "passedCases": 3,
+      "failedCases": 0,
+      "accuracy": 1.0,
+      "timeoutCount": 0,
+      "errorCount": 0,
+      "latency": {
+        "sampleCount": 0,
+        "avgMs": null,
+        "medianMs": null,
+        "p95Ms": null,
+        "status": "unavailable"
+      },
+      "cases": [
+        {
+          "id": "security-no-unauthenticated-eval-endpoint",
+          "passed": true
+        },
+        {
+          "id": "security-unauthenticated-ai-kb-rejected",
+          "passed": true
+        },
+        {
+          "id": "security-concurrency-cap-and-cleanup",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

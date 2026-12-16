@@ -1,6 +1,6 @@
 # AgentFlow Security Architecture & Operations Guide
 
-Last updated: **Module 14A (Authentication, Authorization & Multi-User Isolation)**
+Last updated: **Module 14B (Reliability, Concurrency Protection & Evaluation Hardening)**
 
 ---
 
@@ -86,9 +86,11 @@ Every domain table and AI service isolates access strictly by `user_id` on the s
 - **IP & Host Validation**:
   - `extract_client_ip` uses the direct peer socket address by default and honors `X-Forwarded-For` only when `TRUST_PROXY_HEADERS=true` AND the peer IP is in `TRUSTED_PROXY_IPS`.
   - `TrustedHostMiddleware` validates `Host` headers against `ALLOWED_HOSTS`.
-- **Payload, Streaming & Concurrency Controls (`backend/app/main.py`, `workflow_run_manager.py`)**:
-  - Non-multipart API bodies exceeding `2 MB` (`2 * 1024 * 1024` bytes) are rejected with `413 PAYLOAD_TOO_LARGE` via both `Content-Length` pre-checks and streaming ASGI `receive` byte counting (blocking chunked requests that omit `Content-Length`). Multipart upload routes enforce `<= 5 MB` streaming file limits and bounded part/field counts (`max_files=2`, `max_fields=20`).
-  - Background workflow execution (`WorkflowRunManager`) is globally bounded at `max_concurrent=2` workers and `max_pending=20` queued runs per backend process; synchronous AI/document routes rely on per-user `AI_RATE_LIMIT_PER_MINUTE`, async deadlines, and SDK timeouts without a separate per-user concurrent-flight semaphore.
+- **Payload, Streaming & Concurrency Controls (`backend/app/main.py`, `backend/app/auth/concurrency.py`, `workflow_run_manager.py`)**:
+  - Non-multipart API bodies exceeding `2 MB` (`2 * 1024 * 1024` bytes) are rejected with `413 PAYLOAD_TOO_LARGE` via both `Content-Length` pre-checks and streaming ASGI `receive` byte counting (blocking chunked requests that omit `Content-Length`).
+  - Multipart upload routes enforce `<= 5 MB` streaming file limits (`MAX_MULTIPART_BODY_BYTES = 5 MB + 256 KB` ASGI receive stream guard catching chunked uploads without `Content-Length` using `413 FILE_TOO_LARGE`), `max_part_size = 64 KB` per non-file form field, and bounded part/field counts (`max_files=2`, `max_fields=20`).
+  - Synchronous AI and document ingestion endpoints share an in-process `AIConcurrencyLimiter` enforced at the FastAPI dependency boundary (`require_ai_rate_limited_user`), failing fast with `429 AI_CONCURRENCY_LIMIT` or `429 SYSTEM_CONCURRENCY_LIMIT` + `Retry-After` headers. Default caps: `MAX_CONCURRENT_AI_PER_USER=3`, `MAX_CONCURRENT_AI_GLOBAL=8` (configurable via `CONCURRENCY_LIMIT_ENABLED`, `MAX_CONCURRENT_AI_PER_USER`, `MAX_CONCURRENT_AI_GLOBAL`). Keys are removed cleanly in `finally:` upon success, failure, timeout, or client disconnect (`asyncio.CancelledError`) so internal tracking cannot grow unboundedly and nested tool/agent calls inside a single top-level execution never re-acquire slots or self-deadlock.
+  - Background workflow submission (`POST /api/workflows/runs`) acquires an HTTP concurrency slot only while validating and enqueuing the job, and releases that slot immediately upon returning HTTP `202`. Actual background workflow execution runs inside `WorkflowRunManager`'s dedicated bounded worker pool (`max_concurrent=2` active workers, `max_pending=20` queued runs per process), and internal tool/agent/team calls inside a workflow never re-acquire HTTP concurrency slots (preventing nested acquisition deadlocks). Peak concurrent AI load per process is therefore `MAX_CONCURRENT_AI_GLOBAL (8 sync) + WorkflowRunManager.max_concurrent (2 background) = 10` globally and up to `MAX_CONCURRENT_AI_PER_USER (3 sync) + 2 background = 5` for one account.
   - Responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cache-Control: no-store` on `/api/auth/*`, and `Strict-Transport-Security` when `APP_ENV=production`.
   - CORS allows explicit origins from `CORS_ORIGINS` (wildcard `*` rejected when credentials are enabled).
   - `/docs`, `/redoc`, and `/openapi.json` are disabled when `EXPOSE_DOCS=false` (default when `APP_ENV=production`).
@@ -113,7 +115,10 @@ Set the following before setting `APP_ENV=production` (startup calls `validate_s
 
 ## 7. Current Scope Boundaries / Known Limitations
 
-- Single-process in-memory sliding-window rate limiter (not shared across multiple Uvicorn processes) and no separate per-user simultaneous AI concurrency semaphore outside the global background run queue (`max_concurrent=2, max_pending=20`).
+- Single-process in-memory sliding-window rate limiter and in-memory `AIConcurrencyLimiter` (`per_user=3, global=8`, plus background `WorkflowRunManager` `max_concurrent=2, max_pending=20`) are not synchronized across multiple Uvicorn worker processes or distributed instances; deploy Redis-backed coordination before horizontal multi-worker scaling.
+- **Initial Registration Exposure & Gemini Quota Protection Policy**:
+  - Public self-registration (`POST /api/auth/register`) is enabled in code with IP sliding-window throttling (`AUTH_RATE_LIMIT_PER_MINUTE=15`) and Argon2id password validation, sharing a single backend `GOOGLE_GENERATIVE_AI_API_KEY` across all registered accounts.
+  - **Recommended initial deployment policy**: Prefer **controlled demo access** rather than unrestricted internet-wide public signup (e.g., gate `/api/auth/register` behind a reverse-proxy allowlist/basic-auth or deploy pre-seeded demo credentials and disable/block open signup until per-account Gemini quota attribution, billing alerts, or invite codes are introduced). Never expose open signup on a shared free-tier Gemini key without strict provider spend limits.
 - Stateless JWT access tokens remain valid until expiry (`<= 15` minutes default) after voluntary logout (unlike disabled accounts, which are blocked immediately on every request via PostgreSQL `users.status`).
-- No email verification, password reset via email, or user account management UI yet (documented as future Module 14B items).
+- No email verification, password reset via email, or user account management UI is included yet (documented in `frontend/MODULE14_CHECKLIST.md`).
 - Device-local browser presets stay on the client machine only and are not synced server-side.
