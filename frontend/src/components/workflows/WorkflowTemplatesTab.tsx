@@ -54,8 +54,10 @@ export function WorkflowTemplatesTab({
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
-              <span>Backend Workflow Templates</span>
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span>Workflow Templates</span>
               <InfoHelp topicId="workflowTemplates" />
               {templatesQuery.data ? (
                 <StatusIndicator
@@ -66,8 +68,8 @@ export function WorkflowTemplatesTab({
               ) : null}
             </CardTitle>
             <CardDescription>
-              Live starter workflows fetched from the FastAPI backend. Loading a template populates
-              the visual canvas without executing it.
+              Ready-to-use starter workflows loaded from the server. Loading a template populates
+              the visual canvas without running it.
             </CardDescription>
           </div>
 
@@ -120,7 +122,7 @@ export function WorkflowTemplatesTab({
                   <Card key={tpl.id} variant="elevated" className="flex flex-col justify-between">
                     <CardContent className="p-4 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-[#f8fafc]">{tpl.title}</h3>
+                        <h3 className="text-sm font-semibold text-[#1E293B]">{tpl.title}</h3>
                         {tpl.requiresKnowledgeBase ? (
                           <StatusIndicator status="accent" label="Needs KB" showDot={false} />
                         ) : (
@@ -128,17 +130,17 @@ export function WorkflowTemplatesTab({
                         )}
                       </div>
 
-                      <p className="text-xs text-[#94a3b8] leading-relaxed">{tpl.description}</p>
+                      <p className="text-xs text-[#64748B] leading-relaxed">{tpl.description}</p>
 
                       <div className="flex flex-wrap gap-1.5 text-[11px]">
-                        <span className="rounded bg-[#0f172a] border border-[rgba(148,163,184,0.18)] px-2 py-0.5 font-mono text-[#cbd5e1]">
+                        <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[#334155]">
                           {tpl.definition.nodes.length} steps
                         </span>
-                        <span className="rounded bg-[#0f172a] border border-[rgba(148,163,184,0.18)] px-2 py-0.5 font-mono text-[#cbd5e1]">
+                        <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[#334155]">
                           {tpl.definition.edges.length} links
                         </span>
                         {summary.hasCondition ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-[rgba(167,139,250,0.12)] border border-[rgba(167,139,250,0.28)] px-2 py-0.5 text-[#ddd6fe]">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#EDE9FE] border border-[#DDD6FE] px-2 py-0.5 font-medium text-[#5145CD]">
                             <GitBranch className="h-3 w-3" />
                             Branching
                           </span>
@@ -146,9 +148,9 @@ export function WorkflowTemplatesTab({
                       </div>
 
                       <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-[#cbd5e1]">
+                        <div className="text-[11px] font-medium text-[#334155]">
                           Required Inputs:{' '}
-                          <code className="font-mono text-[#7dd3fc]">
+                          <code className="font-mono text-[#0284C7]">
                             {tpl.requiredInputs.length > 0 ? tpl.requiredInputs.join(', ') : 'None'}
                           </code>
                         </div>
@@ -163,7 +165,7 @@ export function WorkflowTemplatesTab({
                                 {node.label || node.id}
                               </span>
                               {i < tpl.definition.nodes.length - 1 ? (
-                                <ArrowRight className="h-3 w-3 text-[#64748b]" />
+                                <ArrowRight className="h-3 w-3 text-[#64748B]" />
                               ) : null}
                             </span>
                           ))}
@@ -195,13 +197,14 @@ export function WorkflowTemplatesTab({
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-[#f59e0b]" aria-hidden="true" />
-              <span>Flagship Example Workflows (Frontend Presets)</span>
-              <InfoHelp topicId="workflowTemplates" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#FFEDD5] text-[#D97706]">
+                <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span>Example AI Workflows</span>
             </CardTitle>
             <CardDescription>
               Multi-pattern starter demonstrations showing conditional routing and embedded
-              multi-agent teams. Validated against the backend before running and never auto-executed.
+              multi-agent teams. Validated on the server before running and never auto-executed.
             </CardDescription>
           </div>
         </CardHeader>
@@ -215,14 +218,14 @@ export function WorkflowTemplatesTab({
                   <CardContent className="p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-1">
-                        <span className="inline-block rounded bg-[rgba(245,158,11,0.12)] border border-[rgba(245,158,11,0.3)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#fcd34d]">
+                        <span className="inline-block rounded-md bg-[#FFEDD5] border border-[#FED7AA] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9A3412]">
                           {demo.badgeLabel}
                         </span>
-                        <h3 className="text-sm font-semibold text-[#f8fafc]">{demo.title}</h3>
+                        <h3 className="text-sm font-semibold text-[#1E293B]">{demo.title}</h3>
                       </div>
 
                       {demo.requiresKnowledgeBase ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(129,140,248,0.35)] bg-[rgba(129,140,248,0.12)] px-2.5 py-0.5 text-[11px] text-[#c7d2fe]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EDE9FE] px-2.5 py-0.5 text-[11px] font-medium text-[#5145CD]">
                           <Database className="h-3 w-3" aria-hidden="true" />
                           Needs KB
                         </span>
@@ -231,24 +234,24 @@ export function WorkflowTemplatesTab({
                       )}
                     </div>
 
-                    <p className="text-xs text-[#94a3b8] leading-relaxed">{demo.summary}</p>
+                    <p className="text-xs text-[#64748B] leading-relaxed">{demo.summary}</p>
 
-                    <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0b1120] px-3 py-2 text-[11px] text-[#cbd5e1]">
-                      <span className="text-[#94a3b8]">Use case: </span>
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#334155]">
+                      <span className="font-medium text-[#64748B]">Use case: </span>
                       {demo.useCase}
                     </div>
 
                     <div className="flex flex-wrap gap-1.5 text-[11px]">
-                      <span className="rounded bg-[#0f172a] border border-[rgba(148,163,184,0.18)] px-2 py-0.5 font-mono text-[#cbd5e1]">
+                      <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[#334155]">
                         {demo.definition.nodes.length} steps · {demo.definition.edges.length} links
                       </span>
                       {summary.agentCount > 0 ? (
-                        <span className="rounded bg-[rgba(245,158,11,0.12)] border border-[rgba(245,158,11,0.3)] px-2 py-0.5 text-[#fcd34d]">
+                        <span className="rounded-md bg-[#FFEDD5] border border-[#FED7AA] px-2 py-0.5 font-medium text-[#9A3412]">
                           {summary.agentCount} AI agent
                         </span>
                       ) : null}
                       {summary.teamCount > 0 ? (
-                        <span className="rounded bg-[rgba(236,72,153,0.12)] border border-[rgba(236,72,153,0.3)] px-2 py-0.5 text-[#f9a8d4]">
+                        <span className="rounded-md bg-[#FFE4E6] border border-[#FECDD3] px-2 py-0.5 font-medium text-[#BE123C]">
                           {summary.teamCount} multi-agent team
                         </span>
                       ) : null}

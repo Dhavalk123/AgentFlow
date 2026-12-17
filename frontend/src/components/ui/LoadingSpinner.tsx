@@ -22,9 +22,9 @@ export function LoadingSpinner({
     <span
       role="status"
       aria-label={label}
-      className={cn('inline-flex items-center gap-2 text-[#94a3b8]', className)}
+      className={cn('inline-flex items-center gap-2 text-[#64748B]', className)}
     >
-      <Loader2 className={cn('animate-spin text-[#818cf8]', SIZE_MAP[size])} aria-hidden="true" />
+      <Loader2 className={cn('animate-spin text-[#635BDB]', SIZE_MAP[size])} aria-hidden="true" />
       <span className="sr-only">{label}</span>
     </span>
   );

@@ -37,8 +37,12 @@ export interface PlaygroundTransferPayload {
 
 export function PlaygroundUtility({
   incomingTransfer,
+  onTransferToSummarize,
+  onTransferToExtract,
 }: {
   incomingTransfer: PlaygroundTransferPayload | null;
+  onTransferToSummarize?: (text: string) => void;
+  onTransferToExtract?: (text: string) => void;
 }) {
   const mutation = useGenerateText();
   const abortRef = useRef<AbortController | null>(null);
@@ -167,22 +171,22 @@ export function PlaygroundUtility({
               }}
             />
 
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <button
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((p) => !p)}
-                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#cbd5e1] hover:text-white cursor-pointer"
+                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                   <span>Advanced Instructions &amp; Server Configuration</span>
                 </span>
-                <span className="text-[11px] text-[#64748b]">{showAdvanced ? 'Hide' : 'Show'}</span>
+                <span className="text-[11px] text-[#64748B]">{showAdvanced ? 'Hide' : 'Show'}</span>
               </button>
 
               {showAdvanced ? (
-                <div className="border-t border-[rgba(148,163,184,0.12)] p-4 space-y-3">
+                <div className="border-t border-[#E2E8F0] p-4 space-y-3">
                   <Textarea
                     label="System Instruction (Optional)"
                     helpTopicId="agentInstructions"
@@ -236,7 +240,31 @@ export function PlaygroundUtility({
           title="Generated AI Response"
           subtitle={`Submitted prompt (${latestSnapshot.prompt.length.toLocaleString()} chars)`}
           trackedInHistory
-          actions={<CopyButton value={latestSnapshot.response.text} label="Copy Response" />}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton value={latestSnapshot.response.text} label="Copy Response" />
+              {onTransferToSummarize ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onTransferToSummarize(latestSnapshot.response.text)}
+                >
+                  Summarize
+                </Button>
+              ) : null}
+              {onTransferToExtract ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onTransferToExtract(latestSnapshot.response.text)}
+                >
+                  Extract Info
+                </Button>
+              ) : null}
+            </div>
+          }
         >
           <WorkbenchMetricsGrid
             durationMs={latestSnapshot.durationMs}
@@ -249,7 +277,7 @@ export function PlaygroundUtility({
             ]}
           />
 
-          <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-4">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <SafeFormattedText text={latestSnapshot.response.text} />
           </div>
 

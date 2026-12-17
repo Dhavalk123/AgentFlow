@@ -174,7 +174,7 @@ export function PromptBuilderUtility({
                 variant="secondary"
                 size="sm"
                 onClick={fillExample}
-                leftIcon={<Sparkles className="h-3.5 w-3.5 text-[#818cf8]" />}
+                leftIcon={<Sparkles className="h-3.5 w-3.5 text-[#635BDB]" />}
               >
                 Fill Example Variables
               </Button>
@@ -227,8 +227,8 @@ export function PromptBuilderUtility({
               />
 
               {selectedTemplate ? (
-                <div className="space-y-3 rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-4">
-                  <div className="text-xs font-semibold text-[#e2e8f0]">Template Variables</div>
+                <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <div className="text-xs font-semibold text-[#1E293B]">Template Variables</div>
                   {selectedTemplate.parameters.map((param) => {
                     const val = paramValues[param.name] ?? '';
                     const err = paramErrors[param.name];
@@ -346,23 +346,23 @@ export function PromptBuilderUtility({
           }
         >
           {rendered.systemInstruction ? (
-            <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3.5 space-y-2">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#c7d2fe]">System Instructions</span>
+                <span className="text-xs font-semibold text-[#4338CA]">System Instructions</span>
                 <CopyButton value={rendered.systemInstruction} label="Copy System" />
               </div>
-              <pre className="whitespace-pre-wrap font-mono text-xs text-[#e2e8f0] leading-relaxed">
+              <pre className="whitespace-pre-wrap font-mono text-xs text-[#334155] leading-relaxed">
                 {rendered.systemInstruction}
               </pre>
             </div>
           ) : null}
 
-          <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3.5 space-y-2">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#6ee7b7]">Rendered User Prompt</span>
+              <span className="text-xs font-semibold text-[#047857]">Rendered User Prompt</span>
               <CopyButton value={rendered.prompt} label="Copy Prompt" />
             </div>
-            <pre className="whitespace-pre-wrap font-mono text-xs text-[#e2e8f0] leading-relaxed">
+            <pre className="whitespace-pre-wrap font-mono text-xs text-[#334155] leading-relaxed">
               {rendered.prompt}
             </pre>
           </div>

@@ -9,6 +9,10 @@ import { workflowsApi } from '../../api/modules/workflows';
 import { ZERO_UUID_SENTINEL } from '../../lib/agentUtils';
 import { queryKeys } from '../../lib/queryKeys';
 import { clearWorkflowSessionSnapshots } from '../../lib/workflowSessionStore';
+import {
+  clearWorkflowDrafts,
+  clearWorkflowTransfers,
+} from '../../lib/workflowTransferStore';
 import { WorkflowRunDetailPage } from '../../pages/WorkflowRunDetailPage';
 import { WorkflowStudioPage } from '../../pages/WorkflowStudioPage';
 import type {
@@ -137,9 +141,13 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
   beforeEach(() => {
     window.localStorage.clear();
     clearWorkflowSessionSnapshots();
+    clearWorkflowDrafts();
+    clearWorkflowTransfers();
   });
 
   afterEach(() => {
+    clearWorkflowDrafts();
+    clearWorkflowTransfers();
     vi.restoreAllMocks();
   });
 
@@ -605,8 +613,8 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       expect(screen.getByText('Daily Digest')).toBeInTheDocument();
     });
 
-    // Server status filter triggers new query param
-    fireEvent.change(screen.getByLabelText(/server status filter/i), {
+    // Outcome status filter triggers new query param
+    fireEvent.change(screen.getByLabelText(/outcome status filter/i), {
       target: { value: 'failed' },
     });
     await waitFor(() => {

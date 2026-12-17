@@ -17,7 +17,7 @@ export function Skeleton({ rounded = 'md', className, ...props }: SkeletonProps)
     <div
       aria-hidden="true"
       className={cn(
-        'animate-pulse bg-[rgba(148,163,184,0.12)]',
+        'motion-safe:animate-pulse bg-[#E2E8F0]/75',
         ROUNDED_MAP[rounded],
         className,
       )}

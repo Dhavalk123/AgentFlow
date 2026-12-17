@@ -112,7 +112,7 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
   return (
     <div className="space-y-6">
       {documentCount === 0 ? (
-        <div className="rounded-lg border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.08)] px-4 py-3 text-xs text-[#fde68a]">
+        <div className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 px-4 py-3 text-xs text-[#9A3412]">
           This knowledge base has 0 indexed documents. Searches will return empty results until you
           upload a PDF or TXT document in the Documents tab.
         </div>
@@ -122,13 +122,15 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Search className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Smart Document Search</span>
               <InfoHelp topicId="semanticSearch" />
             </CardTitle>
             <CardDescription>
-              Find matching text segments by meaning (exact pgvector cosine similarity search).
-              Runs only when you submit.
+              Find matching document segments by meaning using semantic vector search. Runs only
+              when you submit.
             </CardDescription>
           </div>
         </CardHeader>
@@ -151,30 +153,30 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
               }}
             />
 
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <button
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#cbd5e1] hover:text-[#f8fafc] cursor-pointer"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                   <span>Advanced Search Settings</span>
-                  <span className="font-mono text-[11px] text-[#64748b]">
-                    (topK: {topKInput || DEFAULT_TOP_K}
-                    {minScoreInput.trim() ? `, minScore: ${minScoreInput.trim()}` : ''})
+                  <span className="font-mono text-[11px] text-[#64748B]">
+                    (Max {topKInput || DEFAULT_TOP_K} results
+                    {minScoreInput.trim() ? `, min relevance ${minScoreInput.trim()}` : ''})
                   </span>
                 </span>
                 {showAdvanced ? (
-                  <ChevronDown className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 ) : (
-                  <ChevronRight className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                  <ChevronRight className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 )}
               </button>
 
               {showAdvanced ? (
-                <div className="border-t border-[rgba(148,163,184,0.12)] p-4 grid gap-4 sm:grid-cols-2">
+                <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] rounded-b-xl p-4 grid gap-4 sm:grid-cols-2">
                   <Input
                     type="number"
                     min={1}
@@ -210,7 +212,7 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
             {searchMutation.isPending ? (
               <div
                 role="status"
-                className="flex items-center gap-2.5 rounded-lg border border-[rgba(56,189,248,0.28)] bg-[rgba(56,189,248,0.08)] px-3.5 py-2.5 text-xs text-[#bae6fd]"
+                className="flex items-center gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#DBEAFE]/65 px-3.5 py-2.5 text-xs text-[#1E40AF]"
               >
                 <LoadingSpinner size="sm" label="Searching knowledge base" />
                 <span>Generating query representation and searching stored segments…</span>
@@ -242,20 +244,20 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
       {/* Search Results */}
       {result && result.knowledgeBaseId === kbId ? (
         <div className="space-y-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] px-4 py-3 text-xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex flex-wrap items-center gap-3">
               <span>
-                <strong className="font-mono text-[#f8fafc]">{result.totalResults}</strong>{' '}
+                <strong className="font-mono text-[#1E293B]">{result.totalResults}</strong>{' '}
                 matching {result.totalResults === 1 ? 'segment' : 'segments'}
               </span>
-              <span className="text-[#64748b]">·</span>
-              <span className="text-[#94a3b8]">
-                Model: <code className="font-mono text-[#cbd5e1]">{result.model}</code> (
+              <span className="text-[#CBD5E1]">·</span>
+              <span className="text-[#64748B]">
+                Model: <code className="font-mono text-[#334155]">{result.model}</code> (
                 {result.dimensions}d)
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#64748B]">
               <span>Cosine similarity (-1 to 1)</span>
               <InfoHelp topicId="similarityScore" ariaLabel="About cosine similarity scores" />
             </span>
@@ -279,17 +281,17 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="rounded bg-[#0f172a] border border-[rgba(148,163,184,0.2)] px-1.5 py-0.5 font-mono text-[11px] text-[#94a3b8]">
+                            <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[11px] text-[#475569]">
                               #{idx + 1}
                             </span>
-                            <span className="font-semibold text-[#f8fafc] break-all">
+                            <span className="font-semibold text-[#1E293B] break-all">
                               {item.filename}
                             </span>
-                            <span className="font-mono text-[11px] text-[#94a3b8]">
+                            <span className="font-mono text-[11px] text-[#64748B]">
                               Segment #{item.chunkIndex}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#64748b] font-mono">
+                          <div className="text-[11px] text-[#64748B] font-mono">
                             Offsets {item.startIndex}–{item.endIndex} ({item.characterCount} chars)
                           </div>
                         </div>
@@ -309,11 +311,11 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
                         </div>
                       </div>
 
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0b1120] p-3 text-xs text-[#e2e8f0] whitespace-pre-wrap break-words leading-relaxed">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#1E293B] whitespace-pre-wrap break-words leading-relaxed">
                         {item.text}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94a3b8]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
                           <span>Doc: {item.documentId.slice(0, 8)}…</span>
                           <span>Chunk: {item.chunkId.slice(0, 8)}…</span>
@@ -328,7 +330,7 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
                             }))
                           }
                           aria-expanded={isExpanded}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                         >
                           {isExpanded ? (
                             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />

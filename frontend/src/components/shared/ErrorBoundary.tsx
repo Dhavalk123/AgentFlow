@@ -36,17 +36,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0b1120] text-[#e2e8f0] flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-xl border border-[rgba(244,63,94,0.3)] bg-[#0f172a] p-6 space-y-4">
+        <div className="min-h-screen bg-[#F6F7FB] text-[#1E293B] flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl border border-[#FECDD3] bg-[#FFFFFF] p-6 space-y-4 shadow-xl">
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(244,63,94,0.14)] text-[#f43f5e]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFE4E6] text-[#E11D48]">
                 <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="space-y-1">
-                <h1 className="text-base font-semibold text-[#f8fafc]">
+                <h1 className="text-base font-semibold text-[#1E293B]">
                   Unexpected Workspace Error
                 </h1>
-                <p className="text-xs text-[#94a3b8] leading-relaxed">
+                <p className="text-xs text-[#64748B] leading-relaxed">
                   {this.state.message}
                 </p>
               </div>

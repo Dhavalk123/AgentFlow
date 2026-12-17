@@ -66,7 +66,7 @@ export function LoginPage() {
           <Link
             to="/register"
             state={stateObj}
-            className="font-medium text-[#818cf8] hover:text-[#a5b4fc] transition-colors"
+            className="font-medium text-[#635BDB] hover:text-[#5145CD] transition-colors"
           >
             Create an account
           </Link>
@@ -76,9 +76,9 @@ export function LoginPage() {
       {sessionNotice ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-lg border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.08)] px-3.5 py-2.5 text-xs text-[#fcd34d]"
+          className="flex items-start gap-2.5 rounded-lg border border-[#FED7AA] bg-[#FFEDD5]/70 px-3.5 py-2.5 text-xs text-[#9A3412]"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#f59e0b]" aria-hidden="true" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" aria-hidden="true" />
           <span>{sessionNotice}</span>
         </div>
       ) : null}
@@ -86,16 +86,16 @@ export function LoginPage() {
       {errorMessage ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-[rgba(244,63,94,0.35)] bg-[rgba(244,63,94,0.09)] px-3.5 py-2.5 text-xs text-[#fda4af]"
+          className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs text-[#BE123C]"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#f43f5e]" aria-hidden="true" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#E11D48]" aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
-          <label htmlFor="login-email" className="block text-xs font-medium text-[#cbd5e1]">
+          <label htmlFor="login-email" className="block text-xs font-medium text-[#334155]">
             Email address
           </label>
           <Input
@@ -112,7 +112,7 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="login-password" className="block text-xs font-medium text-[#cbd5e1]">
+          <label htmlFor="login-password" className="block text-xs font-medium text-[#334155]">
             Password
           </label>
           <div className="relative">
@@ -132,7 +132,7 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#94a3b8] hover:text-[#e2e8f0] cursor-pointer"
+              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />

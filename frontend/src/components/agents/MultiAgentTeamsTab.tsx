@@ -21,8 +21,9 @@ import {
   Trash2,
   Upload,
   Users,
+  Workflow,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isApiError } from '../../api';
 import { useOptionalAuth } from '../../context/AuthContext';
 import {
@@ -32,6 +33,10 @@ import {
   useValidateAgentTeam,
 } from '../../hooks/useAgents';
 import { useKnowledgeBases } from '../../hooks/useKnowledgeBases';
+import {
+  buildWorkflowFromAgentTeam,
+  savePendingWorkflowTransfer,
+} from '../../lib/workflowTransferStore';
 import {
   buildTeamDefinitionPayload,
   DEFAULT_TEAM_AGENT_STEPS,
@@ -131,11 +136,21 @@ interface TeamExecutionSnapshot {
 }
 
 export function MultiAgentTeamsTab() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const templatesQuery = useAgentTeamTemplates();
   const toolsQuery = useTools();
   const kbQuery = useKnowledgeBases();
   const validateMutation = useValidateAgentTeam();
   const runMutation = useRunAgentTeam();
+  const handledKbParamRef = useRef<string | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(true);
+  const [expandedConfigMembers, setExpandedConfigMembers] = useState<Set<number>>(
+    () => new Set([0]),
+  );
+  const [urlKbWarning, setUrlKbWarning] = useState<string | null>(null);
+  const [pendingKbSwitch, setPendingKbSwitch] = useState<{ id: string; name: string } | null>(null);
+  const [kbPrefillNotice, setKbPrefillNotice] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const runSequenceRef = useRef(0);
@@ -181,6 +196,66 @@ export function MultiAgentTeamsTab() {
     };
   }, []);
 
+  const requestedKbId = searchParams.get('kbId')?.trim() ?? '';
+
+  useEffect(() => {
+    if (!requestedKbId) {
+      handledKbParamRef.current = null;
+      return;
+    }
+    if (kbQuery.isLoading || kbQuery.isError) {
+      return;
+    }
+    if (handledKbParamRef.current === requestedKbId) {
+      return;
+    }
+    handledKbParamRef.current = requestedKbId;
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('kbId');
+    setSearchParams(nextParams, { replace: true });
+
+    const matchedKb = kbQuery.knowledgeBaseMap.get(requestedKbId);
+    if (!matchedKb) {
+      setUrlKbWarning(
+        'The linked Knowledge Base could not be found or is not accessible in your account.',
+      );
+      setPendingKbSwitch(null);
+      setKbPrefillNotice(null);
+      return;
+    }
+
+    setUrlKbWarning(null);
+    const hasUnsavedDraft =
+      task.trim().length > 0 ||
+      teamDraft.name.trim() !== 'Custom Sequential Team' ||
+      (Boolean(teamDraft.knowledgeBaseId) && teamDraft.knowledgeBaseId !== matchedKb.id);
+
+    if (hasUnsavedDraft && teamDraft.knowledgeBaseId !== matchedKb.id) {
+      setPendingKbSwitch({ id: matchedKb.id, name: matchedKb.name });
+      return;
+    }
+
+    setTeamDraft((prev) => ({
+      ...prev,
+      knowledgeBaseId: matchedKb.id,
+    }));
+    setLastValidation(null);
+    validateMutation.reset();
+    setKbPrefillNotice(`Pre-selected shared Knowledge Base "${matchedKb.name}" from your link.`);
+  }, [
+    kbQuery.isError,
+    kbQuery.isLoading,
+    kbQuery.knowledgeBaseMap,
+    requestedKbId,
+    searchParams,
+    setSearchParams,
+    task,
+    teamDraft.knowledgeBaseId,
+    teamDraft.name,
+    validateMutation,
+  ]);
+
   const registeredTools = toolsQuery.data?.tools ?? [];
   const toolsByName = useMemo(() => {
     const map = new Map<string, ToolSchema>();
@@ -225,6 +300,7 @@ export function MultiAgentTeamsTab() {
     }
     const editable = templateToEditableTeam(tpl);
     setTeamDraft(editable);
+    setExpandedConfigMembers(new Set([0]));
     setLastValidation(null);
     validateMutation.reset();
     setShowClientValidation(false);
@@ -273,6 +349,7 @@ export function MultiAgentTeamsTab() {
     if (teamDraft.agents.length >= MAX_TEAM_AGENTS) {
       return;
     }
+    const newIndex = teamDraft.agents.length;
     const newId = generateUniqueAgentId(teamDraft.agents.map((a) => a.id));
     setTeamDraft((prev) => ({
       ...prev,
@@ -289,6 +366,11 @@ export function MultiAgentTeamsTab() {
         },
       ],
     }));
+    setExpandedConfigMembers((prev) => {
+      const next = new Set(prev);
+      next.add(newIndex);
+      return next;
+    });
   };
 
   const handleRemoveMember = (idx: number) => {
@@ -299,6 +381,20 @@ export function MultiAgentTeamsTab() {
       ...prev,
       agents: prev.agents.filter((_, i) => i !== idx),
     }));
+    setExpandedConfigMembers((prev) => {
+      const next = new Set<number>();
+      for (const openIdx of prev) {
+        if (openIdx < idx) {
+          next.add(openIdx);
+        } else if (openIdx > idx) {
+          next.add(openIdx - 1);
+        }
+      }
+      if (next.size === 0) {
+        next.add(0);
+      }
+      return next;
+    });
   };
 
   const handleMoveMember = (idx: number, direction: 'up' | 'down') => {
@@ -306,6 +402,44 @@ export function MultiAgentTeamsTab() {
       ...prev,
       agents: reorderTeamMembers(prev.agents, idx, direction),
     }));
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    setExpandedConfigMembers((prev) => {
+      if (targetIdx < 0) return prev;
+      const next = new Set(prev);
+      const aOpen = prev.has(idx);
+      const bOpen = prev.has(targetIdx);
+      if (aOpen) next.add(targetIdx);
+      else next.delete(targetIdx);
+      if (bOpen) next.add(idx);
+      else next.delete(idx);
+      return next;
+    });
+  };
+
+  const handleToggleMemberExpanded = (idx: number) => {
+    setExpandedConfigMembers((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) {
+        next.delete(idx);
+      } else {
+        next.add(idx);
+      }
+      return next;
+    });
+  };
+
+  const handleSendToWorkflow = () => {
+    const teamPayload = buildTeamDefinitionPayload(teamDraft);
+    const definition = buildWorkflowFromAgentTeam({
+      task,
+      team: teamPayload,
+    });
+    savePendingWorkflowTransfer(
+      definition,
+      `Agent Team "${teamPayload.name}"`,
+      authUserId,
+    );
+    navigate('/workflows?from=team');
   };
 
   const handleValidateTeam = async () => {
@@ -346,6 +480,7 @@ export function MultiAgentTeamsTab() {
       ...def,
       ...(kbMissing ? { knowledgeBaseId: undefined } : {}),
     });
+    setExpandedConfigMembers(new Set([0]));
     setLastValidation(null);
     validateMutation.reset();
     setShowSavedDrawer(false);
@@ -374,6 +509,7 @@ export function MultiAgentTeamsTab() {
       delete cleanDef.knowledgeBaseId;
     }
     setTeamDraft(cleanDef);
+    setExpandedConfigMembers(new Set([0]));
     setLastValidation(null);
     validateMutation.reset();
     setImportError(null);
@@ -493,7 +629,9 @@ export function MultiAgentTeamsTab() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Team Templates</span>
             </CardTitle>
             <CardDescription>
@@ -501,20 +639,38 @@ export function MultiAgentTeamsTab() {
               until you click Run Team.
             </CardDescription>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={templatesQuery.isFetching}
-            onClick={() => {
-              void templatesQuery.refetch();
-            }}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-          >
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={templatesOpen}
+              onClick={() => setTemplatesOpen((prev) => !prev)}
+              leftIcon={
+                templatesOpen ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                )
+              }
+            >
+              {templatesOpen ? 'Hide Templates' : 'Show Templates'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={templatesQuery.isFetching}
+              onClick={() => {
+                void templatesQuery.refetch();
+              }}
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            >
+              Refresh
+            </Button>
+          </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className={templatesOpen ? undefined : 'hidden'}>
           {templatesQuery.isPending && templates.length === 0 ? (
             <div className="grid gap-4 md:grid-cols-3">
               {Array.from({ length: 3 }).map((_, idx) => (
@@ -539,7 +695,7 @@ export function MultiAgentTeamsTab() {
                 <Card key={tpl.id} variant="elevated" className="flex flex-col justify-between">
                   <CardContent className="p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[#f8fafc]">{tpl.title}</h3>
+                      <h3 className="text-sm font-semibold text-[#1E293B]">{tpl.title}</h3>
                       <StatusIndicator
                         status={tpl.requiresKnowledgeBase ? 'accent' : 'completed'}
                         label={tpl.requiresKnowledgeBase ? 'Needs KB' : 'General'}
@@ -547,20 +703,20 @@ export function MultiAgentTeamsTab() {
                       />
                     </div>
 
-                    <p className="text-xs text-[#94a3b8] leading-relaxed">{tpl.description}</p>
+                    <p className="text-xs text-[#64748B] leading-relaxed">{tpl.description}</p>
 
                     <div className="space-y-1.5">
-                      <div className="text-[11px] font-medium text-[#cbd5e1]">
+                      <div className="text-[11px] font-medium text-[#334155]">
                         Sequential Order ({tpl.definition.agents.length} agents):
                       </div>
                       <div className="flex flex-wrap items-center gap-1 text-[11px]">
                         {tpl.definition.agents.map((a, idx) => (
                           <span key={a.id} className="inline-flex items-center gap-1">
-                            <span className="rounded bg-[#0f172a] border border-[rgba(148,163,184,0.18)] px-1.5 py-0.5 text-[#e2e8f0]">
+                            <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 text-[#1E293B]">
                               {a.role}
                             </span>
                             {idx < tpl.definition.agents.length - 1 ? (
-                              <ArrowRight className="h-3 w-3 text-[#64748b]" aria-hidden="true" />
+                              <ArrowRight className="h-3 w-3 text-[#64748B]" aria-hidden="true" />
                             ) : null}
                           </span>
                         ))}
@@ -590,13 +746,13 @@ export function MultiAgentTeamsTab() {
       {activeTemplateNote ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[rgba(129,140,248,0.3)] bg-[rgba(129,140,248,0.1)] px-4 py-2.5 text-xs text-[#e0e7ff]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-[#C7D2FE] bg-[#EDE9FE]/65 px-4 py-2.5 text-xs text-[#312E81]"
         >
           <span>{activeTemplateNote}</span>
           <button
             type="button"
             onClick={() => setActiveTemplateNote(null)}
-            className="text-[#c7d2fe] hover:text-white cursor-pointer"
+            className="text-[#5145CD] hover:text-[#312E81] font-medium cursor-pointer"
           >
             Dismiss
           </button>
@@ -606,13 +762,13 @@ export function MultiAgentTeamsTab() {
       {localNotice ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[rgba(16,185,129,0.28)] bg-[rgba(16,185,129,0.08)] px-4 py-2.5 text-xs text-[#d1fae5]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/70 px-4 py-2.5 text-xs text-[#065F46]"
         >
           <span>{localNotice}</span>
           <button
             type="button"
             onClick={() => setLocalNotice(null)}
-            className="text-[#a7f3d0] hover:text-white cursor-pointer"
+            className="text-[#047857] hover:text-[#065F46] font-medium cursor-pointer"
           >
             Dismiss
           </button>
@@ -622,10 +778,10 @@ export function MultiAgentTeamsTab() {
       {/* 2. Team Configuration Form */}
       <Card variant="elevated">
         <CardHeader>
-          <div className="min-w-0">
+          <div className="min-w-[200px] flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+                <Users className="h-4 w-4 text-[#635BDB]" aria-hidden="true" />
                 <span>Team Configuration</span>
               </CardTitle>
               {isValidationCurrent ? (
@@ -644,7 +800,7 @@ export function MultiAgentTeamsTab() {
             </CardDescription>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -689,14 +845,14 @@ export function MultiAgentTeamsTab() {
         <CardContent className="space-y-6">
           {/* Saved Local Configurations Panel */}
           {showSavedDrawer ? (
-            <div className="rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0b1120] p-4 space-y-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#f8fafc]">
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
                     <span>Saved Teams on This Device</span>
                     <InfoHelp topicId="localPresets" />
                   </h4>
-                  <p className="text-[11px] text-[#94a3b8]">
+                  <p className="text-[11px] text-[#64748B]">
                     Stored locally in this browser (not synced across devices and never stores
                     credentials or outputs).
                   </p>
@@ -704,7 +860,7 @@ export function MultiAgentTeamsTab() {
               </div>
 
               {savedTeams.length === 0 ? (
-                <p className="text-xs text-[#64748b]">
+                <p className="text-xs text-[#64748B]">
                   No team configurations saved on this device yet.
                 </p>
               ) : (
@@ -712,13 +868,13 @@ export function MultiAgentTeamsTab() {
                   {savedTeams.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2 text-xs"
+                      className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-[#f8fafc] truncate">
+                        <div className="font-semibold text-[#1E293B] truncate">
                           {item.definition.name}
                         </div>
-                        <div className="text-[11px] text-[#94a3b8]">
+                        <div className="text-[11px] text-[#64748B]">
                           {item.definition.agents.length} agents · Saved{' '}
                           {formatTimestamp(item.savedAt)}
                         </div>
@@ -738,7 +894,7 @@ export function MultiAgentTeamsTab() {
                           size="sm"
                           aria-label={`Delete saved team ${item.definition.name}`}
                           onClick={() => handleDeleteSaved(item.id)}
-                          leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />}
+                          leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
                         >
                           Remove
                         </Button>
@@ -751,6 +907,79 @@ export function MultiAgentTeamsTab() {
           ) : null}
 
           <form noValidate onSubmit={handleRunTeam} className="space-y-6">
+            {urlKbWarning ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 px-3 py-2 text-xs text-[#9A3412]"
+              >
+                <span>{urlKbWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setUrlKbWarning(null)}
+                  className="text-[11px] font-medium underline hover:text-[#7C2D12] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
+            {pendingKbSwitch ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EDE9FE]/65 px-3 py-2 text-xs text-[#1E293B]"
+              >
+                <span>
+                  A linked Knowledge Base (<strong>{pendingKbSwitch.name}</strong>) was requested.
+                  Apply it as this team&apos;s shared knowledge base without discarding your team draft?
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setTeamDraft((prev) => ({
+                        ...prev,
+                        knowledgeBaseId: pendingKbSwitch.id,
+                      }));
+                      setLastValidation(null);
+                      validateMutation.reset();
+                      setKbPrefillNotice(
+                        `Switched shared Knowledge Base to "${pendingKbSwitch.name}".`,
+                      );
+                      setPendingKbSwitch(null);
+                    }}
+                  >
+                    Apply Knowledge Base
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setPendingKbSwitch(null)}
+                  >
+                    Keep Current
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {kbPrefillNotice ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/70 px-3 py-2 text-xs text-[#065F46]"
+              >
+                <span>{kbPrefillNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setKbPrefillNotice(null)}
+                  className="text-[11px] font-medium underline hover:text-[#047857] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
             {/* Team Metadata & Task */}
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
@@ -808,14 +1037,13 @@ export function MultiAgentTeamsTab() {
             />
 
             {/* Sequential Pipeline Visualizer */}
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120]/70 p-4 space-y-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
                   <span>Sequential Execution Order</span>
-                  <InfoHelp topicId="sequentialExecution" />
                   <InfoHelp topicId="agentHandoff" />
                 </span>
-                <span className="text-[11px] text-[#94a3b8]">
+                <span className="text-[11px] text-[#64748B]">
                   Runs sequentially; bounded output passes forward ({MAX_HANDOFF_ENTRY_CHARS} chars/agent,{' '}
                   {MAX_HANDOFF_CONTEXT_CHARS.toLocaleString()} chars total)
                 </span>
@@ -824,20 +1052,20 @@ export function MultiAgentTeamsTab() {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 {teamDraft.agents.map((member, idx) => (
                   <div key={`${member.id}-${idx}`} className="inline-flex items-center gap-2">
-                    <div className="rounded-md border border-[rgba(129,140,248,0.3)] bg-[#0f172a] px-2.5 py-1.5 space-y-0.5">
-                      <div className="font-semibold text-[#f8fafc] flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-[#818cf8]">#{idx + 1}</span>
+                    <div className="rounded-xl border border-[#C7D2FE] bg-[#FFFFFF] px-2.5 py-1.5 space-y-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                      <div className="font-semibold text-[#1E293B] flex items-center gap-1.5">
+                        <span className="font-mono text-[10px] text-[#635BDB]">#{idx + 1}</span>
                         <span>{member.name || member.id}</span>
                       </div>
-                      <div className="text-[10px] text-[#94a3b8]">
+                      <div className="text-[10px] text-[#64748B]">
                         {member.role || 'Role unset'} · {member.maxSteps ?? DEFAULT_TEAM_AGENT_STEPS}{' '}
                         steps
                       </div>
                     </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#64748b] shrink-0" aria-hidden="true" />
+                    <ArrowRight className="h-3.5 w-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
                   </div>
                 ))}
-                <div className="rounded-md border border-[rgba(16,185,129,0.3)] bg-[rgba(16,185,129,0.1)] px-2.5 py-1.5 font-semibold text-[#6ee7b7]">
+                <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-2.5 py-1.5 font-semibold text-[#065F46]">
                   Final Result
                 </div>
               </div>
@@ -845,11 +1073,13 @@ export function MultiAgentTeamsTab() {
 
             {/* Editable Agent Cards */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                     Team Agents ({teamDraft.agents.length} / {MAX_TEAM_AGENTS})
                   </h3>
+                  <InfoHelp topicId="agentRoles" ariaLabel="Learn about agent roles and setup" />
+                  <InfoHelp topicId="allowedTools" ariaLabel="Learn about allowed agent tools" />
                 </div>
                 <Button
                   type="button"
@@ -864,29 +1094,78 @@ export function MultiAgentTeamsTab() {
               </div>
 
               {showClientValidation && clientValidation.teamErrors.agents ? (
-                <p className="text-xs text-[#fda4af]">{clientValidation.teamErrors.agents}</p>
+                <p className="text-xs text-[#BE123C]">{clientValidation.teamErrors.agents}</p>
               ) : null}
 
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {teamDraft.agents.map((member, idx) => {
                   const memberErr = showClientValidation
                     ? clientValidation.memberErrors[idx]
                     : undefined;
+                  const hasMemberErr = Boolean(
+                    memberErr && Object.values(memberErr).some(Boolean),
+                  );
+                  const isExpanded = expandedConfigMembers.has(idx);
 
                   return (
-                    <Card key={idx} className="border-[rgba(148,163,184,0.2)]">
-                      <CardContent className="p-4 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(148,163,184,0.12)] pb-3">
-                          <div className="flex items-center gap-2">
-                            <span className="rounded bg-[rgba(129,140,248,0.16)] border border-[rgba(129,140,248,0.3)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#c7d2fe]">
-                              Agent #{idx + 1}
-                            </span>
-                            <span className="text-sm font-semibold text-[#f8fafc]">
-                              {member.name || member.id}
-                            </span>
+                    <Card
+                      key={idx}
+                      className={
+                        hasMemberErr
+                          ? 'border-[#FDA4AF]'
+                          : 'border-[#E2E8F0]'
+                      }
+                    >
+                      <CardContent className="p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} agent ${member.name || member.id}`}
+                              onClick={() => handleToggleMemberExpanded(idx)}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-left hover:bg-[#F0F2F8] cursor-pointer"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="h-4 w-4 text-[#64748B] shrink-0" aria-hidden="true" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4 text-[#64748B] shrink-0" aria-hidden="true" />
+                              )}
+                              <span className="rounded-md bg-[#EDE9FE] border border-[#C7D2FE] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#5145CD]">
+                                Agent #{idx + 1}
+                              </span>
+                              <span className="text-sm font-semibold text-[#1E293B]">
+                                {member.name || member.id}
+                              </span>
+                            </button>
+
+                            {!isExpanded ? (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
+                                {member.role ? (
+                                  <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[#334155]">
+                                    {member.role}
+                                  </span>
+                                ) : null}
+                                <span>
+                                  {member.maxSteps ?? DEFAULT_TEAM_AGENT_STEPS} steps
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  {member.allowedTools.length}{' '}
+                                  {member.allowedTools.length === 1 ? 'tool' : 'tools'}
+                                </span>
+                                {hasMemberErr ? (
+                                  <StatusIndicator
+                                    status="error"
+                                    label="Needs attention"
+                                    showDot={false}
+                                  />
+                                ) : null}
+                              </div>
+                            ) : null}
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <Button
                               type="button"
                               variant="ghost"
@@ -918,13 +1197,15 @@ export function MultiAgentTeamsTab() {
                               aria-label={`Remove agent ${member.name || member.id}`}
                               disabled={teamDraft.agents.length <= 1 || runMutation.isPending}
                               onClick={() => handleRemoveMember(idx)}
-                              leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />}
+                              leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
                             >
                               Remove
                             </Button>
                           </div>
                         </div>
 
+                        {isExpanded ? (
+                          <div className="mt-4 border-t border-[#E2E8F0] pt-4 space-y-4">
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <Input
                             label="Agent ID"
@@ -945,7 +1226,6 @@ export function MultiAgentTeamsTab() {
                           />
                           <Input
                             label="Role"
-                            helpTopicId="agentRoles"
                             maxLength={MAX_AGENT_ROLE_LENGTH}
                             value={member.role}
                             disabled={runMutation.isPending}
@@ -958,7 +1238,6 @@ export function MultiAgentTeamsTab() {
                             max={MAX_TEAM_AGENT_STEPS}
                             step={1}
                             label={`Max Steps (1–${MAX_TEAM_AGENT_STEPS})`}
-                            helpTopicId="agentMaxSteps"
                             value={String(member.maxSteps ?? DEFAULT_TEAM_AGENT_STEPS)}
                             disabled={runMutation.isPending}
                             error={memberErr?.maxSteps}
@@ -973,7 +1252,6 @@ export function MultiAgentTeamsTab() {
 
                         <Textarea
                           label="Instructions"
-                          helpTopicId="agentInstructions"
                           rows={2}
                           value={member.instructions}
                           disabled={runMutation.isPending}
@@ -987,11 +1265,10 @@ export function MultiAgentTeamsTab() {
                         {/* Explicit Allowed Tools Selection */}
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#cbd5e1]">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#334155]">
                               <span>Allowed Tools ({member.allowedTools.length} selected)</span>
-                              <InfoHelp topicId="allowedTools" />
                             </span>
-                            <span className="text-[11px] text-[#64748b]">
+                            <span className="text-[11px] text-[#64748B]">
                               Enforced strictly by server; empty = synthesis/reasoning only
                             </span>
                           </div>
@@ -1006,12 +1283,12 @@ export function MultiAgentTeamsTab() {
                               return (
                                 <label
                                   key={tool.name}
-                                  className={`flex items-start gap-2 rounded-md border p-2.5 text-xs cursor-pointer transition-colors ${
+                                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs cursor-pointer transition-colors ${
                                     checked
                                       ? missingKb
-                                        ? 'border-[rgba(245,158,11,0.45)] bg-[rgba(245,158,11,0.08)]'
-                                        : 'border-[rgba(129,140,248,0.45)] bg-[rgba(129,140,248,0.1)]'
-                                      : 'border-[rgba(148,163,184,0.16)] bg-[#0b1120]/60 hover:border-[rgba(148,163,184,0.3)]'
+                                        ? 'border-[#FED7AA] bg-[#FFEDD5]/70'
+                                        : 'border-[#C7D2FE] bg-[#EDE9FE]/70'
+                                      : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#CBD5E1]'
                                   }`}
                                 >
                                   <input
@@ -1019,22 +1296,22 @@ export function MultiAgentTeamsTab() {
                                     checked={checked}
                                     disabled={runMutation.isPending}
                                     onChange={() => handleToggleMemberTool(idx, tool.name)}
-                                    className="mt-0.5 accent-[#818cf8]"
+                                    className="mt-0.5 accent-[#635BDB]"
                                   />
                                   <div className="min-w-0">
-                                    <div className="font-medium text-[#f1f5f9]">
+                                    <div className="font-medium text-[#1E293B]">
                                       {toolMeta.friendlyName}
                                     </div>
                                     {tool.requiresKnowledgeBase ? (
                                       <span
                                         className={`text-[10px] ${
-                                          missingKb ? 'text-[#fcd34d]' : 'text-[#94a3b8]'
+                                          missingKb ? 'text-[#9A3412] font-medium' : 'text-[#64748B]'
                                         }`}
                                       >
                                         {missingKb ? 'Requires Team KB' : 'Uses Team KB'}
                                       </span>
                                     ) : (
-                                      <span className="text-[10px] text-[#64748b]">General</span>
+                                      <span className="text-[10px] text-[#64748B]">General</span>
                                     )}
                                   </div>
                                 </label>
@@ -1043,9 +1320,11 @@ export function MultiAgentTeamsTab() {
                           </div>
 
                           {memberErr?.allowedTools ? (
-                            <p className="text-xs text-[#fda4af]">{memberErr.allowedTools}</p>
+                            <p className="text-xs text-[#BE123C]">{memberErr.allowedTools}</p>
                           ) : null}
                         </div>
+                          </div>
+                        ) : null}
                       </CardContent>
                     </Card>
                   );
@@ -1054,14 +1333,13 @@ export function MultiAgentTeamsTab() {
             </div>
 
             {/* Client Warnings & Fixed Safety Limits */}
-            <div className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0b1120] p-3.5 text-xs space-y-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#cbd5e1]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#10b981]" aria-hidden="true" />
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs space-y-2">
+              <div className="flex items-center gap-1.5 font-semibold text-[#1E293B]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
                 <span>Fixed Backend Team Safety Budgets (Read-Only)</span>
-                <InfoHelp topicId="multiAgentTeam" />
                 <InfoHelp topicId="agentDeadline" />
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#94a3b8]">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#64748B]">
                 <span>Max agents: {MAX_TEAM_AGENTS}</span>
                 <span>Max steps/agent: {MAX_TEAM_AGENT_STEPS}</span>
                 <span>Max aggregate steps: {MAX_TEAM_AGGREGATE_ITERATIONS}</span>
@@ -1073,7 +1351,7 @@ export function MultiAgentTeamsTab() {
                 </span>
               </div>
               {clientValidation.warnings.map((w) => (
-                <p key={w} className="text-[11px] text-[#fcd34d]">
+                <p key={w} className="text-[11px] font-medium text-[#9A3412]">
                   Warning: {w}
                 </p>
               ))}
@@ -1089,10 +1367,10 @@ export function MultiAgentTeamsTab() {
 
             {lastValidation ? (
               <div
-                className={`rounded-lg border px-4 py-3 text-xs space-y-1.5 ${
+                className={`rounded-xl border px-4 py-3 text-xs space-y-1.5 ${
                   isValidationOutdated
-                    ? 'border-[rgba(245,158,11,0.34)] bg-[rgba(245,158,11,0.08)] text-[#fde68a]'
-                    : 'border-[rgba(16,185,129,0.32)] bg-[rgba(16,185,129,0.08)] text-[#d1fae5]'
+                    ? 'border-[#FED7AA] bg-[#FFEDD5]/75 text-[#9A3412]'
+                    : 'border-[#A7F3D0] bg-[#D1FAE5]/70 text-[#065F46]'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1106,7 +1384,7 @@ export function MultiAgentTeamsTab() {
                   </div>
                 </div>
                 {lastValidation.result.warnings.map((warn) => (
-                  <p key={warn} className="text-[11px] text-[#fcd34d]">
+                  <p key={warn} className="text-[11px] font-medium text-[#9A3412]">
                     Server warning: {warn}
                   </p>
                 ))}
@@ -1117,15 +1395,15 @@ export function MultiAgentTeamsTab() {
             {runMutation.isPending ? (
               <div
                 role="status"
-                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-[rgba(56,189,248,0.3)] bg-[rgba(56,189,248,0.08)] p-4 text-xs"
+                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#BFDBFE] bg-[#DBEAFE]/65 p-4 text-xs"
               >
                 <div className="flex items-start gap-3">
                   <LoadingSpinner size="sm" label="Running multi-agent team" className="mt-0.5 shrink-0" />
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#e0f2fe]">
+                    <div className="font-semibold text-[#1E3A8A]">
                       Executing sequential multi-agent pipeline…
                     </div>
-                    <p className="text-[#bae6fd]/85">
+                    <p className="text-[#1E40AF]">
                       Each specialist runs in sequence and passes bounded handoff context to the
                       next agent (server deadline: {MAX_TEAM_DURATION_SECONDS}s max). Results
                       appear together when execution finishes.
@@ -1148,11 +1426,11 @@ export function MultiAgentTeamsTab() {
             {stoppedByClientNotice ? (
               <div
                 role="status"
-                className="rounded-lg border border-[rgba(245,158,11,0.32)] bg-[rgba(245,158,11,0.08)] px-4 py-3 text-xs text-[#fde68a]"
+                className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 px-4 py-3 text-xs text-[#9A3412]"
               >
                 Stopped waiting in browser. Backend execution and Gemini usage may continue;
                 inspect{' '}
-                <Link to="/executions" className="underline font-medium text-[#fef3c7]">
+                <Link to="/executions" className="underline font-semibold text-[#7C2D12]">
                   Activity History
                 </Link>{' '}
                 for the final outcome.
@@ -1165,10 +1443,10 @@ export function MultiAgentTeamsTab() {
               isUncertainExecutionError(runMutation.error) ? (
                 <div
                   role="alert"
-                  className="rounded-lg border border-[rgba(245,158,11,0.35)] bg-[rgba(245,158,11,0.08)] p-4 text-xs text-[#fde68a]"
+                  className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 p-4 text-xs text-[#9A3412]"
                 >
                   Connection interrupted before team completion arrived. Check{' '}
-                  <Link to="/executions" className="underline font-medium">
+                  <Link to="/executions" className="underline font-semibold text-[#7C2D12]">
                     Activity History
                   </Link>{' '}
                   before running the team again.
@@ -1182,6 +1460,16 @@ export function MultiAgentTeamsTab() {
             ) : null}
 
             <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={runMutation.isPending}
+                onClick={handleSendToWorkflow}
+                leftIcon={<Workflow className="h-4 w-4" />}
+              >
+                Use in Workflow
+              </Button>
               <Button
                 type="button"
                 variant="secondary"
@@ -1244,7 +1532,7 @@ export function MultiAgentTeamsTab() {
                 <Card
                   variant="elevated"
                   className={
-                    isPartial ? 'border-[rgba(245,158,11,0.4)]' : undefined
+                    isPartial ? 'border-[#FED7AA]' : undefined
                   }
                 >
                   <CardHeader>
@@ -1259,8 +1547,17 @@ export function MultiAgentTeamsTab() {
                         {statusMeta.description} · Task: &ldquo;{latestRun.submittedTask}&rdquo;
                       </CardDescription>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <CopyButton value={res.finalAnswer} label="Copy Output" />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleSendToWorkflow}
+                        leftIcon={<Workflow className="h-3.5 w-3.5" />}
+                      >
+                        Use in Workflow
+                      </Button>
                       <Link
                         to="/executions"
                         className={buttonStyles({ variant: 'secondary', size: 'sm' })}
@@ -1275,14 +1572,14 @@ export function MultiAgentTeamsTab() {
                     {res.error ? (
                       <div
                         role="alert"
-                        className="flex items-start gap-2.5 rounded-lg border border-[rgba(244,63,94,0.34)] bg-[rgba(244,63,94,0.08)] p-3.5 text-xs text-[#fecdd3]"
+                        className="flex items-start gap-2.5 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-3.5 text-xs text-[#9F1239]"
                       >
                         <AlertTriangle
-                          className="h-4 w-4 text-[#f43f5e] shrink-0 mt-0.5"
+                          className="h-4 w-4 text-[#E11D48] shrink-0 mt-0.5"
                           aria-hidden="true"
                         />
                         <div>
-                          <div className="font-mono text-[11px] text-[#fda4af]">
+                          <div className="font-mono text-[11px] font-semibold text-[#BE123C]">
                             {res.error.code}
                           </div>
                           <p className="mt-0.5">{res.error.message}</p>
@@ -1290,7 +1587,7 @@ export function MultiAgentTeamsTab() {
                       </div>
                     ) : null}
 
-                    <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-4">
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                       <SafeFormattedText
                         text={res.finalAnswer}
                         validReferences={validSourceRefSet}
@@ -1300,75 +1597,75 @@ export function MultiAgentTeamsTab() {
 
                     {/* Metrics & Budget Usage */}
                     <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Agents Executed</div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="text-[11px] text-[#64748B]">Agents Executed</div>
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.agentsExecuted} / {latestRun.submittedTeam.agents.length}
                         </div>
-                        <div className="text-[10px] text-[#64748b]">
+                        <div className="text-[10px] text-[#64748B]">
                           {completedAgentCount} completed · {failedAgentCount} stopped
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Aggregate Steps</span>
                           <InfoHelp topicId="agentMaxSteps" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.totalStepsExecuted} / {MAX_TEAM_AGGREGATE_ITERATIONS}
                         </div>
-                        <div className="mt-1 h-1 rounded-full bg-[#131c31] overflow-hidden">
+                        <div className="mt-1 h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
                           <div
-                            className="h-full bg-[#818cf8]"
+                            className="h-full bg-[#635BDB]"
                             style={{ width: `${stepBudgetPct}%` }}
                           />
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Total Tool Calls</span>
                           <InfoHelp topicId="toolCallBudget" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.totalToolCalls} / {MAX_TEAM_AGGREGATE_TOOL_CALLS}
                         </div>
-                        <div className="mt-1 h-1 rounded-full bg-[#131c31] overflow-hidden">
+                        <div className="mt-1 h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
                           <div
-                            className="h-full bg-[#38bdf8]"
+                            className="h-full bg-[#0284C7]"
                             style={{ width: `${toolBudgetPct}%` }}
                           />
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Time vs Budget</span>
                           <InfoHelp topicId="agentDeadline" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {formatDuration(res.durationMs)}
                         </div>
-                        <div className="mt-1 h-1 rounded-full bg-[#131c31] overflow-hidden">
+                        <div className="mt-1 h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
                           <div
-                            className="h-full bg-[#10b981]"
+                            className="h-full bg-[#059669]"
                             style={{ width: `${timeBudgetPct}%` }}
                           />
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">AI Model</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-[#e2e8f0] truncate">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="text-[11px] text-[#64748B]">AI Model</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#334155] truncate">
                           {lastModel ?? '—'}
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Cited Sources</span>
                           <InfoHelp topicId="sharedCitations" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.sourceReferences.length}
                         </div>
-                        <div className="text-[10px] text-[#64748b] truncate">
+                        <div className="text-[10px] text-[#64748B] truncate">
                           {res.knowledgeBaseId
                             ? latestRun.kbName ?? `${res.knowledgeBaseId.slice(0, 8)}…`
                             : 'No KB scope'}
@@ -1381,7 +1678,7 @@ export function MultiAgentTeamsTab() {
                         type="button"
                         onClick={() => setShowRawJson((prev) => !prev)}
                         aria-expanded={showRawJson}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                       >
                         {showRawJson ? (
                           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1400,7 +1697,7 @@ export function MultiAgentTeamsTab() {
 
                 {/* Per-Agent Sequential Results & Handoffs */}
                 <section aria-label="Per-agent execution breakdown" className="space-y-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                     Agent-by-Agent Execution &amp; Handoffs ({res.agentResults.length} executed
                     {unexecutedAgents.length > 0 ? `, ${unexecutedAgents.length} not executed` : ''})
                   </h3>
@@ -1418,16 +1715,16 @@ export function MultiAgentTeamsTab() {
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="rounded bg-[#0f172a] border border-[rgba(148,163,184,0.2)] px-2 py-0.5 font-mono text-[11px] text-[#94a3b8]">
+                                  <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[11px] text-[#475569]">
                                     Step #{idx + 1}
                                   </span>
-                                  <span className="text-sm font-semibold text-[#f8fafc]">
+                                  <span className="text-sm font-semibold text-[#1E293B]">
                                     {member.name}
                                   </span>
-                                  <span className="text-xs text-[#94a3b8]">({member.role})</span>
+                                  <span className="text-xs text-[#64748B]">({member.role})</span>
                                   <StatusIndicator status={mStatus.tone} label={mStatus.label} />
                                 </div>
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#94a3b8]">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
                                   <span>Steps: {member.stepsExecuted}</span>
                                   <span>Tool calls: {member.totalToolCalls}</span>
                                   <span>Time: {formatDuration(member.durationMs)}</span>
@@ -1457,8 +1754,8 @@ export function MultiAgentTeamsTab() {
                             </div>
 
                             {member.error ? (
-                              <div className="rounded border border-[rgba(244,63,94,0.3)] bg-[rgba(244,63,94,0.08)] px-3 py-2 text-xs text-[#fecdd3]">
-                                <span className="font-mono text-[11px] text-[#fda4af] mr-2">
+                              <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 text-xs text-[#9F1239]">
+                                <span className="font-mono text-[11px] font-semibold text-[#BE123C] mr-2">
                                   {member.error.code}
                                 </span>
                                 {member.error.message}
@@ -1466,7 +1763,7 @@ export function MultiAgentTeamsTab() {
                             ) : null}
 
                             {hm ? (
-                              <div className="rounded-md border border-[rgba(129,140,248,0.24)] bg-[#0f172a] px-3 py-2 text-xs">
+                              <div className="rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 px-3 py-2 text-xs">
                                 <button
                                   type="button"
                                   aria-expanded={handoffOpen}
@@ -1478,17 +1775,17 @@ export function MultiAgentTeamsTab() {
                                   }
                                   className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
                                 >
-                                  <span className="inline-flex items-center gap-2 font-medium text-[#c7d2fe]">
+                                  <span className="inline-flex items-center gap-2 font-medium text-[#5145CD]">
                                     <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                     <span>
                                       Information Passed From Previous Agents:{' '}
-                                      <code className="font-mono text-[#e2e8f0]">
+                                      <code className="font-mono text-[#1E293B]">
                                         {hm.includedAgentIds.join(', ')}
                                       </code>
                                     </span>
                                   </span>
                                   <span className="inline-flex items-center gap-2">
-                                    <span className="font-mono text-[11px] text-[#94a3b8]">
+                                    <span className="font-mono text-[11px] text-[#64748B]">
                                       {hm.handoffCharacters.toLocaleString()} /{' '}
                                       {MAX_HANDOFF_CONTEXT_CHARS.toLocaleString()} chars
                                     </span>
@@ -1503,7 +1800,7 @@ export function MultiAgentTeamsTab() {
                                 </button>
 
                                 {handoffOpen ? (
-                                  <div className="mt-2 pt-2 border-t border-[rgba(148,163,184,0.14)] space-y-1.5 text-[11px] text-[#cbd5e1]">
+                                  <div className="mt-2 pt-2 border-t border-[#DDD6FE] space-y-1.5 text-[11px] text-[#334155]">
                                     <div>
                                       Sending agent(s):{' '}
                                       <code className="font-mono">
@@ -1540,18 +1837,18 @@ export function MultiAgentTeamsTab() {
                                         Truncated:{' '}
                                         <code className="font-mono">{String(hm.truncated)}</code>
                                       </div>
-                                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
+                                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
                                         <span className="inline-flex items-center gap-1">
                                           <span>Per-agent capped:</span>
                                           <InfoHelp topicId="individualAggregateTruncation" />
-                                          <code className="font-mono text-[#cbd5e1]">
+                                          <code className="font-mono text-[#334155]">
                                             {String(Boolean(hm.entryTruncated))}
                                           </code>
                                         </span>
                                         <span>·</span>
                                         <span>
                                           Aggregate capped:{' '}
-                                          <code className="font-mono text-[#cbd5e1]">
+                                          <code className="font-mono text-[#334155]">
                                             {String(Boolean(hm.aggregateTruncated))}
                                           </code>
                                         </span>
@@ -1562,16 +1859,16 @@ export function MultiAgentTeamsTab() {
                             ) : null}
 
                             {isOpen ? (
-                              <div className="space-y-4 pt-2 border-t border-[rgba(148,163,184,0.12)]">
+                              <div className="space-y-4 pt-2 border-t border-[#E2E8F0]">
                                 {member.answer ? (
                                   <div className="space-y-1.5">
                                     <div className="flex items-center justify-between">
-                                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+                                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                                         Agent Output
                                       </span>
                                       <CopyButton value={member.answer} label="Copy" />
                                     </div>
-                                    <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0b1120] p-3">
+                                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                                       <SafeFormattedText
                                         text={member.answer}
                                         validReferences={validSourceRefSet}
@@ -1582,7 +1879,7 @@ export function MultiAgentTeamsTab() {
                                 ) : null}
 
                                 <div className="space-y-2">
-                                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+                                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                                     Tool Execution Trace ({member.trace.length})
                                   </div>
                                   <AgentTraceViewer trace={member.trace} />
@@ -1598,20 +1895,20 @@ export function MultiAgentTeamsTab() {
                     {unexecutedAgents.map((skipped, sIdx) => (
                       <Card
                         key={skipped.id}
-                        className="border-dashed border-[rgba(148,163,184,0.22)] bg-[#0b1120]/50 opacity-80"
+                        className="border-dashed border-[#CBD5E1] bg-[#F8FAFC] opacity-85"
                       >
                         <CardContent className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="space-y-0.5">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] text-[#64748b]">
+                              <span className="font-mono text-[11px] text-[#64748B]">
                                 Step #{res.agentResults.length + sIdx + 1}
                               </span>
-                              <span className="font-semibold text-[#cbd5e1]">
+                              <span className="font-semibold text-[#334155]">
                                 {skipped.name}
                               </span>
-                              <span className="text-[#94a3b8]">({skipped.role})</span>
+                              <span className="text-[#64748B]">({skipped.role})</span>
                             </div>
-                            <p className="text-[11px] text-[#64748b]">
+                            <p className="text-[11px] text-[#64748B]">
                               Did not run because an earlier agent stopped execution.
                             </p>
                           </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Binary,
@@ -6,7 +6,6 @@ import {
   Braces,
   FileText,
   FileUp,
-  FlaskConical,
   Search,
   Sparkles,
   TerminalSquare,
@@ -78,6 +77,21 @@ export function WorkbenchPage() {
   const rawTool = searchParams.get('tool');
   const activeTool: WorkbenchUtilityId =
     rawTool && VALID_TOOL_IDS.has(rawTool) ? (rawTool as WorkbenchUtilityId) : 'overview';
+  const pillRefs = useRef<Map<WorkbenchUtilityId, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    if (activeTool === 'overview') return;
+    const target = pillRefs.current.get(activeTool);
+    if (!target || typeof target.scrollIntoView !== 'function') return;
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      inline: 'nearest',
+      block: 'nearest',
+    });
+  }, [activeTool]);
 
   const selectTool = (toolId: WorkbenchUtilityId) => {
     setSearchParams(toolId === 'overview' ? {} : { tool: toolId }, { replace: true });
@@ -119,22 +133,23 @@ export function WorkbenchPage() {
   const handleTransferText = (
     target: 'summarize' | 'extract' | 'retrieval',
     text: string,
+    sourceLabel = 'extracted document text',
   ) => {
     const stamp = Date.now();
     if (target === 'summarize') {
       setSummarizeTransfer({ id: stamp, text });
       setTransferNotice(
-        'Transferred extracted document text into Text Summarization. Review parameters and click Summarize Text.',
+        `Transferred ${sourceLabel} into Text Summarization. Review parameters and click Summarize Text.`,
       );
     } else if (target === 'extract') {
       setExtractTransfer({ id: stamp, text });
       setTransferNotice(
-        'Transferred extracted document text into Information Extraction. Configure requested fields and click Extract Information.',
+        `Transferred ${sourceLabel} into Information Extraction. Configure requested fields and click Extract Information.`,
       );
     } else {
       setRetrievalTransfer({ id: stamp, text });
       setTransferNotice(
-        'Transferred extracted document text into Smart Retrieval. Enter a query and click Search Information.',
+        `Transferred ${sourceLabel} into Smart Retrieval. Enter a query and click Search Information.`,
       );
     }
     selectTool(target);
@@ -158,22 +173,6 @@ export function WorkbenchPage() {
       <PageHeader
         title="AI Workbench"
         description="Experiment directly with standalone AI generation, prompt templates, summarization, structured extraction, document chunking, embeddings, retrieval, and stateless RAG."
-        actions={
-          activeTool !== 'overview' ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setTransferNotice(null);
-                selectTool('overview');
-              }}
-              leftIcon={<FlaskConical className="h-3.5 w-3.5" />}
-            >
-              Utility Directory
-            </Button>
-          ) : undefined
-        }
       />
 
       {/* Quick Utility Switcher Bar when inside a specific utility */}
@@ -189,16 +188,20 @@ export function WorkbenchPage() {
             return (
               <button
                 key={util.id}
+                ref={(el) => {
+                  if (el) pillRefs.current.set(util.id, el);
+                  else pillRefs.current.delete(util.id);
+                }}
                 type="button"
                 aria-current={isSelected ? 'page' : undefined}
                 onClick={() => {
                   setTransferNotice(null);
                   selectTool(util.id);
                 }}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   isSelected
-                    ? 'border-[#818cf8] bg-[rgba(129,140,248,0.16)] text-[#f8fafc]'
-                    : 'border-[rgba(148,163,184,0.18)] bg-[#0f172a] text-[#94a3b8] hover:text-[#e2e8f0]'
+                    ? 'border-[#C7D2FE] bg-[#EDE9FE] text-[#5145CD]'
+                    : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#1E293B] hover:bg-[#F0F2F8]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -217,11 +220,11 @@ export function WorkbenchPage() {
             return (
               <section key={group.id} aria-label={group.label} className="space-y-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#f8fafc]">{group.label}</h2>
-                  <p className="text-xs text-[#94a3b8]">{group.subtitle}</p>
+                  <h2 className="text-sm font-semibold text-[#1E293B]">{group.label}</h2>
+                  <p className="text-xs text-[#64748B]">{group.subtitle}</p>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
                   {groupItems.map((util) => {
                     const Icon = getUtilityIcon(util.id);
                     return (
@@ -232,7 +235,7 @@ export function WorkbenchPage() {
                       >
                         <CardContent className="p-4 space-y-3">
                           <div className="flex items-start justify-between gap-2">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[rgba(129,140,248,0.3)] bg-[rgba(129,140,248,0.12)] text-[#818cf8]">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
                               <Icon className="h-4 w-4" aria-hidden="true" />
                             </span>
                             <StatusIndicator
@@ -243,11 +246,11 @@ export function WorkbenchPage() {
                           </div>
 
                           <div className="space-y-1">
-                            <h3 className="text-sm font-semibold text-[#f8fafc]">{util.title}</h3>
-                            <div className="font-mono text-[10px] text-[#64748b] truncate">
-                              {util.technicalName} · {util.endpoint}
+                            <h3 className="text-sm font-semibold text-[#1E293B]">{util.title}</h3>
+                            <div className="text-[11px] font-medium text-[#64748B] truncate">
+                              {util.technicalName}
                             </div>
-                            <p className="text-xs text-[#94a3b8] leading-relaxed">
+                            <p className="text-xs text-[#64748B] leading-relaxed">
                               {util.description}
                             </p>
                           </div>
@@ -287,13 +290,26 @@ export function WorkbenchPage() {
           onDismissTransferNotice={() => setTransferNotice(null)}
         >
           {activeTool === 'playground' ? (
-            <PlaygroundUtility incomingTransfer={playgroundTransfer} />
+            <PlaygroundUtility
+              incomingTransfer={playgroundTransfer}
+              onTransferToSummarize={(text) =>
+                handleTransferText('summarize', text, 'AI Playground response')
+              }
+              onTransferToExtract={(text) =>
+                handleTransferText('extract', text, 'AI Playground response')
+              }
+            />
           ) : null}
           {activeTool === 'prompts' ? (
             <PromptBuilderUtility onSendToPlayground={handleTransferPrompt} />
           ) : null}
           {activeTool === 'summarize' ? (
-            <SummarizeUtility incomingText={summarizeTransfer} />
+            <SummarizeUtility
+              incomingText={summarizeTransfer}
+              onTransferToExtract={(text) =>
+                handleTransferText('extract', text, 'summary output')
+              }
+            />
           ) : null}
           {activeTool === 'extract' ? (
             <ExtractUtility incomingText={extractTransfer} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import {
   ArrowRight,
@@ -18,6 +18,7 @@ import {
   DEFAULT_CHUNK_OVERLAP,
   DEFAULT_CHUNK_SIZE,
   formatFileSize,
+  getValidMaxOverlap,
   MAX_CHUNK_SIZE,
   MAX_PDF_PAGES,
   MAX_UPLOAD_FILE_SIZE_BYTES,
@@ -72,6 +73,7 @@ export function DocumentsUtility({
   const chunkMutation = useChunkText();
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const chunkSearchId = useId();
 
   const [mode, setMode] = useState<'file' | 'chunk'>('file');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -225,17 +227,17 @@ export function DocumentsUtility({
               the database or Knowledge Bases.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0b1120] p-1">
+          <div className="flex items-center gap-1 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-1">
             <button
               type="button"
               onClick={() => {
                 setMode('file');
                 setValidationErrors({});
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 mode === 'file'
-                  ? 'bg-[#818cf8] text-[#0b1120] font-semibold'
-                  : 'text-[#cbd5e1] hover:text-white'
+                  ? 'bg-[#635BDB] text-white font-semibold shadow-xs'
+                  : 'text-[#475569] hover:text-[#1E293B]'
               }`}
             >
               Process File (PDF / TXT)
@@ -246,10 +248,10 @@ export function DocumentsUtility({
                 setMode('chunk');
                 setValidationErrors({});
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 mode === 'chunk'
-                  ? 'bg-[#818cf8] text-[#0b1120] font-semibold'
-                  : 'text-[#cbd5e1] hover:text-white'
+                  ? 'bg-[#635BDB] text-white font-semibold shadow-xs'
+                  : 'text-[#475569] hover:text-[#1E293B]'
               }`}
             >
               Split Raw Text (Chunker)
@@ -273,10 +275,10 @@ export function DocumentsUtility({
                   const dropped = e.dataTransfer.files?.[0] ?? null;
                   handleFilePicked(dropped);
                 }}
-                className={`rounded-lg border-2 border-dashed p-5 text-center transition-colors ${
+                className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
                   dragActive
-                    ? 'border-[#818cf8] bg-[rgba(129,140,248,0.08)]'
-                    : 'border-[rgba(148,163,184,0.25)] bg-[#0b1120]'
+                    ? 'border-[#635BDB] bg-[#EEF2FF]'
+                    : 'border-[#CBD5E1] bg-[#F8FAFC]'
                 }`}
               >
                 <input
@@ -294,12 +296,12 @@ export function DocumentsUtility({
                 {selectedFile ? (
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
                     <div className="flex items-center gap-3 min-w-0">
-                      <FileText className="h-5 w-5 text-[#818cf8] shrink-0" />
+                      <FileText className="h-5 w-5 text-[#635BDB] shrink-0" />
                       <div className="min-w-0">
-                        <div className="font-semibold text-xs text-[#f8fafc] truncate">
+                        <div className="font-semibold text-xs text-[#1E293B] truncate">
                           {selectedFile.name}
                         </div>
-                        <div className="text-[11px] text-[#94a3b8]">
+                        <div className="text-[11px] text-[#64748B]">
                           {formatFileSize(selectedFile.size)} · Ready to process (not yet uploaded)
                         </div>
                       </div>
@@ -313,25 +315,25 @@ export function DocumentsUtility({
                         handleFilePicked(null);
                         if (fileInputRef.current) fileInputRef.current.value = '';
                       }}
-                      leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />}
+                      leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
                     >
                       Remove
                     </Button>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <Upload className="mx-auto h-6 w-6 text-[#818cf8]" aria-hidden="true" />
-                    <div className="text-xs text-[#cbd5e1]">
+                    <Upload className="mx-auto h-6 w-6 text-[#635BDB]" aria-hidden="true" />
+                    <div className="text-xs text-[#475569]">
                       Drop a PDF or UTF-8 TXT file here, or{' '}
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="font-semibold text-[#818cf8] underline hover:text-[#c7d2fe] cursor-pointer"
+                        className="font-semibold text-[#5145CD] underline hover:text-[#4338CA] cursor-pointer"
                       >
                         browse files
                       </button>
                     </div>
-                    <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748b]">
+                    <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748B]">
                       <span>
                         Max {formatFileSize(MAX_UPLOAD_FILE_SIZE_BYTES)} · Up to {MAX_PDF_PAGES} PDF
                         pages · Scanned PDFs without text are rejected (OCR unsupported).
@@ -343,7 +345,7 @@ export function DocumentsUtility({
               </div>
 
               {validationErrors.file ? (
-                <p role="alert" className="text-xs text-[#fda4af]">
+                <p role="alert" className="text-xs text-[#BE123C]">
                   {validationErrors.file}
                 </p>
               ) : null}
@@ -365,6 +367,7 @@ export function DocumentsUtility({
                 <Input
                   type="number"
                   min={0}
+                  max={getValidMaxOverlap(chunkSizeInput)}
                   step={1}
                   label="Shared Text Between Segments (overlap)"
                   helpTopicId="chunkOverlap"
@@ -403,7 +406,7 @@ export function DocumentsUtility({
           ) : (
             <form noValidate onSubmit={(e) => void handleChunkSubmit(e)} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-[#94a3b8]">
+                <span className="text-xs text-[#64748B]">
                   Example: Chunk size 80 with 20 overlap keeps 20 boundary characters shared between
                   consecutive segments so sentences are not cut blindly.
                 </span>
@@ -452,6 +455,7 @@ export function DocumentsUtility({
                 <Input
                   type="number"
                   min={0}
+                  max={getValidMaxOverlap(chunkSizeInput)}
                   step={1}
                   label="Shared Text Between Segments (overlap)"
                   helpTopicId="chunkOverlap"
@@ -526,8 +530,8 @@ export function DocumentsUtility({
           />
 
           {/* Cross-Utility Transfers */}
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[rgba(129,140,248,0.24)] bg-[rgba(129,140,248,0.06)] p-3 text-xs">
-            <span className="font-medium text-[#c7d2fe]">Use Extracted Output In:</span>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 p-3 text-xs">
+            <span className="font-semibold text-[#4C1D95]">Use Extracted Output In:</span>
             <Button
               type="button"
               variant="secondary"
@@ -590,9 +594,9 @@ export function DocumentsUtility({
           </div>
 
           {/* Extracted Text Preview + Complete Toggle */}
-          <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3.5 space-y-2">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#e2e8f0]">
+              <span className="font-semibold text-[#1E293B]">
                 {showFullExtractedText || fileResult.data.text.length <= PREVIEW_TEXT_CHARS
                   ? 'Complete Extracted Text'
                   : `Extracted Text Preview (first ${PREVIEW_TEXT_CHARS} of ${fileResult.data.text.length.toLocaleString()} chars)`}
@@ -601,7 +605,7 @@ export function DocumentsUtility({
                 <button
                   type="button"
                   onClick={() => setShowFullExtractedText((p) => !p)}
-                  className="inline-flex items-center gap-1 text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                  className="inline-flex items-center gap-1 font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
                 >
                   {showFullExtractedText ? (
                     <ChevronDown className="h-3.5 w-3.5" />
@@ -612,7 +616,7 @@ export function DocumentsUtility({
                 </button>
               ) : null}
             </div>
-            <pre className="whitespace-pre-wrap text-xs text-[#cbd5e1] leading-relaxed max-h-80 overflow-y-auto">
+            <pre className="whitespace-pre-wrap text-xs text-[#334155] leading-relaxed max-h-80 overflow-y-auto">
               {showFullExtractedText || fileResult.data.text.length <= PREVIEW_TEXT_CHARS
                 ? fileResult.data.text
                 : `${fileResult.data.text.slice(0, PREVIEW_TEXT_CHARS)}…`}
@@ -692,14 +696,18 @@ export function DocumentsUtility({
             </div>
             <div className="w-full sm:w-64">
               <div className="relative">
-                <Search className="h-3.5 w-3.5 text-[#64748b] absolute left-2.5 top-2.5" />
+                <label htmlFor={chunkSearchId} className="sr-only">
+                  Filter returned chunks
+                </label>
+                <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-2.5 top-2.5" aria-hidden="true" />
                 <input
+                  id={chunkSearchId}
+                  name="chunkSearch"
                   type="text"
-                  aria-label="Filter returned chunks"
                   value={chunkSearch}
                   onChange={(e) => setChunkSearch(e.target.value)}
                   placeholder="Filter returned chunks…"
-                  className="w-full h-8 rounded-md border border-[rgba(148,163,184,0.22)] bg-[#0b1120] pl-8 pr-3 text-xs text-[#e2e8f0] focus:outline-none focus:border-[#818cf8]"
+                  className="w-full h-8 rounded-lg border border-[#CBD5E1] bg-[#FFFFFF] pl-8 pr-3 text-xs text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#635BDB]"
                 />
               </div>
             </div>
@@ -708,18 +716,18 @@ export function DocumentsUtility({
             {filteredChunks.map((chunk) => (
               <div
                 key={chunk.id}
-                className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-3 space-y-2 text-xs"
+                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusIndicator status="accent" label={`Chunk #${chunk.id}`} showDot={false} />
-                    <span className="font-mono text-[11px] text-[#94a3b8]">
+                    <span className="font-mono text-[11px] text-[#64748B]">
                       Range [{chunk.startIndex}..{chunk.endIndex}) · {chunk.characterCount} chars
                     </span>
                   </div>
                   <CopyButton value={chunk.text} label="Copy Chunk" />
                 </div>
-                <pre className="whitespace-pre-wrap text-xs text-[#e2e8f0] leading-relaxed font-sans">
+                <pre className="whitespace-pre-wrap text-xs text-[#334155] leading-relaxed font-sans">
                   {chunk.text}
                 </pre>
               </div>

@@ -158,9 +158,9 @@ export function WorkflowAgentTeamEditor({
       </div>
 
       {/* Quick Load Template / Device Preset */}
-      <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3 space-y-2.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#cbd5e1]">
-          <Sparkles className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+      <div className="rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 p-3 space-y-2.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4C1D95]">
+          <Sparkles className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
           <span>Load Starter Team Into Step</span>
         </div>
 
@@ -195,8 +195,8 @@ export function WorkflowAgentTeamEditor({
         </div>
       </div>
 
-      <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120]/60 px-3 py-2 text-[11px] text-[#94a3b8] flex items-start gap-2">
-        <Database className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#818cf8]" aria-hidden="true" />
+      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569] flex items-start gap-2">
+        <Database className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#635BDB]" aria-hidden="true" />
         <span>
           {workflowKnowledgeBaseId
             ? 'Embedded team inherits the workflow Knowledge Base scope automatically (team-level overrides are disabled by backend rules).'
@@ -223,8 +223,8 @@ export function WorkflowAgentTeamEditor({
 
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#cbd5e1]">
-            <Users className="h-3.5 w-3.5 text-[#ec4899]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155]">
+            <Users className="h-3.5 w-3.5 text-[#DB2777]" aria-hidden="true" />
             Team Members ({team.agents.length} / {MAX_TEAM_AGENTS})
           </span>
           <Button
@@ -261,10 +261,10 @@ export function WorkflowAgentTeamEditor({
             return (
               <div
                 key={`${member.id}-${idx}`}
-                className="rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0b1120] p-3 space-y-2.5"
+                className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 space-y-2.5 shadow-xs"
               >
-                <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[rgba(148,163,184,0.12)] pb-2">
-                  <span className="text-xs font-semibold text-[#f8fafc]">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#E2E8F0] pb-2">
+                  <span className="text-xs font-semibold text-[#1E293B]">
                     #{idx + 1} {member.name || member.id}
                   </span>
                   <div className="flex items-center gap-1">
@@ -275,7 +275,7 @@ export function WorkflowAgentTeamEditor({
                       onClick={() =>
                         emitTeam({ ...team, agents: reorderTeamMembers(team.agents, idx, 'up') })
                       }
-                      className="rounded p-1 text-[#94a3b8] hover:text-[#f8fafc] disabled:opacity-40 cursor-pointer"
+                      className="rounded p-1 text-[#64748B] hover:text-[#1E293B] hover:bg-[#F1F5F9] disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -286,7 +286,7 @@ export function WorkflowAgentTeamEditor({
                       onClick={() =>
                         emitTeam({ ...team, agents: reorderTeamMembers(team.agents, idx, 'down') })
                       }
-                      className="rounded p-1 text-[#94a3b8] hover:text-[#f8fafc] disabled:opacity-40 cursor-pointer"
+                      className="rounded p-1 text-[#64748B] hover:text-[#1E293B] hover:bg-[#F1F5F9] disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -300,7 +300,7 @@ export function WorkflowAgentTeamEditor({
                           agents: team.agents.filter((_, i) => i !== idx),
                         })
                       }
-                      className="rounded p-1 text-[#f43f5e] hover:bg-[rgba(244,63,94,0.12)] disabled:opacity-40 cursor-pointer"
+                      className="rounded p-1 text-[#E11D48] hover:bg-[#FFF1F2] disabled:opacity-40 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -357,7 +357,7 @@ export function WorkflowAgentTeamEditor({
                 />
 
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-medium text-[#cbd5e1]">Allowed Tools</div>
+                  <div className="text-[11px] font-medium text-[#475569]">Allowed Tools</div>
                   <div className="flex flex-wrap gap-1.5">
                     {tools.map((tool) => {
                       const checked = member.allowedTools.includes(tool.name);
@@ -366,10 +366,10 @@ export function WorkflowAgentTeamEditor({
                       return (
                         <label
                           key={tool.name}
-                          className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] ${
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors ${
                             checked
-                              ? 'border-[#818cf8] bg-[rgba(129,140,248,0.16)] text-[#e0e7ff]'
-                              : 'border-[rgba(148,163,184,0.2)] bg-[#0f172a] text-[#cbd5e1]'
+                              ? 'border-[#635BDB] bg-[#EEF2FF] text-[#4338CA] font-medium'
+                              : 'border-[#CBD5E1] bg-[#FFFFFF] text-[#334155] hover:bg-[#F8FAFC]'
                           } ${disabledKb && !checked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                         >
                           <input
@@ -377,7 +377,7 @@ export function WorkflowAgentTeamEditor({
                             checked={checked}
                             disabled={disabledKb && !checked}
                             onChange={() => toggleTool(idx, tool.name)}
-                            className="accent-[#818cf8]"
+                            className="accent-[#635BDB]"
                           />
                           <span>{meta.friendlyName}</span>
                         </label>
@@ -385,7 +385,7 @@ export function WorkflowAgentTeamEditor({
                     })}
                   </div>
                   {mErr?.allowedTools ? (
-                    <p className="text-[11px] text-[#fda4af]">{mErr.allowedTools}</p>
+                    <p className="text-[11px] text-[#BE123C]">{mErr.allowedTools}</p>
                   ) : null}
                 </div>
               </div>

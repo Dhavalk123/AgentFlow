@@ -1,6 +1,6 @@
 # AgentFlow — Frontend-to-Backend Capability Coverage Checklist
 
-Last updated: **Module 14B.1 (UI Simplification, Contextual Help & `/guide` User Education — Verified Complete)**
+Last updated: **Module 14B.2 (Connected User Journeys, Responsive Workflow Studio & Cross-Route UX Polish — Implementation Complete; Manual Browser Verification & Post-Edit Check Pending)**
 
 ## Coverage Summary
 
@@ -68,3 +68,14 @@ Added beginner-accessible educational UX across the workspace without removing o
 - **Accessible Portal Help Trigger (`frontend/src/components/ui/InfoHelp.tsx`)**: Hover/focus preview tooltip + click/tap rich `role="dialog"` popover with viewport collision clamping, `Escape`/outside-click dismissal, Router-safe navigation, and seamless `<Input>` / `<Textarea>` / `<Select>` label pairing (`138` active help attachment points verified across all pages).
 - **Offline Help & Guide Page (`frontend/src/pages/GuidePage.tsx` at `/guide`)**: 4-step Getting Started guide, 5 practical workflow examples, keyword + category filters, empty-search state, and `?topic=<id>` deep-link highlighting.
 - **12-Category Error Mapping (`frontend/src/lib/executionUtils.ts` & `FriendlyErrorCard.tsx`)**: User-friendly explanations for `401`, `403`, `413`, `422` (scanned PDF), `429` (rate & concurrency limits), `503`, timeouts, network errors, invalid workflows, missing references, and insufficient RAG context, each linking directly to its contextual help topic.
+
+---
+
+## Connected UX & Workflow Journey Layer (Module 14B.2)
+
+Completed frontend UX improvements (`UX-01` through `UX-13`) preserving all 41 canonical endpoints, authentication isolation, and configuration parameters:
+- **First-Time Dashboard & Per-User Guidance (`OverviewPage.tsx`, `QuickStartActions.tsx`, `userPreferences.ts`)**: Shows confirmed-empty workspace quick-start pathways (`totalExecutions === 0 && kbCount === 0`) without premature loading flashes, persists dismissal/restore per user ID, and balances returning-user hierarchy.
+- **Knowledge Base Cross-Workspace Entry & Validated `?kbId=` Prefill**: Added next-step launch actions from [KnowledgeBaseDetailPage.tsx](src/pages/KnowledgeBaseDetailPage.tsx) and [DocumentsTab.tsx](src/components/knowledge-bases/DocumentsTab.tsx) into `/agents`, `/agents?tab=multi-agent`, and `/workflows` with ownership-verified `?kbId=` prefill, invalid/unauthorized KB alerts, dirty-draft protection, and KB name breadcrumb resolution in [TopHeader.tsx](src/components/layout/TopHeader.tsx).
+- **Agent & Team -> Workflow Starter Transfers & Unsaved Draft Preservation (`workflowTransferStore.ts`, `WorkflowStudioPage.tsx`, `AuthContext.tsx`)**: `"Use in Workflow"` exports single-agent and multi-agent definitions with root-scoped `knowledgeBaseId`, single-consumption `sessionStorage` transfers, user-scoped cross-route unsaved workflow draft preservation (sanitized to structural fields without execution outputs), replacement confirmation modal on conflicting transfers, and explicit cleanup on Reset and logout.
+- **Responsive Layout, Result Priority & Accessibility**: Container-width-aware Workflow Studio layout (`three-col` / `two-row` / `stacked`) preserving the `>= 1060px` three-column threshold, Canvas/`List View` toggle, validation issue focus-jump (`inspectorCardRef`), outcome-first `WorkflowRunDetailPage` hierarchy, collapsible `Team Templates` & member cards, Workbench `Playground`/`Summarize` -> `Extract` non-auto-executing transfers, overlap `max` validation safety (`getValidMaxOverlap`), deduplicated `(i)` help triggers, and beginner-friendly terminology updates (`Activity History`, `Document Segments`, `Outcome Status Filter`).
+- **Verification Status**: Post-final-edit test/build re-execution (`module14b2.test.tsx`, `tsc -b`, `vite build`) and remaining manual multi-viewport browser checks (`1030×800` collapsed sidebar, `700×800`, `390×844` mobile, Workbench/Executions/Guide live checks, and cleanup of `uxbatch2verify1612@example.com`) are **pending**.

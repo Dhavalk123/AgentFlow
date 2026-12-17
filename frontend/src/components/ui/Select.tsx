@@ -38,7 +38,7 @@ export function Select({
     <div className="flex flex-col gap-1.5">
       {label ? (
         <div className="flex items-center gap-1.5">
-          <label htmlFor={selectId} className="text-xs font-medium text-[#cbd5e1]">
+          <label htmlFor={selectId} className="text-xs font-medium text-[#334155]">
             {label}
           </label>
           {helpTopicId ? <InfoHelp topicId={helpTopicId} /> : null}
@@ -51,16 +51,16 @@ export function Select({
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={descriptionId}
           className={cn(
-            'w-full h-9 appearance-none rounded-md bg-[#0f172a] border pl-3 pr-8 text-sm text-[#e2e8f0] transition-colors duration-150 focus:outline-none focus:border-[#818cf8] disabled:opacity-50 disabled:cursor-not-allowed',
+            'w-full h-9 appearance-none rounded-lg bg-[#FFFFFF] border pl-3 pr-8 text-sm text-[#1E293B] motion-safe:transition-all duration-150 focus:outline-none focus:border-[#635BDB] focus:ring-2 focus:ring-[#635BDB]/18 disabled:opacity-50 disabled:cursor-not-allowed',
             error
-              ? 'border-[rgba(244,63,94,0.6)]'
-              : 'border-[rgba(148,163,184,0.22)] hover:border-[rgba(148,163,184,0.34)]',
+              ? 'border-[#FDA4AF] focus:border-[#E11D48] focus:ring-[#E11D48]/18'
+              : 'border-[#CBD5E1] hover:border-[#94A3B8]',
             className,
           )}
           {...props}
         >
           {placeholder ? (
-            <option value="" className="bg-[#0f172a] text-[#94a3b8]">
+            <option value="" className="bg-[#FFFFFF] text-[#64748B]">
               {placeholder}
             </option>
           ) : null}
@@ -69,24 +69,24 @@ export function Select({
               key={opt.value}
               value={opt.value}
               disabled={opt.disabled}
-              className="bg-[#0f172a] text-[#e2e8f0]"
+              className="bg-[#FFFFFF] text-[#1E293B]"
             >
               {opt.label}
             </option>
           ))}
         </select>
         <ChevronDown
-          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#94a3b8]"
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#64748B]"
           aria-hidden="true"
         />
       </div>
 
       {error ? (
-        <p id={descriptionId} className="text-xs text-[#fda4af]">
+        <p id={descriptionId} className="text-xs text-[#BE123C]">
           {error}
         </p>
       ) : hint ? (
-        <p id={descriptionId} className="text-xs text-[#94a3b8]">
+        <p id={descriptionId} className="text-xs text-[#64748B]">
           {hint}
         </p>
       ) : null}

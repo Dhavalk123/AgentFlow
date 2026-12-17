@@ -44,7 +44,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#020617]/75"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -54,17 +54,17 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full rounded-xl border border-[rgba(148,163,184,0.24)] bg-[#0f172a] shadow-2xl overflow-hidden',
+          'w-full rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#1E293B] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)] overflow-hidden',
           maxWidthClassName,
         )}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[rgba(148,163,184,0.14)]">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[#E2E8F0]">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-[#f8fafc]">
+            <h2 id={titleId} className="text-base font-semibold text-[#1E293B] tracking-tight">
               {title}
             </h2>
             {description ? (
-              <p id={descriptionId} className="mt-1 text-xs text-[#94a3b8]">
+              <p id={descriptionId} className="mt-1 text-xs text-[#64748B]">
                 {description}
               </p>
             ) : null}
@@ -73,7 +73,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-md p-1.5 text-[#94a3b8] hover:bg-[rgba(148,163,184,0.1)] hover:text-[#f8fafc] transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F0F2F8] hover:text-[#1E293B] motion-safe:transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -82,7 +82,7 @@ export function Modal({
         <div className="p-5 max-h-[70vh] overflow-y-auto">{children}</div>
 
         {footer ? (
-          <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[rgba(148,163,184,0.14)] bg-[#0b1120]/60">
+          <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[#E2E8F0] bg-[#F8FAFC]">
             {footer}
           </div>
         ) : null}

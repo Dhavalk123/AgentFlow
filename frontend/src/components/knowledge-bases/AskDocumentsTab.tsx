@@ -73,22 +73,22 @@ function SourceEvidenceCard({ source, highlighted, setRef }: SourceCardProps) {
     <div
       ref={setRef}
       tabIndex={-1}
-      className={`rounded-lg border p-3.5 space-y-2.5 transition-colors ${
+      className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
         highlighted
-          ? 'border-[#818cf8] bg-[rgba(129,140,248,0.12)]'
-          : 'border-[rgba(148,163,184,0.16)] bg-[#0f172a]'
+          ? 'border-[#635BDB] bg-[#EDE9FE]/55'
+          : 'border-[#E2E8F0] bg-[#FFFFFF]'
       }`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded border border-[rgba(129,140,248,0.35)] bg-[rgba(129,140,248,0.14)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#c7d2fe]">
+            <span className="rounded border border-[#C7D2FE] bg-[#EDE9FE] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#5145CD]">
               {source.reference}
             </span>
-            <span className="font-semibold text-[#f8fafc] break-all">
+            <span className="font-semibold text-[#1E293B] break-all">
               {source.filename}
             </span>
-            <span className="font-mono text-[11px] text-[#94a3b8]">
+            <span className="font-mono text-[11px] text-[#64748B]">
               Segment #{source.chunkIndex}
             </span>
             {source.cited ? (
@@ -97,7 +97,7 @@ function SourceEvidenceCard({ source, highlighted, setRef }: SourceCardProps) {
               <StatusIndicator status="neutral" label="Retrieved Only" showDot={false} />
             )}
           </div>
-          <div className="text-[11px] text-[#64748b] font-mono">
+          <div className="text-[11px] text-[#64748B] font-mono">
             Doc: {source.documentId.slice(0, 8)}… · Chunk: {source.chunkId.slice(0, 8)}… ·
             Offsets {source.startIndex}–{source.endIndex}
           </div>
@@ -113,7 +113,7 @@ function SourceEvidenceCard({ source, highlighted, setRef }: SourceCardProps) {
         </div>
       </div>
 
-      <div className="rounded border border-[rgba(148,163,184,0.12)] bg-[#0b1120] p-2.5 text-xs text-[#e2e8f0] whitespace-pre-wrap break-words leading-relaxed">
+      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-xs text-[#1E293B] whitespace-pre-wrap break-words leading-relaxed">
         {source.text}
       </div>
 
@@ -122,7 +122,7 @@ function SourceEvidenceCard({ source, highlighted, setRef }: SourceCardProps) {
           type="button"
           onClick={() => setShowMeta((prev) => !prev)}
           aria-expanded={showMeta}
-          className="inline-flex items-center gap-1 text-[11px] text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
         >
           {showMeta ? (
             <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -283,7 +283,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
   return (
     <div className="space-y-6">
       {documentCount === 0 ? (
-        <div className="rounded-lg border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.08)] px-4 py-3 text-xs text-[#fde68a]">
+        <div className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 px-4 py-3 text-xs text-[#9A3412]">
           This knowledge base has 0 indexed documents. Add documents first so AgentFlow has
           passages to ground answers from.
         </div>
@@ -294,7 +294,9 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <MessageSquareText className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#D1FAE5] text-[#059669]">
+                <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Ask Your Documents</span>
               <InfoHelp topicId="rag" />
             </CardTitle>
@@ -339,26 +341,26 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                   type="button"
                   aria-expanded={showAdvanced}
                   onClick={() => setShowAdvanced((prev) => !prev)}
-                  className="w-full h-9 flex items-center justify-between gap-2 rounded-md border border-[rgba(148,163,184,0.22)] bg-[#0f172a] px-3 text-xs font-medium text-[#cbd5e1] hover:border-[rgba(148,163,184,0.36)] hover:text-[#f8fafc] cursor-pointer"
+                  className="w-full h-9 flex items-center justify-between gap-2 rounded-lg border border-[#CBD5E1] bg-[#FFFFFF] px-3 text-xs font-medium text-[#334155] hover:border-[#94A3B8] hover:text-[#1E293B] cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                    <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                     <span>Retrieval Settings</span>
-                    <span className="font-mono text-[11px] text-[#64748b]">
-                      (topK: {topKInput || DEFAULT_TOP_K})
+                    <span className="font-mono text-[11px] text-[#64748B]">
+                      (Max {topKInput || DEFAULT_TOP_K} sources)
                     </span>
                   </span>
                   {showAdvanced ? (
-                    <ChevronDown className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                    <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                   ) : (
-                    <ChevronRight className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                    <ChevronRight className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                   )}
                 </button>
               </div>
             </div>
 
             {showAdvanced ? (
-              <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-4 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 grid gap-4 sm:grid-cols-2">
                 <Input
                   type="number"
                   min={1}
@@ -393,14 +395,14 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
             {askMutation.isPending ? (
               <div
                 role="status"
-                className="flex items-start gap-3 rounded-lg border border-[rgba(56,189,248,0.28)] bg-[rgba(56,189,248,0.08)] p-3.5 text-xs text-[#bae6fd]"
+                className="flex items-start gap-3 rounded-xl border border-[#BFDBFE] bg-[#DBEAFE]/65 p-3.5 text-xs text-[#1E40AF]"
               >
                 <LoadingSpinner size="sm" label="Generating grounded answer" className="mt-0.5 shrink-0" />
                 <div>
-                  <div className="font-semibold text-[#e0f2fe]">
+                  <div className="font-semibold text-[#1E3A8A]">
                     Searching knowledge base and generating answer…
                   </div>
-                  <p className="text-[#bae6fd]/85 mt-0.5">
+                  <p className="text-[#1E40AF] mt-0.5">
                     Finding relevant text segments, checking context limits, and verifying citations.
                   </p>
                 </div>
@@ -415,7 +417,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-[#64748b]">
+              <span className="text-[11px] text-[#64748B]">
                 Supported settings reflect the backend API directly (topK, minScore, tone).
               </span>
               <Button
@@ -435,7 +437,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
       {/* Session Q&A Selector (when multiple questions asked in current browser session) */}
       {history.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-[#94a3b8]">
+          <span className="text-[#64748B]">
             Session questions (temporary, not persisted as chat):
           </span>
           {history.map((item, index) => (
@@ -446,10 +448,10 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                 setActiveEntryId(item.id);
                 setHighlightedReference(null);
               }}
-              className={`rounded-md border px-2.5 py-1 text-xs max-w-[240px] truncate cursor-pointer transition-colors ${
+              className={`rounded-lg border px-2.5 py-1 text-xs max-w-[240px] truncate cursor-pointer transition-colors ${
                 activeEntry?.id === item.id
-                  ? 'border-[#818cf8] bg-[rgba(129,140,248,0.16)] text-[#f8fafc]'
-                  : 'border-[rgba(148,163,184,0.2)] bg-[#0f172a] text-[#94a3b8] hover:text-[#e2e8f0]'
+                  ? 'border-[#C7D2FE] bg-[#EDE9FE] text-[#5145CD] font-medium'
+                  : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#1E293B]'
               }`}
             >
               {index === 0 ? 'Latest: ' : ''}
@@ -468,7 +470,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <BookOpenCheck className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
+                    <BookOpenCheck className="h-4 w-4 text-[#059669]" aria-hidden="true" />
                     <span>Answer</span>
                   </CardTitle>
                   {activeResponse.insufficientContext ? (
@@ -500,13 +502,13 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
 
             <CardContent className="space-y-4">
               {activeResponse.insufficientContext ? (
-                <div className="flex items-start gap-2.5 rounded-lg border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.08)] p-3.5 text-xs text-[#fde68a]">
+                <div className="flex items-start gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 p-3.5 text-xs text-[#9A3412]">
                   <AlertCircle
-                    className="h-4 w-4 text-[#f59e0b] shrink-0 mt-0.5"
+                    className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 font-semibold text-[#fef3c7]">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#7C2D12]">
                       <span>Not enough matching document information found</span>
                       <InfoHelp topicId="insufficientContext" />
                     </div>
@@ -515,7 +517,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                 </div>
               ) : (
                 <>
-                  <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-4">
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                     <SafeFormattedText
                       text={activeResponse.answer}
                       validReferences={validReferenceSet}
@@ -524,8 +526,8 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                   </div>
 
                   {activeResponse.sourceReferences.length === 0 ? (
-                    <div className="flex items-center gap-2 rounded-md border border-[rgba(148,163,184,0.18)] bg-[#0f172a] px-3 py-2 text-xs text-[#94a3b8]">
-                      <Info className="h-3.5 w-3.5 text-[#818cf8] shrink-0" aria-hidden="true" />
+                    <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#475569]">
+                      <Info className="h-3.5 w-3.5 text-[#635BDB] shrink-0" aria-hidden="true" />
                       <span>
                         No explicit <code className="font-mono">[Source N]</code> citations were
                         referenced inside this answer. Review retrieved segments below to inspect
@@ -534,8 +536,8 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                     </div>
                   ) : null}
 
-                  <p className="text-[11px] text-[#94a3b8] flex items-center gap-1.5">
-                    <Info className="h-3.5 w-3.5 text-[#64748b] shrink-0" aria-hidden="true" />
+                  <p className="text-[11px] text-[#64748B] flex items-center gap-1.5">
+                    <Info className="h-3.5 w-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
                     <span>
                       Citations show which retrieved passages the AI referenced. They do not
                       guarantee independent factual verification — inspect the source text below.
@@ -546,51 +548,51 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
 
               {/* RAG Metrics */}
               <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 pt-1 text-xs">
-                <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                  <div className="text-[11px] text-[#94a3b8]">Matching Segments</div>
-                  <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <div className="text-[11px] text-[#64748B]">Matching Segments</div>
+                  <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                     {activeResponse.retrievedChunks}
                   </div>
                 </div>
-                <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                  <div className="text-[11px] text-[#94a3b8]">Used in Context</div>
-                  <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <div className="text-[11px] text-[#64748B]">Used in Context</div>
+                  <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                     {activeResponse.usedChunks}
                   </div>
                 </div>
-                <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                  <div className="text-[11px] text-[#94a3b8]">Cited in Answer</div>
-                  <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <div className="text-[11px] text-[#64748B]">Cited in Answer</div>
+                  <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                     {activeResponse.sourceReferences.length}
                   </div>
                 </div>
-                <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                  <div className="text-[11px] text-[#94a3b8]">Context Size</div>
-                  <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <div className="text-[11px] text-[#64748B]">Context Size</div>
+                  <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                     {activeResponse.contextCharacterCount.toLocaleString()} chars
                   </div>
                 </div>
-                <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                  <div className="text-[11px] text-[#94a3b8]">AI Model</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-[#e2e8f0] truncate">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <div className="text-[11px] text-[#64748B]">AI Model</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-[#334155] truncate">
                     {activeResponse.model ?? 'Not called'}
                   </div>
                 </div>
-                <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                  <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                     <span>Round-Trip</span>
                     <Tooltip content="Measured in browser from request submission to complete response arrival.">
                       <span
                         tabIndex={0}
                         role="note"
                         aria-label="About round-trip duration"
-                        className="text-[#64748b] hover:text-[#cbd5e1] cursor-help"
+                        className="text-[#64748B] hover:text-[#1E293B] cursor-help"
                       >
                         <Info className="h-3 w-3" aria-hidden="true" />
                       </span>
                     </Tooltip>
                   </div>
-                  <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                  <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                     {formatDuration(activeEntry.durationMs)}
                   </div>
                 </div>
@@ -601,7 +603,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                   type="button"
                   onClick={() => setShowRawJson((prev) => !prev)}
                   aria-expanded={showRawJson}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                 >
                   {showRawJson ? (
                     <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -624,7 +626,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
               {citedSources.length > 0 ? (
                 <section aria-label="Cited sources" className="space-y-3">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                       Sources Cited in Answer ({citedSources.length})
                     </h3>
                     <InfoHelp topicId="citedSources" />
@@ -655,7 +657,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                       type="button"
                       aria-expanded={showUncited}
                       onClick={() => setShowUncited((prev) => !prev)}
-                      className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#94a3b8] hover:text-[#f8fafc] cursor-pointer"
+                      className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#64748B] hover:text-[#1E293B] cursor-pointer"
                     >
                       {showUncited ? (
                         <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />

@@ -14,6 +14,7 @@ import {
   Card,
   CardContent,
   EmptyState,
+  InfoHelp,
   Input,
   LoadingSpinner,
   PageHeader,
@@ -152,12 +153,12 @@ export function ExecutionsPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             {isBackgroundRefreshing ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#94a3b8]">
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
                 <LoadingSpinner size="sm" label="Refreshing activity" />
                 <span>Refreshing…</span>
               </span>
             ) : listQuery.dataUpdatedAt > 0 ? (
-              <span className="text-xs text-[#64748b]">
+              <span className="text-xs text-[#64748B]">
                 Refreshed{' '}
                 {formatTimestamp(new Date(listQuery.dataUpdatedAt).toISOString())}
               </span>
@@ -179,27 +180,27 @@ export function ExecutionsPage() {
       {/* Compact Filtered Summary Strip */}
       {statsQuery.data ? (
         <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3.5 py-2.5">
-            <span className="text-[#94a3b8]">Matching Activity</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#f8fafc] tabular-nums">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="text-[#64748B]">Matching Activity</span>
+            <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
               {statsQuery.data.totalExecutions.toLocaleString()}
             </div>
           </div>
-          <div className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3.5 py-2.5">
-            <span className="text-[#94a3b8]">Completed</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#6ee7b7] tabular-nums">
+          <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/55 px-3.5 py-2.5">
+            <span className="text-[#065F46]">Completed</span>
+            <div className="mt-0.5 font-mono text-base font-semibold text-[#059669] tabular-nums">
               {statsQuery.data.successfulExecutions.toLocaleString()}
             </div>
           </div>
-          <div className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3.5 py-2.5">
-            <span className="text-[#94a3b8]">Failed / Timed Out / Limit</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#fda4af] tabular-nums">
+          <div className="rounded-xl border border-[#FECDD3] bg-[#FFE4E6]/55 px-3.5 py-2.5">
+            <span className="text-[#9F1239]">Failed / Timed Out / Limit</span>
+            <div className="mt-0.5 font-mono text-base font-semibold text-[#E11D48] tabular-nums">
               {statsQuery.data.failedExecutions.toLocaleString()}
             </div>
           </div>
-          <div className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3.5 py-2.5">
-            <span className="text-[#94a3b8]">Average Time Taken</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#f8fafc] tabular-nums">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="text-[#64748B]">Average Time Taken</span>
+            <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
               {formatDuration(statsQuery.data.averageDurationMs)}
             </div>
           </div>
@@ -209,6 +210,12 @@ export function ExecutionsPage() {
       {/* Filter Bar */}
       <Card>
         <CardContent className="p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
+              <span>Filter Activity</span>
+              <InfoHelp topicId="filteringPagination" />
+            </span>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
             <Select
               label="Feature / Type"
@@ -252,7 +259,7 @@ export function ExecutionsPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-[#94a3b8]">
+            <span className="text-[11px] text-[#64748B]">
               Date filters use your local calendar day boundaries converted to UTC on search.
             </span>
 
@@ -294,7 +301,7 @@ export function ExecutionsPage() {
           ) : null}
 
           {listQuery.isError && listQuery.data ? (
-            <div className="p-4 border-b border-[rgba(148,163,184,0.14)]">
+            <div className="p-4 border-b border-[#E2E8F0]">
               <FriendlyErrorCard
                 error={listQuery.error}
                 resourceLabel="Latest activity update"
@@ -344,7 +351,7 @@ export function ExecutionsPage() {
               <div className="hidden xl:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[rgba(148,163,184,0.14)] text-[#94a3b8] bg-[#0b1120]/40">
+                    <tr className="border-b border-[#E2E8F0] text-[#64748B] bg-[#F8FAFC]">
                       <th className="py-3 px-4 font-medium">Operation</th>
                       <th className="py-3 px-3 font-medium">Feature</th>
                       <th className="py-3 px-3 font-medium">Status</th>
@@ -355,7 +362,7 @@ export function ExecutionsPage() {
                       <th className="py-3 px-4 font-medium text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[rgba(148,163,184,0.1)]">
+                  <tbody className="divide-y divide-[#E2E8F0]">
                     {executions.map((item) => {
                       const typeInfo = getExecutionTypeInfo(item.executionType);
                       const statusInfo = getExecutionStatusInfo(item.status);
@@ -368,12 +375,12 @@ export function ExecutionsPage() {
                       return (
                         <tr
                           key={item.id}
-                          className="hover:bg-[rgba(148,163,184,0.05)] transition-colors"
+                          className="hover:bg-[#F8FAFC] transition-colors"
                         >
-                          <td className="py-3 px-4 font-medium text-[#f1f5f9] max-w-[210px] truncate">
+                          <td className="py-3 px-4 font-medium text-[#1E293B] max-w-[210px] truncate">
                             {formatOperationName(item.operationName)}
                           </td>
-                          <td className="py-3 px-3 text-[#cbd5e1] whitespace-nowrap">
+                          <td className="py-3 px-3 text-[#475569] whitespace-nowrap">
                             {typeInfo.label}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
@@ -382,20 +389,20 @@ export function ExecutionsPage() {
                               label={statusInfo.label}
                             />
                           </td>
-                          <td className="py-3 px-3 font-mono text-[11px] text-[#94a3b8] whitespace-nowrap">
+                          <td className="py-3 px-3 font-mono text-[11px] text-[#64748B] whitespace-nowrap">
                             {item.model ?? '—'}
                           </td>
                           <td
                             className={`py-3 px-3 max-w-[170px] truncate ${
-                              kbRes.isDeletedOrMissing ? 'text-[#fbbf24]' : 'text-[#cbd5e1]'
+                              kbRes.isDeletedOrMissing ? 'text-[#B45309] font-medium' : 'text-[#475569]'
                             }`}
                           >
                             {kbRes.label}
                           </td>
-                          <td className="py-3 px-3 font-mono text-[#cbd5e1] text-right whitespace-nowrap tabular-nums">
+                          <td className="py-3 px-3 font-mono text-[#334155] text-right whitespace-nowrap tabular-nums">
                             {formatDuration(item.durationMs)}
                           </td>
-                          <td className="py-3 px-3 text-[#94a3b8] whitespace-nowrap">
+                          <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
                             {formatTimestamp(item.createdAt)}
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -417,7 +424,7 @@ export function ExecutionsPage() {
               </div>
 
               {/* Mobile / Narrow-Viewport Stacked Cards */}
-              <div className="xl:hidden divide-y divide-[rgba(148,163,184,0.12)]">
+              <div className="xl:hidden divide-y divide-[#E2E8F0]">
                 {executions.map((item) => {
                   const typeInfo = getExecutionTypeInfo(item.executionType);
                   const statusInfo = getExecutionStatusInfo(item.status);
@@ -431,10 +438,10 @@ export function ExecutionsPage() {
                     <div key={item.id} className="p-4 space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#f1f5f9] truncate">
+                          <div className="text-sm font-semibold text-[#1E293B] truncate">
                             {formatOperationName(item.operationName)}
                           </div>
-                          <div className="text-xs text-[#94a3b8] mt-0.5">
+                          <div className="text-xs text-[#64748B] mt-0.5">
                             {typeInfo.label} · {formatTimestamp(item.createdAt)}
                           </div>
                         </div>
@@ -444,20 +451,20 @@ export function ExecutionsPage() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 text-xs text-[#94a3b8]">
+                      <div className="grid grid-cols-2 gap-2 text-xs text-[#64748B]">
                         <div className="truncate">
                           Model:{' '}
-                          <code className="font-mono text-[#cbd5e1]">
+                          <code className="font-mono text-[#334155]">
                             {item.model ?? '—'}
                           </code>
                         </div>
-                        <div className="text-right font-mono text-[#cbd5e1]">
+                        <div className="text-right font-mono text-[#334155]">
                           {formatDuration(item.durationMs)}
                         </div>
                         {item.knowledgeBaseId ? (
                           <div
                             className={`col-span-2 truncate ${
-                              kbRes.isDeletedOrMissing ? 'text-[#fbbf24]' : 'text-[#cbd5e1]'
+                              kbRes.isDeletedOrMissing ? 'text-[#B45309] font-medium' : 'text-[#475569]'
                             }`}
                           >
                             KB: {kbRes.label}
@@ -484,15 +491,15 @@ export function ExecutionsPage() {
 
           {/* Pagination Footer */}
           {listQuery.data ? (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t border-[rgba(148,163,184,0.14)] bg-[#0b1120]/40 text-xs">
-              <div className="text-[#94a3b8]">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t border-[#E2E8F0] bg-[#F8FAFC] text-xs rounded-b-2xl">
+              <div className="text-[#64748B]">
                 {total > 0 ? (
                   <>
                     Showing{' '}
-                    <span className="font-mono text-[#f1f5f9]">
+                    <span className="font-mono font-medium text-[#1E293B]">
                       {pagination.rangeStart}–{pagination.rangeEnd}
                     </span>{' '}
-                    of <span className="font-mono text-[#f1f5f9]">{total.toLocaleString()}</span>{' '}
+                    of <span className="font-mono font-medium text-[#1E293B]">{total.toLocaleString()}</span>{' '}
                     results
                   </>
                 ) : (
@@ -520,7 +527,7 @@ export function ExecutionsPage() {
                   >
                     Previous
                   </Button>
-                  <span className="px-2 font-mono text-[#cbd5e1]">
+                  <span className="px-2 font-mono text-[#475569]">
                     Page {pagination.currentPage} / {pagination.totalPages}
                   </span>
                   <Button

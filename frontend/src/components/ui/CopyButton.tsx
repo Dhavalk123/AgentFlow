@@ -33,19 +33,19 @@ export function CopyButton({
       onClick={handleCopy}
       aria-label={copied ? 'Copied to clipboard' : label}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded border border-[rgba(148,163,184,0.2)] bg-[#131c31] text-[#cbd5e1] hover:border-[rgba(148,163,184,0.36)] hover:text-[#f8fafc] transition-colors cursor-pointer',
+        'inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F0F2F8] hover:text-[#1E293B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors cursor-pointer',
         size === 'sm' ? 'h-7 px-2 text-xs' : 'h-8 px-2.5 text-xs',
         className,
       )}
     >
       {copied ? (
         <>
-          <Check className="h-3.5 w-3.5 text-[#10b981]" aria-hidden="true" />
-          <span className="text-[#6ee7b7]">Copied</span>
+          <Check className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+          <span className="text-[#065F46] font-medium">Copied</span>
         </>
       ) : (
         <>
-          <Copy className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
+          <Copy className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
           <span>{label}</span>
         </>
       )}

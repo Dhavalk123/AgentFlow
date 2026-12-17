@@ -18,4 +18,7 @@ if (typeof window !== 'undefined' && typeof window.DOMMatrixReadOnly === 'undefi
 
 afterEach(() => {
   cleanup();
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    window.sessionStorage.clear();
+  }
 });

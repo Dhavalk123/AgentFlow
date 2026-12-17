@@ -21,6 +21,11 @@ import {
 import { appQueryClient } from '../lib/queryClient';
 import { setActiveStorageUserId } from '../lib/userStorageScope';
 import { clearWorkflowSessionSnapshots } from '../lib/workflowSessionStore';
+import {
+  clearWorkflowDrafts,
+  clearWorkflowDraftsExcept,
+  clearWorkflowTransfers,
+} from '../lib/workflowTransferStore';
 import type {
   AuthLoginRequest,
   AuthRegisterRequest,
@@ -46,6 +51,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 function purgeUserScopedClientState(nextUserId: string | null): void {
   setActiveStorageUserId(nextUserId);
   clearWorkflowSessionSnapshots();
+  clearWorkflowTransfers();
+  if (nextUserId) {
+    clearWorkflowDraftsExcept(nextUserId);
+  } else {
+    clearWorkflowDrafts();
+  }
   void appQueryClient.cancelQueries({
     predicate: (query) => query.queryKey[0] !== 'health',
   });

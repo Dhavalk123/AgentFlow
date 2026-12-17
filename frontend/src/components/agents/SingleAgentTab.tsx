@@ -13,12 +13,18 @@ import {
   Settings2,
   ShieldCheck,
   Square,
+  Workflow,
   Wrench,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isApiError } from '../../api';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { useRunSingleAgent, useTools } from '../../hooks/useAgents';
 import { useKnowledgeBases } from '../../hooks/useKnowledgeBases';
+import {
+  buildWorkflowFromSingleAgent,
+  savePendingWorkflowTransfer,
+} from '../../lib/workflowTransferStore';
 import {
   DEFAULT_MAX_AGENT_STEPS,
   getAgentStatusMeta,
@@ -70,6 +76,9 @@ const EXAMPLE_TASKS = [
 ];
 
 export function SingleAgentTab() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const toolsQuery = useTools();
   const kbQuery = useKnowledgeBases();
   const runMutation = useRunSingleAgent();
@@ -77,11 +86,15 @@ export function SingleAgentTab() {
   const abortRef = useRef<AbortController | null>(null);
   const runSequenceRef = useRef(0);
   const sourceCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const handledKbParamRef = useRef<string | null>(null);
 
   const [task, setTask] = useState('');
   const [selectedKbId, setSelectedKbId] = useState('');
   const [maxStepsInput, setMaxStepsInput] = useState(String(DEFAULT_MAX_AGENT_STEPS));
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [urlKbWarning, setUrlKbWarning] = useState<string | null>(null);
+  const [pendingKbSwitch, setPendingKbSwitch] = useState<{ id: string; name: string } | null>(null);
+  const [kbPrefillNotice, setKbPrefillNotice] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<{
     task?: string;
     maxSteps?: string;
@@ -99,6 +112,57 @@ export function SingleAgentTab() {
     };
   }, []);
 
+  const requestedKbId = searchParams.get('kbId')?.trim() ?? '';
+
+  useEffect(() => {
+    if (!requestedKbId) {
+      handledKbParamRef.current = null;
+      return;
+    }
+    if (kbQuery.isLoading || kbQuery.isError) {
+      return;
+    }
+    if (handledKbParamRef.current === requestedKbId) {
+      return;
+    }
+    handledKbParamRef.current = requestedKbId;
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('kbId');
+    setSearchParams(nextParams, { replace: true });
+
+    const matchedKb = kbQuery.knowledgeBaseMap.get(requestedKbId);
+    if (!matchedKb) {
+      setUrlKbWarning(
+        'The linked Knowledge Base could not be found or is not accessible in your account.',
+      );
+      setPendingKbSwitch(null);
+      setKbPrefillNotice(null);
+      return;
+    }
+
+    setUrlKbWarning(null);
+    const hasUnsavedDraft =
+      task.trim().length > 0 || (selectedKbId !== '' && selectedKbId !== matchedKb.id);
+
+    if (hasUnsavedDraft && selectedKbId !== matchedKb.id) {
+      setPendingKbSwitch({ id: matchedKb.id, name: matchedKb.name });
+      return;
+    }
+
+    setSelectedKbId(matchedKb.id);
+    setKbPrefillNotice(`Pre-selected Knowledge Base "${matchedKb.name}" from your link.`);
+  }, [
+    kbQuery.isError,
+    kbQuery.isLoading,
+    kbQuery.knowledgeBaseMap,
+    requestedKbId,
+    searchParams,
+    selectedKbId,
+    setSearchParams,
+    task,
+  ]);
+
   const selectedKb = useMemo(
     () =>
       selectedKbId ? kbQuery.knowledgeBaseMap.get(selectedKbId) ?? null : null,
@@ -115,6 +179,26 @@ export function SingleAgentTab() {
   );
 
   const registeredTools = toolsQuery.data?.tools ?? [];
+
+  const handleSendToWorkflow = () => {
+    const parsedSteps = Number.parseInt(maxStepsInput, 10);
+    const safeSteps =
+      Number.isFinite(parsedSteps) && parsedSteps >= 1
+        ? parsedSteps
+        : DEFAULT_MAX_AGENT_STEPS;
+    const definition = buildWorkflowFromSingleAgent({
+      task,
+      maxSteps: safeSteps,
+      knowledgeBaseId: selectedKbId || undefined,
+      kbName: selectedKb?.name,
+    });
+    savePendingWorkflowTransfer(
+      definition,
+      'Single Agent Configuration',
+      auth?.user?.id,
+    );
+    navigate('/workflows?from=agent');
+  };
 
   const handleStopWaiting = () => {
     if (abortRef.current) {
@@ -214,13 +298,11 @@ export function SingleAgentTab() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Single AI Agent Configuration</span>
               <InfoHelp topicId="aiAgent" />
-              <InfoHelp
-                topicId="chatbotVsAgent"
-                ariaLabel="Learn the difference between a chatbot and an AI agent"
-              />
             </CardTitle>
             <CardDescription>
               Give one autonomous agent a task and an optional document knowledge base. The
@@ -231,6 +313,74 @@ export function SingleAgentTab() {
 
         <CardContent>
           <form noValidate onSubmit={handleSubmit} className="space-y-5">
+            {urlKbWarning ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 px-3 py-2 text-xs text-[#9A3412]"
+              >
+                <span>{urlKbWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setUrlKbWarning(null)}
+                  className="text-[11px] font-medium underline hover:text-[#7C2D12] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
+            {pendingKbSwitch ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EDE9FE]/65 px-3 py-2 text-xs text-[#1E293B]"
+              >
+                <span>
+                  A linked Knowledge Base (<strong>{pendingKbSwitch.name}</strong>) was requested.
+                  Replace your current Knowledge Base selection while preserving your draft?
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setSelectedKbId(pendingKbSwitch.id);
+                      setKbPrefillNotice(
+                        `Switched Knowledge Base to "${pendingKbSwitch.name}".`,
+                      );
+                      setPendingKbSwitch(null);
+                    }}
+                  >
+                    Apply Knowledge Base
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setPendingKbSwitch(null)}
+                  >
+                    Keep Current
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {kbPrefillNotice ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/70 px-3 py-2 text-xs text-[#065F46]"
+              >
+                <span>{kbPrefillNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setKbPrefillNotice(null)}
+                  className="text-[11px] font-medium underline hover:text-[#047857] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
             {/* Task Input */}
             <div className="space-y-2">
               <Textarea
@@ -251,7 +401,7 @@ export function SingleAgentTab() {
               />
 
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="text-[#64748b]">Try an example prompt:</span>
+                <span className="text-[#64748B]">Try an example prompt:</span>
                 {EXAMPLE_TASKS.map((ex, idx) => (
                   <button
                     key={idx}
@@ -261,7 +411,7 @@ export function SingleAgentTab() {
                       setTask(ex);
                       setValidationErrors((prev) => ({ ...prev, task: undefined }));
                     }}
-                    className="rounded border border-[rgba(148,163,184,0.2)] bg-[#0f172a] px-2 py-1 text-[#cbd5e1] hover:border-[rgba(129,140,248,0.45)] hover:text-[#f8fafc] transition-colors cursor-pointer disabled:opacity-50"
+                    className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[#334155] hover:border-[#C7D2FE] hover:bg-[#EDE9FE]/45 hover:text-[#5145CD] transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {idx === 0 ? 'Fill Business Report Example' : 'Fill Policy Research Example'}
                   </button>
@@ -313,21 +463,21 @@ export function SingleAgentTab() {
               ) : null}
 
               {selectedKb ? (
-                <div className="rounded-md border border-[rgba(129,140,248,0.26)] bg-[rgba(129,140,248,0.08)] px-3.5 py-2.5 text-xs space-y-1">
+                <div className="rounded-xl border border-[#C7D2FE] bg-[#EDE9FE]/55 px-3.5 py-2.5 text-xs space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#f8fafc] flex items-center gap-1.5">
-                      <Database className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                    <span className="font-semibold text-[#1E293B] flex items-center gap-1.5">
+                      <Database className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                       {selectedKb.name}
                     </span>
-                    <span className="font-mono text-[11px] text-[#c7d2fe]">
+                    <span className="font-mono text-[11px] font-medium text-[#5145CD]">
                       {selectedKb.documentCount} docs · {selectedKb.chunkCount} segments
                     </span>
                   </div>
                   {selectedKb.description ? (
-                    <p className="text-[11px] text-[#cbd5e1]">{selectedKb.description}</p>
+                    <p className="text-[11px] text-[#475569]">{selectedKb.description}</p>
                   ) : null}
                   {selectedKb.documentCount === 0 ? (
-                    <p className="text-[11px] text-[#fcd34d]">
+                    <p className="text-[11px] font-medium text-[#9A3412]">
                       Warning: This knowledge base currently has 0 documents. Upload files first
                       if your task depends on document facts.
                     </p>
@@ -337,14 +487,14 @@ export function SingleAgentTab() {
             </div>
 
             {/* Dynamic Active Tools Preview (honest backend tool scoping) */}
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-4 space-y-2.5">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#e2e8f0]">
-                  <Wrench className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
+                  <Wrench className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                   <span>Tools Active for This Single-Agent Run</span>
                   <InfoHelp topicId="toolRegistry" />
                 </div>
-                <span className="text-[11px] text-[#94a3b8]">
+                <span className="text-[11px] text-[#64748B]">
                   {selectedKbId
                     ? 'General + Document tools enabled'
                     : 'General tools only (KB tools hidden)'}
@@ -367,17 +517,17 @@ export function SingleAgentTab() {
                     return (
                       <div
                         key={tool.name}
-                        className={`rounded-md border px-3 py-2 text-xs flex items-start justify-between gap-2 ${
+                        className={`rounded-xl border px-3 py-2 text-xs flex items-start justify-between gap-2 ${
                           isActive
-                            ? 'border-[rgba(16,185,129,0.28)] bg-[#131c31]'
-                            : 'border-[rgba(148,163,184,0.12)] bg-[#0b1120]/60 opacity-65'
+                            ? 'border-[#A7F3D0] bg-[#FFFFFF]'
+                            : 'border-[#E2E8F0] bg-[#F0F2F8]/80 opacity-75'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="font-medium text-[#f1f5f9]">
+                          <div className="font-medium text-[#1E293B]">
                             {meta.friendlyName}
                           </div>
-                          <div className="text-[11px] text-[#94a3b8] line-clamp-1">
+                          <div className="text-[11px] text-[#64748B] line-clamp-1">
                             {tool.description}
                           </div>
                         </div>
@@ -385,6 +535,7 @@ export function SingleAgentTab() {
                           status={isActive ? 'completed' : 'neutral'}
                           label={isActive ? 'Active' : 'Needs KB'}
                           showDot={false}
+                          className="whitespace-nowrap shrink-0"
                         />
                       </div>
                     );
@@ -392,7 +543,7 @@ export function SingleAgentTab() {
                 </div>
               )}
 
-              <p className="text-[11px] text-[#64748b] flex items-start gap-1.5">
+              <p className="text-[11px] text-[#64748B] flex items-start gap-1.5">
                 <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   The single-agent endpoint automatically enables general tools and activates
@@ -403,37 +554,37 @@ export function SingleAgentTab() {
             </div>
 
             {/* Advanced Execution Settings */}
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <button
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#cbd5e1] hover:text-[#f8fafc] cursor-pointer"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                   <span>Execution Limits &amp; Safety Bounds</span>
-                  <span className="font-mono text-[11px] text-[#64748b]">
-                    (maxSteps: {maxStepsInput || DEFAULT_MAX_AGENT_STEPS} · max{' '}
+                  <span className="font-mono text-[11px] text-[#64748B]">
+                    (Max {maxStepsInput || DEFAULT_MAX_AGENT_STEPS} steps ·{' '}
                     {MAX_SINGLE_AGENT_DURATION_SECONDS}s)
                   </span>
                 </span>
                 {showAdvanced ? (
-                  <ChevronDown className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 ) : (
-                  <ChevronRight className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                  <ChevronRight className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 )}
               </button>
 
               {showAdvanced ? (
-                <div className="border-t border-[rgba(148,163,184,0.12)] p-4 space-y-4">
+                <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] rounded-b-xl p-4 space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Input
                       type="number"
                       min={1}
                       max={MAX_AGENT_STEPS_LIMIT}
                       step={1}
-                      label="Maximum Execution Steps (maxSteps)"
+                      label="Maximum Execution Steps"
                       helpTopicId="agentMaxSteps"
                       value={maxStepsInput}
                       disabled={runMutation.isPending}
@@ -450,30 +601,30 @@ export function SingleAgentTab() {
                       }}
                     />
 
-                    <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0b1120] p-3 text-xs space-y-1.5">
-                      <div className="flex items-center gap-1.5 font-semibold text-[#cbd5e1]">
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1.5">
+                      <div className="flex items-center gap-1.5 font-semibold text-[#1E293B]">
                         <ShieldCheck
-                          className="h-3.5 w-3.5 text-[#10b981]"
+                          className="h-3.5 w-3.5 text-[#059669]"
                           aria-hidden="true"
                         />
                         <span>Fixed Backend Safety Limits (Read-Only)</span>
                       </div>
-                      <ul className="space-y-1 text-[11px] text-[#94a3b8]">
+                      <ul className="space-y-1 text-[11px] text-[#64748B]">
                         <li>
                           Max tool calls per run:{' '}
-                          <code className="font-mono text-[#e2e8f0]">
+                          <code className="font-mono text-[#1E293B]">
                             {MAX_SINGLE_AGENT_TOOL_CALLS}
                           </code>
                         </li>
                         <li>
                           Max execution time:{' '}
-                          <code className="font-mono text-[#e2e8f0]">
+                          <code className="font-mono text-[#1E293B]">
                             {MAX_SINGLE_AGENT_DURATION_SECONDS} seconds
                           </code>
                         </li>
                         <li>
                           Tool output context cap:{' '}
-                          <code className="font-mono text-[#e2e8f0]">
+                          <code className="font-mono text-[#1E293B]">
                             {MAX_TOOL_RESULT_CHARS.toLocaleString()} chars
                           </code>
                         </li>
@@ -488,15 +639,15 @@ export function SingleAgentTab() {
             {runMutation.isPending ? (
               <div
                 role="status"
-                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-[rgba(56,189,248,0.3)] bg-[rgba(56,189,248,0.08)] p-4 text-xs"
+                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#BFDBFE] bg-[#DBEAFE]/65 p-4 text-xs"
               >
                 <div className="flex items-start gap-3">
                   <LoadingSpinner size="sm" label="Running single agent" className="mt-0.5 shrink-0" />
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#e0f2fe]">
+                    <div className="font-semibold text-[#1E3A8A]">
                       Agent is executing tools and reasoning…
                     </div>
-                    <p className="text-[#bae6fd]/85">
+                    <p className="text-[#1E40AF]">
                       Results return when the synchronous run finishes (server deadline:{' '}
                       {MAX_SINGLE_AGENT_DURATION_SECONDS}s max).
                     </p>
@@ -521,12 +672,12 @@ export function SingleAgentTab() {
             {stoppedByClientNotice ? (
               <div
                 role="status"
-                className="rounded-lg border border-[rgba(245,158,11,0.32)] bg-[rgba(245,158,11,0.08)] px-4 py-3 text-xs text-[#fde68a]"
+                className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 px-4 py-3 text-xs text-[#9A3412]"
               >
                 Stopped waiting for the response in your browser. Note: Stopping the frontend
                 request does not cancel already-started work or Gemini API usage on the backend.
                 Check{' '}
-                <Link to="/executions" className="underline font-medium text-[#fef3c7]">
+                <Link to="/executions" className="underline font-semibold text-[#7C2D12]">
                   Activity History
                 </Link>{' '}
                 for the server outcome.
@@ -539,21 +690,21 @@ export function SingleAgentTab() {
               isUncertainExecutionError(runMutation.error) ? (
                 <div
                   role="alert"
-                  className="rounded-lg border border-[rgba(245,158,11,0.35)] bg-[rgba(245,158,11,0.08)] p-4 space-y-2 text-xs"
+                  className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 p-4 space-y-2 text-xs"
                 >
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle
-                      className="h-4 w-4 text-[#f59e0b] shrink-0 mt-0.5"
+                      className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
                     <div className="space-y-1">
-                      <div className="font-semibold text-[#fef3c7]">
+                      <div className="font-semibold text-[#7C2D12]">
                         Connection interrupted — check Activity History before retrying
                       </div>
-                      <p className="text-[#fde68a]/90 leading-relaxed">
+                      <p className="text-[#9A3412] leading-relaxed">
                         The browser lost connection or timed out waiting for the agent. Do not
                         automatically resubmit before checking{' '}
-                        <Link to="/executions" className="underline font-medium">
+                        <Link to="/executions" className="underline font-semibold">
                           Activity History
                         </Link>
                         .
@@ -569,7 +720,16 @@ export function SingleAgentTab() {
               )
             ) : null}
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={handleSendToWorkflow}
+                leftIcon={<Workflow className="h-4 w-4" />}
+              >
+                Use in Workflow
+              </Button>
               <Button
                 type="submit"
                 variant="primary"
@@ -586,15 +746,15 @@ export function SingleAgentTab() {
 
       {/* Partial Failure Preservation Panel */}
       {partialFailure ? (
-        <Card className="border-[rgba(245,158,11,0.36)] bg-[rgba(245,158,11,0.06)]">
-          <CardHeader>
+        <Card className="border-[#FED7AA] bg-[#FFEDD5]/45">
+          <CardHeader className="border-[#FED7AA]">
             <div>
-              <CardTitle className="flex items-center gap-2 text-[#fde68a]">
-                <AlertTriangle className="h-4 w-4 text-[#f59e0b]" aria-hidden="true" />
+              <CardTitle className="flex items-center gap-2 text-[#9A3412]">
+                <AlertTriangle className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
                 <span>Progress Completed Before Stopping</span>
                 <StatusIndicator status="warning" label="Partial Execution" showDot={false} />
               </CardTitle>
-              <CardDescription className="text-[#fde68a]/80">
+              <CardDescription className="text-[#9A3412]">
                 Although execution failed on a later step, completed tool steps and retrieved
                 sources were preserved.
               </CardDescription>
@@ -603,25 +763,25 @@ export function SingleAgentTab() {
 
           <CardContent className="space-y-4">
             <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-4 text-xs">
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0f172a] px-3 py-2">
-                <div className="text-[#94a3b8]">Partial Status</div>
-                <div className="mt-0.5 font-mono text-[#f8fafc]">{partialFailure.status}</div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2">
+                <div className="text-[#64748B]">Partial Status</div>
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">{partialFailure.status}</div>
               </div>
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0f172a] px-3 py-2">
-                <div className="text-[#94a3b8]">Steps Executed</div>
-                <div className="mt-0.5 font-mono text-[#f8fafc]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2">
+                <div className="text-[#64748B]">Steps Executed</div>
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                   {partialFailure.stepsExecuted}
                 </div>
               </div>
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0f172a] px-3 py-2">
-                <div className="text-[#94a3b8]">Tool Calls</div>
-                <div className="mt-0.5 font-mono text-[#f8fafc]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2">
+                <div className="text-[#64748B]">Tool Calls</div>
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                   {partialFailure.totalToolCalls}
                 </div>
               </div>
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0f172a] px-3 py-2">
-                <div className="text-[#94a3b8]">Time Taken</div>
-                <div className="mt-0.5 font-mono text-[#f8fafc]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2">
+                <div className="text-[#64748B]">Time Taken</div>
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                   {formatDuration(partialFailure.durationMs)}
                 </div>
               </div>
@@ -655,8 +815,17 @@ export function SingleAgentTab() {
                         {statusMeta.description} · Submitted task: &ldquo;{latestSnapshot.task}&rdquo;
                       </CardDescription>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <CopyButton value={res.answer} label="Copy Answer" />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleSendToWorkflow}
+                        leftIcon={<Workflow className="h-3.5 w-3.5" />}
+                      >
+                        Use in Workflow
+                      </Button>
                       <Link
                         to="/executions"
                         className={buttonStyles({ variant: 'secondary', size: 'sm' })}
@@ -668,7 +837,7 @@ export function SingleAgentTab() {
                   </CardHeader>
 
                   <CardContent className="space-y-4">
-                    <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-4">
+                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                       <SafeFormattedText
                         text={res.answer}
                         validReferences={validSourceRefSet}
@@ -678,56 +847,56 @@ export function SingleAgentTab() {
 
                     {/* Execution Metrics */}
                     <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Execution Steps</span>
                           <InfoHelp topicId="agentMaxSteps" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.stepsExecuted} / {latestSnapshot.maxSteps}
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Tool Calls</span>
                           <InfoHelp topicId="toolCallBudget" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.totalToolCalls} / {MAX_SINGLE_AGENT_TOOL_CALLS}
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Time Taken</span>
                           <InfoHelp topicId="agentDeadline" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {formatDuration(res.durationMs)}
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">AI Model</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-[#e2e8f0] truncate">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="text-[11px] text-[#64748B]">AI Model</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#334155] truncate">
                           {res.model ?? '—'}
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Document Scope</span>
                           <InfoHelp topicId="knowledgeBase" />
                         </div>
-                        <div className="mt-0.5 text-xs text-[#e2e8f0] truncate">
+                        <div className="mt-0.5 text-xs text-[#1E293B] truncate">
                           {res.knowledgeBaseId
                             ? latestSnapshot.kbName ?? `${res.knowledgeBaseId.slice(0, 8)}…`
                             : 'None'}
                         </div>
                       </div>
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-3 py-2">
-                        <div className="flex items-center gap-1 text-[11px] text-[#94a3b8]">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-1 text-[11px] text-[#64748B]">
                           <span>Cited Sources</span>
                           <InfoHelp topicId="citedSources" />
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                           {res.sourceReferences.length}
                         </div>
                       </div>
@@ -738,7 +907,7 @@ export function SingleAgentTab() {
                         type="button"
                         onClick={() => setShowRawJson((prev) => !prev)}
                         aria-expanded={showRawJson}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                       >
                         {showRawJson ? (
                           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />

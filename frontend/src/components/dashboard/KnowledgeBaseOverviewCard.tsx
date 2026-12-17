@@ -21,24 +21,25 @@ import {
 export function KnowledgeBaseOverviewCard() {
   const { knowledgeBases, isPending, isError, error, refetch } = useKnowledgeBases();
   const totals = summarizeKnowledgeBases(knowledgeBases);
+  const maxChunks = knowledgeBases.reduce((m, kb) => Math.max(m, kb.chunkCount), 0);
 
   return (
     <Card>
       <CardHeader>
         <div>
           <CardTitle className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#DBEAFE] text-[#0284C7]">
+              <Database className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
             <span>Knowledge Bases</span>
             <InfoHelp topicId="kbStatsOverview" />
           </CardTitle>
-          <CardDescription>
-            Document collections indexed for grounded Q&amp;A and agent research.
-          </CardDescription>
+          <CardDescription>Indexed collections for grounded Q&amp;A</CardDescription>
         </div>
 
         <Link
           to="/knowledge-bases"
-          className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+          className={buttonStyles({ variant: 'ghost', size: 'sm' })}
         >
           <span>Manage Knowledge Bases</span>
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -69,27 +70,27 @@ export function KnowledgeBaseOverviewCard() {
 
         {!isError && !(isPending && knowledgeBases.length === 0) ? (
           <>
-            <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
-              <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-3.5 py-2.5">
-                <div className="text-xs text-[#94a3b8]">Knowledge Bases</div>
-                <div className="mt-1 font-mono text-lg font-semibold text-[#f8fafc] tabular-nums">
+            <div className="grid gap-3 grid-cols-3">
+              <div className="rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/50 px-3 py-2.5">
+                <div className="text-[11px] font-medium text-[#5145CD]">Knowledge Bases</div>
+                <div className="mt-1 font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
                   {totals.totalKnowledgeBases.toLocaleString()}
                 </div>
               </div>
 
-              <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-3.5 py-2.5">
-                <div className="text-xs text-[#94a3b8]">Documents Stored</div>
-                <div className="mt-1 font-mono text-lg font-semibold text-[#f8fafc] tabular-nums">
+              <div className="rounded-xl border border-[#BFDBFE] bg-[#DBEAFE]/55 px-3 py-2.5">
+                <div className="text-[11px] font-medium text-[#1E40AF]">Documents Stored</div>
+                <div className="mt-1 font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
                   {totals.totalDocuments.toLocaleString()}
                 </div>
               </div>
 
-              <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-3.5 py-2.5">
-                <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
-                  <span>Indexed Passages</span>
-                  <InfoHelp topicId="documentChunks" ariaLabel="What are document chunks" />
+              <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/55 px-3 py-2.5">
+                <div className="flex items-center gap-1 text-[11px] font-medium text-[#065F46]">
+                  <span className="truncate">Document Segments</span>
+                  <InfoHelp topicId="documentChunks" ariaLabel="What are document segments" />
                 </div>
-                <div className="mt-1 font-mono text-lg font-semibold text-[#f8fafc] tabular-nums">
+                <div className="mt-1 font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
                   {totals.totalChunks.toLocaleString()}
                 </div>
               </div>
@@ -97,9 +98,9 @@ export function KnowledgeBaseOverviewCard() {
 
             {knowledgeBases.length === 0 ? (
               <EmptyState
-                icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
+                icon={<FileStack className="h-4 w-4" aria-hidden="true" />}
                 title="No knowledge bases created yet"
-                description="Create a knowledge base and upload PDF or TXT documents so AI tools and agents can ground answers in your files."
+                description="Upload PDF or TXT files so AI tools and agents can answer from your docs."
                 action={
                   <Link
                     to="/knowledge-bases"
@@ -110,36 +111,53 @@ export function KnowledgeBaseOverviewCard() {
                 }
               />
             ) : (
-              <div className="rounded-lg border border-[rgba(148,163,184,0.14)] divide-y divide-[rgba(148,163,184,0.1)] bg-[#0b1120]/50">
-                {knowledgeBases.map((kb) => (
-                  <div
-                    key={kb.id}
-                    className="px-3.5 py-2.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#f1f5f9] truncate">
-                        {kb.name}
-                      </div>
-                      {kb.description ? (
-                        <p className="text-[11px] text-[#94a3b8] truncate">
-                          {kb.description}
-                        </p>
-                      ) : null}
-                    </div>
+              <div className="rounded-xl border border-[#E2E8F0] divide-y divide-[#E2E8F0] bg-[#FFFFFF] overflow-hidden">
+                {knowledgeBases.slice(0, 6).map((kb) => {
+                  const segPct =
+                    maxChunks > 0 && kb.chunkCount > 0
+                      ? Math.max(6, Math.round((kb.chunkCount / maxChunks) * 100))
+                      : 0;
+                  return (
+                    <Link
+                      key={kb.id}
+                      to={`/knowledge-bases/${kb.id}`}
+                      className="block px-3.5 py-2.5 hover:bg-[#F8FAFC] motion-safe:transition-colors space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#1E293B] truncate">
+                            {kb.name}
+                          </div>
+                          {kb.description ? (
+                            <p className="text-[11px] text-[#64748B] truncate">
+                              {kb.description}
+                            </p>
+                          ) : null}
+                        </div>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#cbd5e1] shrink-0">
-                      <span className="font-mono">
-                        {kb.documentCount} {kb.documentCount === 1 ? 'doc' : 'docs'}
-                      </span>
-                      <span className="font-mono text-[#94a3b8]">
-                        {kb.chunkCount} chunks
-                      </span>
-                      <span className="text-[#64748b]">
-                        Updated {formatTimestamp(kb.updatedAt)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                        <div className="flex items-center gap-3 text-[11px] text-[#475569] shrink-0">
+                          <span className="font-mono">
+                            {kb.documentCount} {kb.documentCount === 1 ? 'doc' : 'docs'}
+                          </span>
+                          <span className="font-mono font-medium text-[#0284C7]">
+                            {kb.chunkCount} segs
+                          </span>
+                          <span className="hidden sm:inline text-[#64748B]">
+                            {formatTimestamp(kb.updatedAt)}
+                          </span>
+                        </div>
+                      </div>
+                      {segPct > 0 ? (
+                        <div className="h-1.5 w-full rounded-full bg-[#F0F2F8] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#0284C7] to-[#10B981]"
+                            style={{ width: `${segPct}%` }}
+                          />
+                        </div>
+                      ) : null}
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </>

@@ -1,5 +1,5 @@
-@import 'tailwindcss';
-@import './tokens.css';
+@import "tailwindcss";
+@import "./tokens.css";
 
 @layer base {
   html,
@@ -7,11 +7,11 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.5;
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    color-scheme: dark;
+    margin: 0;
+    padding: 0;
   }
 
   * {
@@ -21,18 +21,28 @@
   code,
   pre,
   kbd,
-  samp,
-  .font-mono {
+  samp {
     font-family: var(--font-mono);
   }
 
-  :focus-visible {
-    outline: 2px solid var(--accent-primary);
-    outline-offset: 2px;
+  ::selection {
+    background-color: var(--accent-soft);
+    color: #312E81;
   }
 }
 
-/* Subtle engineering scrollbars */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle light-mode scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -43,21 +53,25 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: #CBD5E1;
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.36);
+  background: #94A3B8;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
-/* React Flow dark theme overrides matching AgentFlow surface palette */
-.react-flow.dark {
-  --xy-background-color: #0b1120;
-  --xy-controls-button-background-color: #0f172a;
-  --xy-controls-button-background-color-hover: #131c31;
-  --xy-controls-button-color: #e2e8f0;
-  --xy-controls-button-border-color: rgba(148, 163, 184, 0.22);
-  --xy-edge-stroke-default: #64748b;
-  --xy-edge-stroke-selected: #38bdf8;
+/* React Flow Light Bento Studio integration */
+.react-flow {
+  --xy-background-color: #F6F7FB;
+  --xy-controls-button-background-color: #FFFFFF;
+  --xy-controls-button-background-color-hover: #F0F2F8;
+  --xy-controls-button-color: #1E293B;
+  --xy-controls-button-border-color: #E2E8F0;
+  --xy-edge-stroke-default: #94A3B8;
+  --xy-edge-stroke-selected: #635BDB;
 }

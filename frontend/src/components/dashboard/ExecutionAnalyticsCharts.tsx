@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BarChart3, PieChart } from 'lucide-react';
 import {
   buildStatusDistribution,
@@ -35,6 +36,8 @@ export function ExecutionAnalyticsCharts({
   error,
   onRetry,
 }: ExecutionAnalyticsChartsProps) {
+  const [hoveredStatusKey, setHoveredStatusKey] = useState<string | null>(null);
+
   if (isLoading && !stats) {
     return (
       <div className="grid gap-4 xl:grid-cols-2">
@@ -86,20 +89,25 @@ export function ExecutionAnalyticsCharts({
     };
   });
 
+  const activeStatusRow =
+    hoveredStatusKey !== null
+      ? statusRows.find((r) => r.key === hoveredStatusKey) ?? null
+      : null;
+
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
-      {/* Horizontal Bar Chart: Executions by Module */}
-      <Card>
+    <div className="grid gap-4 xl:grid-cols-12">
+      {/* Horizontal Bar Chart: Executions by Feature */}
+      <Card className="xl:col-span-7">
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Activity by Feature</span>
               <InfoHelp topicId="activityByType" />
             </CardTitle>
-            <CardDescription>
-              Execution volume split across AI modules (<code className="font-mono text-[11px]">countsByType</code>)
-            </CardDescription>
+            <CardDescription>Volume across AI modules and workflows</CardDescription>
           </div>
         </CardHeader>
 
@@ -108,7 +116,7 @@ export function ExecutionAnalyticsCharts({
             <EmptyState
               icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
               title="No feature activity yet"
-              description="Run an AI tool, agent, or workflow to populate module distribution analytics."
+              description="Run an AI tool, agent, or workflow to see distribution."
             />
           ) : (
             <div
@@ -129,20 +137,20 @@ export function ExecutionAnalyticsCharts({
                           aria-hidden="true"
                         />
                         <Tooltip content={`Backend type: ${row.technicalName}`}>
-                          <span className="font-medium text-[#e2e8f0] truncate">
+                          <span className="font-medium text-[#1E293B] truncate">
                             {row.label}
                           </span>
                         </Tooltip>
                       </div>
-                      <div className="font-mono text-[11px] text-[#cbd5e1] shrink-0 tabular-nums">
+                      <div className="font-mono text-[11px] text-[#334155] shrink-0 tabular-nums">
                         {row.count.toLocaleString()}{' '}
-                        <span className="text-[#64748b]">({row.percentage}%)</span>
+                        <span className="text-[#64748B]">({row.percentage}%)</span>
                       </div>
                     </div>
 
-                    <div className="h-2 w-full rounded-full bg-[#131c31] overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-[#F0F2F8] overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-[width] duration-300"
+                        className="h-full rounded-full motion-safe:transition-[width] duration-300"
                         style={{
                           width: `${barWidthPercent}%`,
                           backgroundColor: row.color,
@@ -158,17 +166,17 @@ export function ExecutionAnalyticsCharts({
       </Card>
 
       {/* Donut Chart + Legend: Execution Status Distribution */}
-      <Card>
+      <Card className="xl:col-span-5">
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <PieChart className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#D1FAE5] text-[#059669]">
+                <PieChart className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Outcome Distribution</span>
               <InfoHelp topicId="activityByStatus" />
             </CardTitle>
-            <CardDescription>
-              Breakdown by execution status (<code className="font-mono text-[11px]">countsByStatus</code>)
-            </CardDescription>
+            <CardDescription>Recorded execution outcomes across the workspace</CardDescription>
           </div>
         </CardHeader>
 
@@ -177,7 +185,7 @@ export function ExecutionAnalyticsCharts({
             <EmptyState
               icon={<PieChart className="h-5 w-5" aria-hidden="true" />}
               title="No execution outcomes yet"
-              description="Status percentages will appear here once executions are recorded."
+              description="Outcome shares will appear once executions are recorded."
             />
           ) : (
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -193,58 +201,74 @@ export function ExecutionAnalyticsCharts({
                     cy="70"
                     r={DONUT_RADIUS}
                     fill="none"
-                    stroke="rgba(148, 163, 184, 0.14)"
-                    strokeWidth="16"
+                    stroke="#F0F2F8"
+                    strokeWidth="15"
                   />
-                  {donutSegments.map((seg) => (
-                    <circle
-                      key={seg.key}
-                      cx="70"
-                      cy="70"
-                      r={DONUT_RADIUS}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="16"
-                      strokeDasharray={seg.dashArray}
-                      strokeDashoffset={seg.dashOffset}
-                    />
-                  ))}
+                  {donutSegments.map((seg) => {
+                    const isFocused = hoveredStatusKey === seg.key;
+                    const isDimmed = hoveredStatusKey !== null && !isFocused;
+                    return (
+                      <circle
+                        key={seg.key}
+                        cx="70"
+                        cy="70"
+                        r={DONUT_RADIUS}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth={isFocused ? '18' : '15'}
+                        strokeDasharray={seg.dashArray}
+                        strokeDashoffset={seg.dashOffset}
+                        opacity={isDimmed ? 0.32 : 1}
+                        className="motion-safe:transition-all duration-150 cursor-pointer"
+                        onMouseEnter={() => setHoveredStatusKey(seg.key)}
+                        onMouseLeave={() => setHoveredStatusKey(null)}
+                      />
+                    );
+                  })}
                 </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                  <span className="font-mono text-xl font-semibold text-[#f8fafc] tabular-nums">
-                    {totalStatusCount.toLocaleString()}
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-3">
+                  <span className="font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
+                    {activeStatusRow
+                      ? `${activeStatusRow.percentage}%`
+                      : totalStatusCount.toLocaleString()}
                   </span>
-                  <span className="text-[10px] uppercase tracking-wider text-[#94a3b8]">
-                    Total
+                  <span className="text-[10px] uppercase tracking-wider text-[#64748B] truncate max-w-[76px]">
+                    {activeStatusRow ? activeStatusRow.label : 'Total'}
                   </span>
                 </div>
               </div>
 
-              <ul className="flex-1 min-w-0 space-y-2" aria-label="Status distribution legend">
-                {statusRows.map((row) => (
-                  <li
-                    key={row.key}
-                    className="flex items-center justify-between gap-3 rounded-md border border-[rgba(148,163,184,0.12)] bg-[#131c31]/70 px-3 py-1.5 text-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: row.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="font-medium text-[#e2e8f0] truncate">
-                        {row.label}
-                      </span>
-                      <span className="font-mono text-[10px] text-[#64748b] hidden 2xl:inline">
-                        {row.technicalName}
-                      </span>
-                    </div>
-                    <div className="font-mono text-xs text-[#cbd5e1] shrink-0 tabular-nums">
-                      {row.count.toLocaleString()}{' '}
-                      <span className="text-[#64748b]">({row.percentage}%)</span>
-                    </div>
-                  </li>
-                ))}
+              <ul className="flex-1 min-w-0 space-y-1.5" aria-label="Status distribution legend">
+                {statusRows.map((row) => {
+                  const isActive = hoveredStatusKey === row.key;
+                  return (
+                    <li
+                      key={row.key}
+                      onMouseEnter={() => setHoveredStatusKey(row.key)}
+                      onMouseLeave={() => setHoveredStatusKey(null)}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-1.5 text-xs motion-safe:transition-colors ${
+                        isActive
+                          ? 'border-[#C7D2FE] bg-[#EDE9FE]/55'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: row.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-[#1E293B] truncate">
+                          {row.label}
+                        </span>
+                      </div>
+                      <div className="font-mono text-xs text-[#334155] shrink-0 tabular-nums">
+                        {row.count.toLocaleString()}{' '}
+                        <span className="text-[#64748B]">({row.percentage}%)</span>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

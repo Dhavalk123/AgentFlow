@@ -63,13 +63,13 @@ export function DeleteConfirmModal({
           <FriendlyErrorCard error={error} resourceLabel="Deletion" />
         ) : null}
 
-        <div className="flex items-start gap-2.5 rounded-lg border border-[rgba(244,63,94,0.28)] bg-[rgba(244,63,94,0.08)] p-3.5 text-[#fecdd3]">
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-3.5 text-[#9F1239]">
           <AlertTriangle
-            className="h-4 w-4 text-[#f43f5e] shrink-0 mt-0.5"
+            className="h-4 w-4 text-[#E11D48] shrink-0 mt-0.5"
             aria-hidden="true"
           />
           <div className="space-y-1.5 leading-relaxed">
-            <p className="font-semibold text-[#ffe4e6] break-words">{targetName}</p>
+            <p className="font-semibold text-[#881337] break-words">{targetName}</p>
             <p>{consequences}</p>
           </div>
         </div>

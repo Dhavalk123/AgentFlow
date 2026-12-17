@@ -9,7 +9,7 @@ export function AppShell() {
     useSidebarState();
 
   return (
-    <div className="min-h-screen flex bg-[#0b1120] text-[#e2e8f0] overflow-x-hidden">
+    <div className="min-h-screen flex bg-[#F6F7FB] text-[#1E293B] overflow-x-clip">
       <Sidebar collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <MobileDrawer open={mobileOpen} onClose={closeMobile} />
 

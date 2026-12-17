@@ -7,6 +7,7 @@ import {
   DEFAULT_CHUNK_OVERLAP,
   DEFAULT_CHUNK_SIZE,
   formatSimilarityScore,
+  getValidMaxOverlap,
   MAX_CHUNK_SIZE,
 } from '../../lib/knowledgeBaseUtils';
 import {
@@ -205,15 +206,15 @@ export function RagPlaygroundUtility({
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#cbd5e1]">Source Input Format</span>
-                <div className="flex items-center gap-1 rounded border border-[rgba(148,163,184,0.2)] bg-[#0b1120] p-0.5 text-xs">
+                <span className="text-xs font-medium text-[#334155]">Source Input Format</span>
+                <div className="flex items-center gap-1 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setSourceMode('text')}
-                    className={`rounded px-2.5 py-1 cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
                       sourceMode === 'text'
-                        ? 'bg-[#818cf8] text-[#0b1120] font-semibold'
-                        : 'text-[#cbd5e1]'
+                        ? 'bg-[#635BDB] text-white font-semibold shadow-xs'
+                        : 'text-[#475569] hover:text-[#1E293B]'
                     }`}
                   >
                     Raw Text
@@ -221,10 +222,10 @@ export function RagPlaygroundUtility({
                   <button
                     type="button"
                     onClick={() => setSourceMode('chunks')}
-                    className={`rounded px-2.5 py-1 cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
                       sourceMode === 'chunks'
-                        ? 'bg-[#818cf8] text-[#0b1120] font-semibold'
-                        : 'text-[#cbd5e1]'
+                        ? 'bg-[#635BDB] text-white font-semibold shadow-xs'
+                        : 'text-[#475569] hover:text-[#1E293B]'
                     }`}
                   >
                     Pre-Chunked JSON
@@ -263,22 +264,22 @@ export function RagPlaygroundUtility({
               )}
             </div>
 
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <button
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((p) => !p)}
-                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#cbd5e1] hover:text-white cursor-pointer"
+                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" />
+                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" />
                   <span>Retrieval &amp; Generation Settings</span>
                 </span>
-                <span className="text-[11px] text-[#64748b]">{showAdvanced ? 'Hide' : 'Show'}</span>
+                <span className="text-[11px] text-[#64748B]">{showAdvanced ? 'Hide' : 'Show'}</span>
               </button>
 
               {showAdvanced ? (
-                <div className="border-t border-[rgba(148,163,184,0.12)] p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="border-t border-[#E2E8F0] p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <Input
                     type="number"
                     min={1}
@@ -325,6 +326,7 @@ export function RagPlaygroundUtility({
                       <Input
                         type="number"
                         min={0}
+                        max={getValidMaxOverlap(chunkSizeInput)}
                         step={1}
                         label="Chunk Overlap"
                         helpTopicId="chunkOverlap"
@@ -378,11 +380,11 @@ export function RagPlaygroundUtility({
           {snapshot.response.insufficientContext ? (
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-lg border border-[rgba(245,158,11,0.34)] bg-[rgba(245,158,11,0.08)] p-3.5 text-xs text-[#fde68a]"
+              className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-xs text-[#92400E]"
             >
-              <AlertTriangle className="h-4 w-4 text-[#f59e0b] shrink-0 mt-0.5" />
+              <AlertTriangle className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
               <div>
-                <div className="flex items-center gap-1.5 font-semibold text-[#fef3c7]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#B45309]">
                 <span>Insufficient Matching Context</span>
                 <InfoHelp topicId="insufficientContext" />
               </div>
@@ -407,7 +409,7 @@ export function RagPlaygroundUtility({
             ]}
           />
 
-          <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-4">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <SafeFormattedText
               text={snapshot.response.answer}
               validReferences={validRefs}
@@ -417,7 +419,7 @@ export function RagPlaygroundUtility({
 
           {splitSources.citedSources.length > 0 ? (
             <div className="space-y-2.5">
-              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                 <span>Sources Cited in Answer ({splitSources.citedSources.length})</span>
                 <InfoHelp topicId="citedSources" />
               </h4>
@@ -432,19 +434,19 @@ export function RagPlaygroundUtility({
                         if (el) sourceCardRefs.current.set(src.reference, el);
                         else sourceCardRefs.current.delete(src.reference);
                       }}
-                      className={`rounded-lg border p-3 space-y-1.5 text-xs transition-colors ${
+                      className={`rounded-xl border p-3 space-y-1.5 text-xs transition-colors ${
                         highlightedRef === src.reference
-                          ? 'border-[#818cf8] bg-[rgba(129,140,248,0.12)]'
-                          : 'border-[rgba(148,163,184,0.16)] bg-[#0b1120]'
+                          ? 'border-[#635BDB] bg-[#EEF2FF] shadow-xs'
+                          : 'border-[#E2E8F0] bg-[#FFFFFF]'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded border border-[rgba(129,140,248,0.35)] bg-[rgba(129,140,248,0.14)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#c7d2fe]">
+                          <span className="rounded border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#4338CA]">
                             {src.reference}
                           </span>
                           <StatusIndicator status="completed" label="Cited" showDot={false} />
-                          <span className="font-mono text-[11px] text-[#94a3b8]">
+                          <span className="font-mono text-[11px] text-[#64748B]">
                             Chunk #{src.id} · [{src.startIndex}..{src.endIndex})
                           </span>
                         </div>
@@ -454,7 +456,7 @@ export function RagPlaygroundUtility({
                           {scoreMeta.numericLabel}
                         </span>
                       </div>
-                      <p className="text-[#e2e8f0] leading-relaxed">{src.text}</p>
+                      <p className="text-[#334155] leading-relaxed">{src.text}</p>
                       {src.metadata ? (
                         <JsonViewer data={src.metadata} title={`${src.reference} Metadata`} />
                       ) : null}
@@ -471,7 +473,7 @@ export function RagPlaygroundUtility({
                 type="button"
                 onClick={() => setShowUncited((p) => !p)}
                 aria-expanded={showUncited}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8] hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#64748B] hover:text-[#1E293B] cursor-pointer"
               >
                 {showUncited ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                 <span>Retrieved Segments (Not Cited) ({splitSources.retrievedOnlySources.length})</span>
@@ -481,15 +483,15 @@ export function RagPlaygroundUtility({
                   {splitSources.retrievedOnlySources.map((src) => (
                     <div
                       key={src.reference}
-                      className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#0b1120] p-3 text-xs space-y-1"
+                      className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-[#94a3b8]">
+                        <span className="font-mono text-[11px] text-[#64748B]">
                           {src.reference} · Chunk #{src.id} · score {src.score.toFixed(3)}
                         </span>
                         <StatusIndicator status="neutral" label="Retrieved Only" showDot={false} />
                       </div>
-                      <p className="text-[#cbd5e1]">{src.text}</p>
+                      <p className="text-[#334155]">{src.text}</p>
                     </div>
                   ))}
                 </div>
@@ -497,8 +499,8 @@ export function RagPlaygroundUtility({
             </div>
           ) : null}
 
-          <div className="flex items-center gap-1.5 text-[11px] text-[#94a3b8]">
-            <Info className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
+          <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+            <Info className="h-3.5 w-3.5 text-[#64748B] shrink-0" />
             <span>
               Citations reflect supplied segments referenced by the model; always verify critical
               facts directly.

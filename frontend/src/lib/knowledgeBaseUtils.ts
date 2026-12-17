@@ -16,6 +16,21 @@ export const DEFAULT_CHUNK_SIZE = 1_000;
 export const DEFAULT_CHUNK_OVERLAP = 200;
 export const MAX_CHUNK_SIZE = 20_000;
 
+export function getValidMaxOverlap(
+  chunkSizeRaw: string,
+  maxChunkSize = MAX_CHUNK_SIZE,
+): number {
+  const trimmed = chunkSizeRaw.trim();
+  if (!trimmed) {
+    return maxChunkSize - 1;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > maxChunkSize) {
+    return maxChunkSize - 1;
+  }
+  return Math.max(0, parsed - 1);
+}
+
 export const MAX_KB_TEXT_QUERY_LENGTH = 10_000;
 export const DEFAULT_TOP_K = 5;
 export const MAX_TOP_K = 50;
@@ -279,7 +294,7 @@ export function formatSimilarityScore(score: number | null | undefined): {
     return {
       numericLabel: '—',
       descriptor: 'Unavailable',
-      toneClassName: 'text-[#94a3b8] border-[rgba(148,163,184,0.22)] bg-[#131c31]',
+      toneClassName: 'text-[#475569] border-[#E2E8F0] bg-[#F0F2F8]',
     };
   }
   const numericLabel = score.toFixed(3);
@@ -287,27 +302,27 @@ export function formatSimilarityScore(score: number | null | undefined): {
     return {
       numericLabel,
       descriptor: 'High similarity',
-      toneClassName: 'text-[#6ee7b7] border-[rgba(16,185,129,0.3)] bg-[rgba(16,185,129,0.12)]',
+      toneClassName: 'text-[#065F46] border-[#A7F3D0] bg-[#D1FAE5]',
     };
   }
   if (score >= 0.4) {
     return {
       numericLabel,
       descriptor: 'Moderate similarity',
-      toneClassName: 'text-[#7dd3fc] border-[rgba(56,189,248,0.3)] bg-[rgba(56,189,248,0.12)]',
+      toneClassName: 'text-[#1E40AF] border-[#BFDBFE] bg-[#DBEAFE]',
     };
   }
   if (score >= 0) {
     return {
       numericLabel,
       descriptor: 'Low similarity',
-      toneClassName: 'text-[#fcd34d] border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.12)]',
+      toneClassName: 'text-[#9A3412] border-[#FED7AA] bg-[#FFEDD5]',
     };
   }
   return {
     numericLabel,
     descriptor: 'Negative similarity',
-    toneClassName: 'text-[#fda4af] border-[rgba(244,63,94,0.3)] bg-[rgba(244,63,94,0.12)]',
+    toneClassName: 'text-[#BE123C] border-[#FECDD3] bg-[#FFE4E6]',
   };
 }
 

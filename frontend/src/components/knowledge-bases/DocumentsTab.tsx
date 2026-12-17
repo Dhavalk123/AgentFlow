@@ -2,16 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import {
   AlertTriangle,
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   FileText,
+  MessageSquareText,
   RefreshCw,
+  Search,
   Settings2,
   Trash2,
   UploadCloud,
+  Users,
+  Workflow,
   X,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   useDeleteKnowledgeBaseDocument,
   useIngestKnowledgeBaseDocument,
@@ -22,6 +28,7 @@ import {
   DEFAULT_CHUNK_OVERLAP,
   DEFAULT_CHUNK_SIZE,
   formatFileSize,
+  getValidMaxOverlap,
   isUncertainIngestionError,
   MAX_CHUNK_SIZE,
   MAX_INGEST_CHUNKS,
@@ -36,6 +43,7 @@ import type {
 import { FriendlyErrorCard } from '../shared/FriendlyErrorCard';
 import {
   Button,
+  buttonStyles,
   Card,
   CardContent,
   CardDescription,
@@ -54,9 +62,10 @@ import { DeleteConfirmModal } from './DeleteConfirmModal';
 
 export interface DocumentsTabProps {
   kbId: string;
+  onNavigateTab?: (tab: 'search' | 'ask') => void;
 }
 
-export function DocumentsTab({ kbId }: DocumentsTabProps) {
+export function DocumentsTab({ kbId, onNavigateTab }: DocumentsTabProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const docsQuery = useKnowledgeBaseDocuments(kbId);
@@ -191,7 +200,9 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <UploadCloud className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#DBEAFE] text-[#0284C7]">
+                <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Add Document</span>
               <InfoHelp topicId="documentIngestion" />
               <InfoHelp topicId="supportedFileTypes" ariaLabel="About supported file types and limits" />
@@ -225,20 +236,20 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
               }}
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
-              className={`rounded-lg border-2 border-dashed px-5 py-6 text-center transition-colors ${
+              className={`rounded-2xl border-2 border-dashed px-5 py-6 text-center transition-colors ${
                 isDragging
-                  ? 'border-[#818cf8] bg-[rgba(129,140,248,0.12)]'
-                  : 'border-[rgba(148,163,184,0.25)] bg-[#0b1120]/70 hover:border-[rgba(148,163,184,0.4)]'
+                  ? 'border-[#635BDB] bg-[#EDE9FE]/55'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#94A3B8]'
               }`}
             >
               <UploadCloud
-                className="mx-auto h-7 w-7 text-[#818cf8] mb-2"
+                className="mx-auto h-7 w-7 text-[#635BDB] mb-2"
                 aria-hidden="true"
               />
-              <p className="text-xs font-medium text-[#e2e8f0]">
+              <p className="text-xs font-medium text-[#1E293B]">
                 Drag and drop a PDF or TXT file here, or choose one from your computer
               </p>
-              <p className="mt-1 text-[11px] text-[#94a3b8]">
+              <p className="mt-1 text-[11px] text-[#64748B]">
                 Single file per upload · Max 5 MB · Server enforces max {MAX_PDF_PAGES} PDF
                 pages and max {MAX_INGEST_CHUNKS} segments (OCR not supported for scanned PDFs)
               </p>
@@ -257,20 +268,20 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
 
             {/* Selected File Preview */}
             {selectedFile ? (
-              <div className="rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0f172a] p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <FileText
-                    className="h-4 w-4 text-[#818cf8] mt-0.5 shrink-0"
+                    className="h-4 w-4 text-[#635BDB] mt-0.5 shrink-0"
                     aria-hidden="true"
                   />
                   <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs font-semibold text-[#f8fafc] truncate">
+                    <div className="text-xs font-semibold text-[#1E293B] truncate">
                       {selectedFile.name}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
                       <span>{formatFileSize(selectedFile.size)}</span>
                       <span>·</span>
-                      <code className="font-mono text-[#cbd5e1]">
+                      <code className="font-mono text-[#334155]">
                         {selectedFile.type || (selectedFile.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'text/plain')}
                       </code>
                     </div>
@@ -305,37 +316,37 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
             {fileError ? (
               <div
                 role="alert"
-                className="rounded-md border border-[rgba(244,63,94,0.34)] bg-[rgba(244,63,94,0.08)] px-3.5 py-2.5 text-xs text-[#fecdd3]"
+                className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs text-[#BE123C]"
               >
                 {fileError}
               </div>
             ) : null}
 
             {/* Advanced Processing Settings */}
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <button
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#cbd5e1] hover:text-[#f8fafc] cursor-pointer"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                   <span>Advanced Processing Settings</span>
-                  <span className="font-mono text-[11px] text-[#64748b]">
-                    (chunkSize: {chunkSizeInput || DEFAULT_CHUNK_SIZE}, overlap:{' '}
-                    {overlapInput || DEFAULT_CHUNK_OVERLAP})
+                  <span className="font-mono text-[11px] text-[#64748B]">
+                    ({chunkSizeInput || DEFAULT_CHUNK_SIZE} chars ·{' '}
+                    {overlapInput || DEFAULT_CHUNK_OVERLAP} overlap)
                   </span>
                 </span>
                 {showAdvanced ? (
-                  <ChevronDown className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                  <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 ) : (
-                  <ChevronRight className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
+                  <ChevronRight className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 )}
               </button>
 
               {showAdvanced ? (
-                <div className="border-t border-[rgba(148,163,184,0.12)] p-4 grid gap-4 sm:grid-cols-2">
+                <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] rounded-b-xl p-4 grid gap-4 sm:grid-cols-2">
                   <Input
                     type="number"
                     min={1}
@@ -353,7 +364,7 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                   <Input
                     type="number"
                     min={0}
-                    max={MAX_CHUNK_SIZE - 1}
+                    max={getValidMaxOverlap(chunkSizeInput)}
                     step={1}
                     label="Shared Text Between Segments (overlap)"
                     helpTopicId="chunkOverlap"
@@ -371,14 +382,14 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
             {ingestMutation.isPending ? (
               <div
                 role="status"
-                className="flex items-start gap-3 rounded-lg border border-[rgba(56,189,248,0.28)] bg-[rgba(56,189,248,0.08)] p-3.5 text-xs text-[#bae6fd]"
+                className="flex items-start gap-3 rounded-xl border border-[#BFDBFE] bg-[#DBEAFE]/65 p-3.5 text-xs text-[#1E40AF]"
               >
                 <LoadingSpinner size="sm" label="Processing document" className="mt-0.5 shrink-0" />
                 <div className="space-y-1">
-                  <div className="font-semibold text-[#e0f2fe]">
+                  <div className="font-semibold text-[#1E3A8A]">
                     AgentFlow is processing and indexing your document…
                   </div>
-                  <p className="text-[#bae6fd]/85">
+                  <p className="text-[#1E40AF]">
                     Extracting text, dividing into overlapping segments, generating 3072-dim
                     document embeddings, and saving atomically to PostgreSQL. Please keep this
                     page open.
@@ -392,18 +403,18 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
               isUncertainIngestionError(ingestMutation.error) ? (
                 <div
                   role="alert"
-                  className="rounded-lg border border-[rgba(245,158,11,0.35)] bg-[rgba(245,158,11,0.08)] p-4 space-y-2.5 text-xs"
+                  className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 p-4 space-y-2.5 text-xs"
                 >
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle
-                      className="h-4 w-4 text-[#f59e0b] shrink-0 mt-0.5"
+                      className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
                     <div className="space-y-1">
-                      <div className="font-semibold text-[#fef3c7]">
+                      <div className="font-semibold text-[#7C2D12]">
                         Connection interrupted — ingestion outcome uncertain
                       </div>
-                      <p className="text-[#fde68a]/90 leading-relaxed">
+                      <p className="text-[#9A3412] leading-relaxed">
                         The upload request was interrupted or timed out before a confirmation
                         arrived. Check the document inventory below before re-uploading so you do
                         not create a duplicate document if indexing completed on the server.
@@ -448,19 +459,19 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
 
       {/* Successful Ingestion Summary */}
       {lastIngested ? (
-        <Card className="border-[rgba(16,185,129,0.35)] bg-[rgba(16,185,129,0.06)]">
-          <CardHeader>
+        <Card className="border-[#A7F3D0] bg-[#D1FAE5]/45">
+          <CardHeader className="border-[#A7F3D0]">
             <div className="flex items-start gap-2.5">
               <CheckCircle2
-                className="h-4 w-4 text-[#10b981] mt-0.5 shrink-0"
+                className="h-4 w-4 text-[#059669] mt-0.5 shrink-0"
                 aria-hidden="true"
               />
               <div>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-[#065F46]">
                   <span>Document Indexed Successfully</span>
                   <InfoHelp topicId="documentMetrics" />
                 </CardTitle>
-                <CardDescription>
+                <CardDescription className="text-[#047857]">
                   {lastIngested.filename} is stored and searchable in this knowledge base.
                 </CardDescription>
               </div>
@@ -470,55 +481,121 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
 
           <CardContent className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
             <div>
-              <div className="text-[#94a3b8]">Indexed Segments</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#f8fafc]">
+              <div className="text-[#047857]">Indexed Segments</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
                 {lastIngested.chunkCount}
               </div>
             </div>
             <div>
-              <div className="text-[#94a3b8]">Word Count</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#f8fafc]">
+              <div className="text-[#047857]">Word Count</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
                 {lastIngested.wordCount.toLocaleString()}
               </div>
             </div>
             <div>
-              <div className="text-[#94a3b8]">Characters</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#f8fafc]">
+              <div className="text-[#047857]">Characters</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
                 {lastIngested.characterCount.toLocaleString()}
               </div>
             </div>
             <div>
-              <div className="text-[#94a3b8]">PDF Pages</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#f8fafc]">
+              <div className="text-[#047857]">PDF Pages</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
                 {lastIngested.pageCount !== null ? lastIngested.pageCount : '—'}
               </div>
             </div>
             <div>
-              <div className="text-[#94a3b8]">Representation Model</div>
-              <div className="mt-0.5 font-mono text-xs text-[#e2e8f0] break-all">
+              <div className="text-[#047857]">Representation Model</div>
+              <div className="mt-0.5 font-mono text-xs text-[#1E293B] break-all">
                 {lastIngested.embeddingModel}
               </div>
             </div>
             <div>
-              <div className="text-[#94a3b8]">Vector Dimensions</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#f8fafc]">
+              <div className="text-[#047857]">Vector Dimensions</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
                 {lastIngested.dimensions}
               </div>
             </div>
           </CardContent>
+
+          <div className="px-4 pb-4 pt-2 border-t border-[#A7F3D0] flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-xs font-medium text-[#065F46]">Next steps for this document:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {onNavigateTab ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onNavigateTab('ask')}
+                    leftIcon={<MessageSquareText className="h-3.5 w-3.5" />}
+                  >
+                    Ask Your Documents
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onNavigateTab('search')}
+                    leftIcon={<Search className="h-3.5 w-3.5" />}
+                  >
+                    Smart Search
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to={`/knowledge-bases/${encodeURIComponent(kbId)}?tab=ask`}
+                    className={buttonStyles({ variant: 'primary', size: 'sm' })}
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Ask Your Documents</span>
+                  </Link>
+                  <Link
+                    to={`/knowledge-bases/${encodeURIComponent(kbId)}?tab=search`}
+                    className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                  >
+                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Smart Search</span>
+                  </Link>
+                </>
+              )}
+              <Link
+                to={`/agents?kbId=${encodeURIComponent(kbId)}`}
+                className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+              >
+                <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Use in AI Agent</span>
+              </Link>
+              <Link
+                to={`/agents?tab=multi-agent&kbId=${encodeURIComponent(kbId)}`}
+                className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Use in Multi-Agent Team</span>
+              </Link>
+              <Link
+                to={`/workflows?kbId=${encodeURIComponent(kbId)}`}
+                className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+              >
+                <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Use in Workflow Studio</span>
+              </Link>
+            </div>
+          </div>
         </Card>
       ) : null}
 
       {statusNotice ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-lg border border-[rgba(16,185,129,0.28)] bg-[rgba(16,185,129,0.08)] px-4 py-2.5 text-xs text-[#d1fae5]"
+          className="flex items-center justify-between gap-2 rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/70 px-4 py-2.5 text-xs text-[#065F46]"
         >
           <span>{statusNotice}</span>
           <button
             type="button"
             onClick={() => setStatusNotice(null)}
-            className="text-[#a7f3d0] hover:text-white cursor-pointer"
+            className="text-[#047857] hover:text-[#065F46] font-medium cursor-pointer"
           >
             Dismiss
           </button>
@@ -579,7 +656,7 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
           ) : null}
 
           {documents.length > 0 ? (
-            <div className="divide-y divide-[rgba(148,163,184,0.12)]">
+            <div className="divide-y divide-[#E2E8F0]">
               {documents.map((doc) => {
                 const metaExpanded = Boolean(expandedDocMeta[doc.id]);
                 const embeddingModelFromMeta =
@@ -593,10 +670,10 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <FileText
-                            className="h-4 w-4 text-[#818cf8] shrink-0"
+                            className="h-4 w-4 text-[#635BDB] shrink-0"
                             aria-hidden="true"
                           />
-                          <span className="text-sm font-semibold text-[#f8fafc] break-all">
+                          <span className="text-sm font-semibold text-[#1E293B] break-all">
                             {doc.filename}
                           </span>
                           <StatusIndicator
@@ -606,34 +683,34 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                           />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94a3b8]">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
                           <span className="font-mono">{formatFileSize(doc.fileSize)}</span>
                           <span>
-                            <strong className="font-mono text-[#e2e8f0]">{doc.chunkCount}</strong>{' '}
+                            <strong className="font-mono text-[#1E293B]">{doc.chunkCount}</strong>{' '}
                             segments
                           </span>
                           <span>
-                            <strong className="font-mono text-[#e2e8f0]">
+                            <strong className="font-mono text-[#1E293B]">
                               {doc.wordCount.toLocaleString()}
                             </strong>{' '}
                             words
                           </span>
                           <span>
-                            <strong className="font-mono text-[#e2e8f0]">
+                            <strong className="font-mono text-[#1E293B]">
                               {doc.characterCount.toLocaleString()}
                             </strong>{' '}
                             chars
                           </span>
                           {doc.pageCount !== null ? (
                             <span>
-                              <strong className="font-mono text-[#e2e8f0]">
+                              <strong className="font-mono text-[#1E293B]">
                                 {doc.pageCount}
                               </strong>{' '}
                               {doc.pageCount === 1 ? 'page' : 'pages'}
                             </span>
                           ) : null}
                           {embeddingModelFromMeta ? (
-                            <span className="font-mono text-[11px] text-[#cbd5e1]">
+                            <span className="font-mono text-[11px] text-[#334155]">
                               {embeddingModelFromMeta}
                             </span>
                           ) : null}
@@ -641,8 +718,8 @@ export function DocumentsTab({ kbId }: DocumentsTabProps) {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
-                          <span className="text-[#64748b]">Document ID:</span>
-                          <code className="font-mono text-[#cbd5e1]">{doc.id}</code>
+                          <span className="text-[#64748B]">Document ID:</span>
+                          <code className="font-mono text-[#334155]">{doc.id}</code>
                           <CopyButton value={doc.id} label="Copy ID" />
                         </div>
                       </div>

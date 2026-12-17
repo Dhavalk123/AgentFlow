@@ -51,25 +51,21 @@ const STATUS_CATEGORY_MAP: Record<StatusTone, VisualCategory> = {
 };
 
 const CATEGORY_BADGE_CLASSES: Record<VisualCategory, string> = {
-  success:
-    'bg-[rgba(16,185,129,0.12)] text-[#6ee7b7] border-[rgba(16,185,129,0.28)]',
-  info: 'bg-[rgba(56,189,248,0.12)] text-[#7dd3fc] border-[rgba(56,189,248,0.28)]',
-  accent:
-    'bg-[rgba(129,140,248,0.14)] text-[#c7d2fe] border-[rgba(129,140,248,0.34)]',
-  error: 'bg-[rgba(244,63,94,0.12)] text-[#fda4af] border-[rgba(244,63,94,0.3)]',
-  warning:
-    'bg-[rgba(245,158,11,0.12)] text-[#fcd34d] border-[rgba(245,158,11,0.28)]',
-  neutral:
-    'bg-[rgba(148,163,184,0.1)] text-[#cbd5e1] border-[rgba(148,163,184,0.22)]',
+  success: 'bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]',
+  info: 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]',
+  accent: 'bg-[#EDE9FE] text-[#5145CD] border-[#DDD6FE]',
+  error: 'bg-[#FFE4E6] text-[#BE123C] border-[#FECDD3]',
+  warning: 'bg-[#FFEDD5] text-[#9A3412] border-[#FED7AA]',
+  neutral: 'bg-[#F0F2F8] text-[#475569] border-[#E2E8F0]',
 };
 
 const CATEGORY_DOT_CLASSES: Record<VisualCategory, string> = {
-  success: 'bg-[#10b981]',
-  info: 'bg-[#38bdf8]',
-  accent: 'bg-[#818cf8]',
-  error: 'bg-[#f43f5e]',
-  warning: 'bg-[#f59e0b]',
-  neutral: 'bg-[#94a3b8]',
+  success: 'bg-[#059669]',
+  info: 'bg-[#0284C7]',
+  accent: 'bg-[#635BDB]',
+  error: 'bg-[#E11D48]',
+  warning: 'bg-[#D97706]',
+  neutral: 'bg-[#64748B]',
 };
 
 function formatStatusLabel(status: StatusTone): string {
@@ -93,7 +89,7 @@ export function StatusIndicator({
       {shouldPulse ? (
         <span
           className={cn(
-            'absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping',
+            'absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping',
             CATEGORY_DOT_CLASSES[category],
           )}
         />
@@ -109,7 +105,7 @@ export function StatusIndicator({
 
   if (variant === 'inline') {
     return (
-      <span className={cn('inline-flex items-center gap-2 text-xs font-medium text-[#cbd5e1]', className)}>
+      <span className={cn('inline-flex items-center gap-2 text-xs font-medium text-[#334155]', className)}>
         {dot}
         <span className="capitalize">{displayLabel}</span>
       </span>

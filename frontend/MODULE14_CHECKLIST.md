@@ -1,6 +1,6 @@
 # AgentFlow — Module 14 Readiness Checklist (Pre-Production Hardening & Backlog)
 
-Last updated: **Module 14B.1 Completed** (`AI Evaluation, Reliability, UI Simplification, Contextual Help & Pre-Deployment Readiness`)
+Last updated: **Module 14B.2 Implementation Complete (Manual Verification & Post-Edit Check Pending)**
 
 ---
 
@@ -29,6 +29,9 @@ Last updated: **Module 14B.1 Completed** (`AI Evaluation, Reliability, UI Simpli
   - Added reusable `backend/eval/` datasets, deterministic metrics (`accuracy`, `field_level_accuracy`, `Precision@K`, `Recall@K`, `MRR`, citation validity, latency summary), CLI runner (`python -m eval.runner --mode offline|live`), and `backend/EVALUATION.md` with zero unauthenticated eval endpoints exposed.
 - **Beginner-Accessible UI, Contextual Help & Self-Service Education (Module 14B.1) — RESOLVED**:
   - Added centralized `helpRegistry.ts` (`115` topics across `8` categories), accessible portal `InfoHelp` popover (`138` active UI attachment points), searchable offline `/guide` page (`GuidePage.tsx`) linked from navigation & popovers, and `12`-category plain-language error guidance (`describeFriendlyBackendError` + `FriendlyErrorCard`) preserving 100% of technical capabilities and accurate disclaimers (cosine similarity vs factual probability, browser `localStorage` presets, client `Stop Waiting` vs server `/cancel`).
+- **Connected User Journeys, Responsive Workflow Studio & Cross-Route Draft Protection (Module 14B.2) — IMPLEMENTED (FINAL VERIFICATION PENDING)**:
+  - Implemented `UX-01` through `UX-13`: container-width-aware Workflow Studio layout (`three-col` `>= 1060px` / `two-row` / `stacked`), accessible labels and safe overlap max bounds (`getValidMaxOverlap`), outcome-first `WorkflowRunDetailPage` section ordering, validation error focus jumping, confirmed-empty FTUE dashboard onboarding (`userPreferences.ts`), validated `?kbId=` URL prefill links from Knowledge Bases, Agent/Team `"Use in Workflow"` starter transfers (`workflowTransferStore.ts`), user-scoped `sessionStorage` unsaved workflow draft persistence across route navigation with replacement confirmation and logout/reset cleanup, collapsible `MultiAgentTeamsTab` templates and member cards, Workbench `Playground`/`Summarize`/`Extract` non-auto-executing transfers, deduplicated `InfoHelp` badges, and standardized UI terminology.
+  - **Pending Manual Verification & Post-Edit Checks**: Re-run offline TypeScript/Vitest/build checks after the cross-route workflow draft persistence and regression-test additions, complete live multi-viewport Chrome verification across remaining breakpoints/pages (`1030×800` collapsed sidebar, `700×800`, `390×844` mobile, `/workbench`, `/executions`, `/guide`, unsaved draft replacement across routes, and sign-out), and remove the disposable browser-verification user (`uxbatch2verify1612@example.com`) from Neon PostgreSQL.
 
 ---
 

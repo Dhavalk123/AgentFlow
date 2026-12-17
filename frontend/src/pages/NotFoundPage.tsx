@@ -14,7 +14,7 @@ export function NotFoundPage() {
       />
 
       <EmptyState
-        icon={<Compass className="h-5 w-5 text-[#818cf8]" aria-hidden="true" />}
+        icon={<Compass className="h-5 w-5 text-[#635BDB]" aria-hidden="true" />}
         title="Workspace route not found"
         description={`No view is registered for "${pathname}". Select a module from the sidebar or return to Overview.`}
         action={

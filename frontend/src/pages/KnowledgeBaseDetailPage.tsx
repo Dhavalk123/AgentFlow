@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
+  Bot,
   Database,
   FileText,
   MessageSquareText,
   RefreshCw,
   Search,
   Trash2,
+  Users,
+  Workflow,
 } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AskDocumentsTab } from '../components/knowledge-bases/AskDocumentsTab';
@@ -96,7 +99,7 @@ export function KnowledgeBaseDetailPage() {
         }
         badge={
           detailQuery.isFetching && !detailQuery.isPending ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#94a3b8]">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
               <LoadingSpinner size="sm" label="Refreshing knowledge base" />
               <span>Refreshing…</span>
             </span>
@@ -168,12 +171,12 @@ export function KnowledgeBaseDetailPage() {
           <Card variant="elevated">
             <CardContent className="p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
               <div className="space-y-1">
-                <div className="text-[#94a3b8] flex items-center gap-1.5">
-                  <Database className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+                <div className="text-[#64748B] flex items-center gap-1.5">
+                  <Database className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
                   <span>Knowledge Base ID</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <code className="font-mono text-[11px] text-[#e2e8f0] truncate">
+                  <code className="font-mono text-[11px] text-[#1E293B] truncate">
                     {kb.id}
                   </code>
                   <CopyButton value={kb.id} label="Copy" />
@@ -181,33 +184,68 @@ export function KnowledgeBaseDetailPage() {
               </div>
 
               <div>
-                <div className="text-[#94a3b8]">Documents &amp; Text Segments</div>
-                <div className="mt-1 font-mono text-sm font-semibold text-[#f8fafc] tabular-nums">
+                <div className="text-[#64748B]">Documents &amp; Text Segments</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-[#1E293B] tabular-nums">
                   {kb.documentCount.toLocaleString()}{' '}
-                  <span className="font-sans text-xs font-normal text-[#94a3b8]">
+                  <span className="font-sans text-xs font-normal text-[#64748B]">
                     {kb.documentCount === 1 ? 'doc' : 'docs'}
                   </span>{' '}
                   · {kb.chunkCount.toLocaleString()}{' '}
-                  <span className="font-sans text-xs font-normal text-[#94a3b8]">
+                  <span className="font-sans text-xs font-normal text-[#64748B]">
                     {kb.chunkCount === 1 ? 'segment' : 'segments'}
                   </span>
                 </div>
               </div>
 
               <div>
-                <div className="text-[#94a3b8]">Created</div>
-                <div className="mt-1 text-[#cbd5e1]">{formatFullDateTime(kb.createdAt)}</div>
+                <div className="text-[#64748B]">Created</div>
+                <div className="mt-1 text-[#334155]">{formatFullDateTime(kb.createdAt)}</div>
               </div>
 
               <div>
-                <div className="text-[#94a3b8]">Last Updated</div>
-                <div className="mt-1 text-[#cbd5e1]">{formatFullDateTime(kb.updatedAt)}</div>
+                <div className="text-[#64748B]">Last Updated</div>
+                <div className="mt-1 text-[#334155]">{formatFullDateTime(kb.updatedAt)}</div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Cross-Feature Reuse Actions (zero auto-execution) */}
+          <Card>
+            <CardContent className="px-4 py-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs">
+                <span className="font-semibold text-[#1E293B]">Use This Knowledge Base In:</span>{' '}
+                <span className="text-[#64748B]">
+                  Pre-select these documents in an agent, team, or workflow without running automatically.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to={`/agents?kbId=${encodeURIComponent(kb.id)}`}
+                  className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                >
+                  <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Use in AI Agent</span>
+                </Link>
+                <Link
+                  to={`/agents?tab=multi-agent&kbId=${encodeURIComponent(kb.id)}`}
+                  className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Use in Multi-Agent Team</span>
+                </Link>
+                <Link
+                  to={`/workflows?kbId=${encodeURIComponent(kb.id)}`}
+                  className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                >
+                  <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Use in Workflow Studio</span>
+                </Link>
               </div>
             </CardContent>
           </Card>
 
           {/* Accessible Tabs */}
-          <div className="border-b border-[rgba(148,163,184,0.16)] overflow-x-auto">
+          <div className="border-b border-[#E2E8F0] overflow-x-auto">
             <div
               role="tablist"
               aria-label="Knowledge base workspace views"
@@ -227,17 +265,17 @@ export function KnowledgeBaseDetailPage() {
                     onClick={() => handleSelectTab(tab.id)}
                     className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                       selected
-                        ? 'border-[#818cf8] text-[#f8fafc]'
-                        : 'border-transparent text-[#94a3b8] hover:text-[#e2e8f0] hover:border-[rgba(148,163,184,0.3)]'
+                        ? 'border-[#635BDB] text-[#5145CD]'
+                        : 'border-transparent text-[#64748B] hover:text-[#1E293B] hover:border-[#CBD5E1]'
                     }`}
                   >
                     <Icon
-                      className={`h-3.5 w-3.5 ${selected ? 'text-[#818cf8]' : 'text-[#94a3b8]'}`}
+                      className={`h-3.5 w-3.5 ${selected ? 'text-[#635BDB]' : 'text-[#64748B]'}`}
                       aria-hidden="true"
                     />
                     <span>{tab.label}</span>
                     {tab.id === 'documents' ? (
-                      <span className="rounded bg-[#131c31] px-1.5 py-0.5 font-mono text-[10px] text-[#cbd5e1]">
+                      <span className="rounded-md bg-[#F0F2F8] px-1.5 py-0.5 font-mono text-[10px] text-[#475569]">
                         {kb.documentCount}
                       </span>
                     ) : null}
@@ -252,7 +290,9 @@ export function KnowledgeBaseDetailPage() {
             id={`kb-tabpanel-${activeTab}`}
             aria-labelledby={`kb-tab-${activeTab}`}
           >
-            {activeTab === 'documents' ? <DocumentsTab key={kb.id} kbId={kb.id} /> : null}
+            {activeTab === 'documents' ? (
+              <DocumentsTab key={kb.id} kbId={kb.id} onNavigateTab={handleSelectTab} />
+            ) : null}
             {activeTab === 'search' ? (
               <SmartSearchTab key={kb.id} kbId={kb.id} documentCount={kb.documentCount} />
             ) : null}

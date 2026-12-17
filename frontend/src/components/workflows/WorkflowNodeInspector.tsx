@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   AlertCircle,
   Braces,
@@ -78,11 +78,13 @@ export function WorkflowNodeInspector({
   const [rawJsonMode, setRawJsonMode] = useState(false);
   const [rawArgsDraft, setRawArgsDraft] = useState('');
   const [rawArgsError, setRawArgsError] = useState<string | null>(null);
+  const newRequiredFieldId = useId();
+  const newOutputKeyId = useId();
 
   if (!selectedNode) {
     return (
-      <div className="p-5 text-center space-y-2 text-xs text-[#94a3b8]">
-        <p className="font-medium text-[#e2e8f0]">No Step Selected</p>
+      <div className="p-5 text-center space-y-2 text-xs text-[#64748B]">
+        <p className="font-semibold text-[#1E293B]">No Step Selected</p>
         <p>
           Click any step on the workflow canvas or in the step list to edit its settings,
           connections, and data references.
@@ -159,7 +161,7 @@ export function WorkflowNodeInspector({
   return (
     <div className="space-y-5">
       {/* Header & Validation Banner */}
-      <div className="space-y-2 border-b border-[rgba(148,163,184,0.14)] pb-3">
+      <div className="space-y-2 border-b border-[#E2E8F0] pb-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className={`rounded border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}>
@@ -195,11 +197,11 @@ export function WorkflowNodeInspector({
         {nodeValidationErrors.length > 0 ? (
           <div
             role="alert"
-            className="rounded-md border border-[rgba(244,63,94,0.35)] bg-[rgba(244,63,94,0.08)] p-2.5 text-[11px] text-[#fecdd3] space-y-1"
+            className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] p-2.5 text-[11px] text-[#9F1239] space-y-1"
           >
             {nodeValidationErrors.map((errMsg) => (
               <div key={errMsg} className="flex items-start gap-1.5">
-                <AlertCircle className="h-3.5 w-3.5 text-[#f43f5e] shrink-0 mt-0.5" />
+                <AlertCircle className="h-3.5 w-3.5 text-[#E11D48] shrink-0 mt-0.5" />
                 <span>{errMsg}</span>
               </div>
             ))}
@@ -239,9 +241,9 @@ export function WorkflowNodeInspector({
               Rename
             </Button>
           </div>
-          <p className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
+          <p className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
             <span>
-              Used in <code className="font-mono">&#123;&#123;nodes.{nodeId}.output&#125;&#125;</code>{' '}
+              Used in <code className="font-mono text-[#334155]">&#123;&#123;nodes.{nodeId}.output&#125;&#125;</code>{' '}
               references.
             </span>
             <InfoHelp topicId="dynamicReferences" />
@@ -251,22 +253,24 @@ export function WorkflowNodeInspector({
 
       {/* Type-Specific Settings */}
       {nodeType === 'input' ? (
-        <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="text-xs font-semibold text-[#e2e8f0]">Workflow Input Definition</div>
-          <p className="text-[11px] text-[#94a3b8]">
+        <div className="space-y-3 border-t border-[#E2E8F0] pt-3">
+          <div className="text-xs font-semibold text-[#1E293B]">Workflow Input Definition</div>
+          <p className="text-[11px] text-[#64748B]">
             Declares required field names checked before execution. Supply actual values in the Run
             dialog when executing.
           </p>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-[#cbd5e1]">Required Input Fields</label>
+            <label htmlFor={newRequiredFieldId} className="text-xs font-medium text-[#334155]">
+              Required Input Fields
+            </label>
             <div className="flex flex-wrap gap-1.5">
               {(Array.isArray(cfg.requiredFields) ? cfg.requiredFields : []).map((rawField) => {
                 const f = String(rawField);
                 return (
                   <span
                     key={f}
-                    className="inline-flex items-center gap-1 rounded border border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.1)] px-2 py-0.5 font-mono text-[11px] text-[#bae6fd]"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-mono text-[11px] text-[#1D4ED8]"
                   >
                     <span>{f}</span>
                     <button
@@ -283,7 +287,7 @@ export function WorkflowNodeInspector({
                           },
                         });
                       }}
-                      className="text-[#7dd3fc] hover:text-white cursor-pointer"
+                      className="text-[#3B82F6] hover:text-[#1E3A8A] cursor-pointer"
                     >
                       ×
                     </button>
@@ -294,11 +298,13 @@ export function WorkflowNodeInspector({
 
             <div className="flex gap-2">
               <input
+                id={newRequiredFieldId}
+                name="requiredFieldName"
                 type="text"
                 placeholder="e.g. text, question, report"
                 value={newRequiredField}
                 onChange={(e) => setNewRequiredField(e.target.value)}
-                className="flex-1 h-8 rounded-md border border-[rgba(148,163,184,0.22)] bg-[#0f172a] px-2.5 font-mono text-xs text-[#e2e8f0] focus:outline-none focus:border-[#818cf8]"
+                className="flex-1 h-8 rounded-lg border border-[#CBD5E1] bg-[#FFFFFF] px-2.5 font-mono text-xs text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#635BDB]"
               />
               <Button
                 type="button"
@@ -339,9 +345,9 @@ export function WorkflowNodeInspector({
       ) : null}
 
       {nodeType === 'tool' ? (
-        <div className="space-y-4 border-t border-[rgba(148,163,184,0.14)] pt-3">
+        <div className="space-y-4 border-t border-[#E2E8F0] pt-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#e2e8f0]">AI Tool Configuration</span>
+            <span className="text-xs font-semibold text-[#1E293B]">AI Tool Configuration</span>
             <button
               type="button"
               onClick={() => {
@@ -351,7 +357,7 @@ export function WorkflowNodeInspector({
                 }
                 setRawJsonMode((prev) => !prev);
               }}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
             >
               <Braces className="h-3 w-3" aria-hidden="true" />
               <span>{rawJsonMode ? 'Form Mode' : 'JSON Arguments'}</span>
@@ -378,7 +384,7 @@ export function WorkflowNodeInspector({
           />
 
           {selectedTool?.requiresKnowledgeBase && !workflowKnowledgeBaseId ? (
-            <div className="rounded-md border border-[rgba(245,158,11,0.34)] bg-[rgba(245,158,11,0.08)] px-3 py-2 text-[11px] text-[#fde68a]">
+            <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E]">
               This tool requires selecting a workflow-level Knowledge Base in the header settings.
             </div>
           ) : null}
@@ -512,7 +518,7 @@ export function WorkflowNodeInspector({
               })}
             </div>
           ) : (
-            <p className="text-xs text-[#94a3b8]">
+            <p className="text-xs text-[#64748B]">
               Select a registered tool above or switch to JSON Arguments mode to configure custom
               tool arguments.
             </p>
@@ -521,12 +527,12 @@ export function WorkflowNodeInspector({
       ) : null}
 
       {nodeType === 'agent' ? (
-        <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+        <div className="space-y-3 border-t border-[#E2E8F0] pt-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
             <span>AI Agent Step Settings</span>
             <InfoHelp topicId="nodeAgent" />
           </div>
-          <p className="text-[11px] text-[#94a3b8]">
+          <p className="text-[11px] text-[#64748B]">
             {workflowKnowledgeBaseId
               ? 'General tools and Knowledge Base document tools are enabled via the workflow KB scope.'
               : 'General tools only (no Knowledge Base selected at workflow level).'}
@@ -582,7 +588,7 @@ export function WorkflowNodeInspector({
       ) : null}
 
       {nodeType === 'agent_team' ? (
-        <div className="border-t border-[rgba(148,163,184,0.14)] pt-3">
+        <div className="border-t border-[#E2E8F0] pt-3">
           <WorkflowAgentTeamEditor
             task={typeof cfg.task === 'string' ? cfg.task : ''}
             team={(cfg.team ?? {}) as AgentTeamDefinitionSchema}
@@ -600,8 +606,8 @@ export function WorkflowNodeInspector({
       ) : null}
 
       {nodeType === 'condition' ? (
-        <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+        <div className="space-y-3 border-t border-[#E2E8F0] pt-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
             <span>Decision Rule</span>
             <InfoHelp topicId="conditionalBranching" />
           </div>
@@ -658,12 +664,12 @@ export function WorkflowNodeInspector({
       ) : null}
 
       {nodeType === 'output' ? (
-        <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+        <div className="space-y-3 border-t border-[#E2E8F0] pt-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
             <span>Final Output Fields</span>
             <InfoHelp topicId="nodeOutput" />
           </div>
-          <p className="text-[11px] text-[#94a3b8]">
+          <p className="text-[11px] text-[#64748B]">
             Map returned result fields from workflow inputs or predecessor step outputs.
           </p>
 
@@ -675,10 +681,10 @@ export function WorkflowNodeInspector({
             ).map(([outKey, outVal]) => (
               <div
                 key={`${nodeId}-out-${outKey}`}
-                className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-2.5 space-y-2"
+                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-xs font-semibold text-[#6ee7b7]">
+                  <code className="font-mono text-xs font-semibold text-[#047857]">
                     {outKey}
                   </code>
                   <button
@@ -691,7 +697,7 @@ export function WorkflowNodeInspector({
                       delete prevOut[outKey];
                       onUpdateNode(nodeId, { config: { ...cfg, outputs: prevOut } });
                     }}
-                    className="text-xs text-[#fda4af] hover:text-white cursor-pointer"
+                    className="text-xs font-medium text-[#BE123C] hover:text-[#881337] cursor-pointer"
                   >
                     Remove
                   </button>
@@ -716,12 +722,17 @@ export function WorkflowNodeInspector({
           </div>
 
           <div className="flex gap-2">
+            <label htmlFor={newOutputKeyId} className="sr-only">
+              New output field key
+            </label>
             <input
+              id={newOutputKeyId}
+              name="newOutputKey"
               type="text"
               placeholder="New output key (e.g. summary)"
               value={newOutputKey}
               onChange={(e) => setNewOutputKey(e.target.value)}
-              className="flex-1 h-8 rounded-md border border-[rgba(148,163,184,0.22)] bg-[#0f172a] px-2.5 font-mono text-xs text-[#e2e8f0] focus:outline-none focus:border-[#818cf8]"
+              className="flex-1 h-8 rounded-lg border border-[#CBD5E1] bg-[#FFFFFF] px-2.5 font-mono text-xs text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#635BDB]"
             />
             <Button
               type="button"
@@ -746,11 +757,11 @@ export function WorkflowNodeInspector({
           </div>
 
           {/* Honest Output Configuration Preview */}
-          <div className="rounded-md border border-[rgba(16,185,129,0.25)] bg-[rgba(16,185,129,0.06)] p-2.5 space-y-1">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6ee7b7]">
+          <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-2.5 space-y-1">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#047857]">
               Configured Output Shape Preview (Resolved at Runtime)
             </div>
-            <pre className="overflow-x-auto font-mono text-[11px] text-[#cbd5e1]">
+            <pre className="overflow-x-auto font-mono text-[11px] text-[#065F46]">
               {JSON.stringify(cfg.outputs ?? {}, null, 2)}
             </pre>
           </div>
@@ -759,9 +770,9 @@ export function WorkflowNodeInspector({
 
       {/* Retry Policy (Only tool, agent, agent_team) */}
       {meta.supportsRetry ? (
-        <div className="space-y-1.5 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
-            <RotateCcw className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+        <div className="space-y-1.5 border-t border-[#E2E8F0] pt-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
+            <RotateCcw className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
             <span>Retry Policy (Transient Errors)</span>
             <InfoHelp topicId="retrySettings" />
           </div>
@@ -785,9 +796,9 @@ export function WorkflowNodeInspector({
 
       {/* Accessible Outgoing Connections Controls */}
       {nodeType !== 'output' ? (
-        <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
-            <Link2 className="h-3.5 w-3.5 text-[#818cf8]" aria-hidden="true" />
+        <div className="space-y-3 border-t border-[#E2E8F0] pt-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
+            <Link2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
             <span>Step Connections</span>
             <InfoHelp topicId={nodeType === 'condition' ? 'trueFalseBranches' : 'workflowConnections'} />
           </div>

@@ -2,7 +2,7 @@ import type { WorkflowDefinitionSchema } from '../types/api';
 
 export interface WorkflowDemoPreset {
   id: string;
-  badgeLabel: 'Frontend Example';
+  badgeLabel: 'Example Workflow';
   title: string;
   summary: string;
   useCase: string;
@@ -19,7 +19,7 @@ export interface WorkflowDemoPreset {
 export const FLAGSHIP_DEMO_WORKFLOWS: WorkflowDemoPreset[] = [
   {
     id: 'demo-customer-escalation',
-    badgeLabel: 'Frontend Example',
+    badgeLabel: 'Example Workflow',
     title: 'Customer Escalation Triage & Policy Router',
     summary:
       'Extracts structured priority & issue category, routes urgent severity >= 7 to an Escalation Agent, and routes standard requests to Policy Knowledge Base search.',
@@ -181,7 +181,7 @@ export const FLAGSHIP_DEMO_WORKFLOWS: WorkflowDemoPreset[] = [
   },
   {
     id: 'demo-business-analysis',
-    badgeLabel: 'Frontend Example',
+    badgeLabel: 'Example Workflow',
     title: 'Multi-Agent Business Analysis Workflow',
     summary:
       'Passes a quarterly business report to a 3-agent team that extracts structured financial figures, calculates net profit/margin, and writes an executive brief.',

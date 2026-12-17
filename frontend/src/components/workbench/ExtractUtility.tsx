@@ -214,7 +214,6 @@ export function ExtractUtility({
           <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
             <Textarea
               label="Source Text"
-              helpTopicId="workbenchExtract"
               rows={4}
               value={text}
               disabled={mutation.isPending}
@@ -230,19 +229,18 @@ export function ExtractUtility({
             />
 
             {/* Extraction Fields Schema */}
-            <div className="space-y-3 rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-4">
+            <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
                 <span>
                   Requested Fields ({fields.length} / {MAX_EXTRACT_FIELDS_COUNT})
                 </span>
-                <InfoHelp topicId="workbenchExtract" />
               </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={toggleJsonSchemaEditor}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
                   >
                     <Braces className="h-3 w-3" aria-hidden="true" />
                     <span>{schemaJsonMode ? 'Field Builder' : 'JSON Schema'}</span>
@@ -334,7 +332,7 @@ export function ExtractUtility({
                           setFields((prev) => prev.filter((f) => f.id !== entry.id))
                         }
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />
+                        <Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />
                       </Button>
                     </div>
                   ))}
@@ -342,7 +340,7 @@ export function ExtractUtility({
               )}
 
               {validationErrors.fields ? (
-                <p role="alert" className="text-xs text-[#fda4af]">
+                <p role="alert" className="text-xs text-[#BE123C]">
                   {validationErrors.fields}
                 </p>
               ) : null}
@@ -432,19 +430,19 @@ export function ExtractUtility({
               return (
                 <div
                   key={key}
-                  className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3 space-y-1.5"
+                  className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 space-y-1.5 shadow-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-xs font-semibold text-[#c7d2fe]">
+                    <code className="font-mono text-xs font-semibold text-[#4338CA]">
                       {key}
                     </code>
-                    <span className="rounded bg-[#131c31] border border-[rgba(148,163,184,0.2)] px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">
+                    <span className="rounded bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[10px] text-[#475569]">
                       {runtimeType}
                     </span>
                   </div>
-                  <div className="font-mono text-xs text-[#f8fafc] break-words">
+                  <div className="font-mono text-xs text-[#1E293B] break-words">
                     {isMissing ? (
-                      <span className="italic text-[#64748b]">null (not found in text)</span>
+                      <span className="italic text-[#64748B]">null (not found in text)</span>
                     ) : typeof value === 'object' ? (
                       JSON.stringify(value)
                     ) : (
@@ -457,7 +455,7 @@ export function ExtractUtility({
           </div>
 
           {snapshot.response.missingFields.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#94a3b8]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
               <span>Missing fields reported by backend:</span>
               {snapshot.response.missingFields.map((mf) => (
                 <StatusIndicator key={mf} status="warning" label={mf} showDot={false} />

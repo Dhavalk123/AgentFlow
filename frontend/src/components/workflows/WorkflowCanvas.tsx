@@ -70,12 +70,12 @@ export function WorkflowCanvas({
         const branch = edge.data?.condition;
         const isSelected = edge.id === selectedEdgeId;
         const stroke = isSelected
-          ? '#38bdf8'
+          ? '#635BDB'
           : branch === 'true'
-            ? '#10b981'
+            ? '#059669'
             : branch === 'false'
-              ? '#f59e0b'
-              : '#64748b';
+              ? '#D97706'
+              : '#94A3B8';
         return {
           ...edge,
           selected: isSelected,
@@ -90,13 +90,13 @@ export function WorkflowCanvas({
             strokeWidth: isSelected ? 2.5 : 2,
           },
           labelStyle: {
-            fill: branch === 'true' ? '#6ee7b7' : branch === 'false' ? '#fcd34d' : '#cbd5e1',
+            fill: branch === 'true' ? '#065F46' : branch === 'false' ? '#9A3412' : '#334155',
             fontSize: 11,
             fontWeight: 600,
           },
           labelBgStyle: {
-            fill: '#0f172a',
-            fillOpacity: 0.92,
+            fill: '#FFFFFF',
+            fillOpacity: 0.94,
           },
           labelBgPadding: [6, 3] as [number, number],
           labelBgBorderRadius: 4,
@@ -115,11 +115,11 @@ export function WorkflowCanvas({
 
   return (
     <div
-      className={`relative w-full ${heightClassName} rounded-xl border border-[rgba(148,163,184,0.18)] bg-[#0b1120] overflow-hidden`}
+      className={`relative w-full ${heightClassName} rounded-2xl border border-[#E2E8F0] bg-[#F6F7FB] overflow-hidden`}
     >
       <ReactFlowProvider>
         <ReactFlow<EditorFlowNode, EditorFlowEdge>
-          className="dark"
+          className="light"
           nodes={styledNodes}
           edges={styledEdges}
           nodeTypes={NODE_TYPES}
@@ -152,7 +152,7 @@ export function WorkflowCanvas({
             variant={BackgroundVariant.Dots}
             gap={20}
             size={1.2}
-            color="rgba(148, 163, 184, 0.2)"
+            color="#CBD5E1"
           />
           <Controls showInteractive={!readOnly} />
           <MiniMap
@@ -160,17 +160,17 @@ export function WorkflowCanvas({
             zoomable
             nodeColor={(n) =>
               WORKFLOW_NODE_TYPE_META[(n.data as EditorFlowNode['data']).nodeType]?.accentColor ??
-              '#818cf8'
+              '#635BDB'
             }
-            maskColor="rgba(11, 17, 32, 0.72)"
-            className="!bg-[#0f172a] !border !border-[rgba(148,163,184,0.2)] !rounded-lg"
+            maskColor="rgba(246, 247, 251, 0.72)"
+            className="!bg-[#FFFFFF] !border !border-[#E2E8F0] !rounded-xl !shadow-sm"
           />
         </ReactFlow>
       </ReactFlowProvider>
 
       {!readOnly && selectedEdgeId && onRemoveEdge ? (
-        <div className="absolute top-3 right-3 z-10 flex items-center gap-2 rounded-lg border border-[rgba(148,163,184,0.26)] bg-[#0f172a]/95 px-3 py-1.5 text-xs shadow-lg">
-          <span className="text-[#cbd5e1]">Connection selected</span>
+        <div className="absolute top-3 right-3 z-10 flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF]/95 px-3 py-1.5 text-xs shadow-md">
+          <span className="text-[#475569]">Connection selected</span>
           <Button
             type="button"
             variant="danger"

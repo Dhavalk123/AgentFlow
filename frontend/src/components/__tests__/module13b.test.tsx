@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
@@ -121,6 +121,67 @@ describe('Module 13B Components', () => {
     expect(screen.getByText('2.50 s')).toBeInTheDocument();
     expect(screen.getByText('AI Agent')).toBeInTheDocument();
     expect(screen.getByText('Workflow')).toBeInTheDocument();
+  });
+
+  it('DashboardKpis renders optional Knowledge Base summary and ExecutionAnalyticsCharts updates donut readout on hover', () => {
+    const stats: ExecutionStatsResponse = {
+      totalExecutions: 10,
+      successfulExecutions: 8,
+      failedExecutions: 2,
+      cancelledExecutions: 0,
+      inProgressExecutions: 0,
+      averageDurationMs: 1200,
+      countsByType: { workflow: 6, agent: 4 },
+      countsByStatus: { completed: 8, failed: 2 },
+    };
+
+    render(
+      <>
+        <DashboardKpis
+          stats={stats}
+          isLoading={false}
+          isError={false}
+          error={null}
+          knowledgeBaseCount={2}
+          documentCount={5}
+          onRetry={vi.fn()}
+        />
+        <ExecutionAnalyticsCharts
+          stats={stats}
+          isLoading={false}
+          isError={false}
+          error={null}
+          onRetry={vi.fn()}
+        />
+      </>,
+    );
+
+    const kbSummaryLabel = screen.getByText(/Knowledge Bases \(5 docs\)/i);
+    const kbSummaryPill = kbSummaryLabel.parentElement;
+    expect(kbSummaryPill).not.toBeNull();
+    expect(within(kbSummaryPill!).getByText('2')).toBeInTheDocument();
+
+    const donutSvg = screen.getByRole('img', {
+      name: /status distribution across 10 total executions/i,
+    });
+    const donutReadoutContainer = donutSvg.parentElement;
+    expect(donutReadoutContainer).not.toBeNull();
+    expect(within(donutReadoutContainer!).getByText('10')).toBeInTheDocument();
+    expect(within(donutReadoutContainer!).getByText('Total')).toBeInTheDocument();
+
+    const statusLegend = screen.getByRole('list', { name: /status distribution legend/i });
+    const completedLegendItem = within(statusLegend).getByText('Completed').closest('li');
+    expect(completedLegendItem).not.toBeNull();
+
+    fireEvent.mouseEnter(completedLegendItem!);
+    expect(within(donutReadoutContainer!).getByText('80%')).toBeInTheDocument();
+    expect(within(donutReadoutContainer!).getByText('Completed')).toBeInTheDocument();
+    expect(within(donutReadoutContainer!).queryByText('Total')).not.toBeInTheDocument();
+
+    fireEvent.mouseLeave(completedLegendItem!);
+    expect(within(donutReadoutContainer!).getByText('10')).toBeInTheDocument();
+    expect(within(donutReadoutContainer!).getByText('Total')).toBeInTheDocument();
+    expect(within(donutReadoutContainer!).queryByText('80%')).not.toBeInTheDocument();
   });
 
   it('ExecutionDetailDrawer fetches detail, shows truncated preview disclaimer, metrics, and workflow link', async () => {

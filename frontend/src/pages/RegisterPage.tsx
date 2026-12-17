@@ -92,7 +92,7 @@ export function RegisterPage() {
           <Link
             to="/login"
             state={stateObj}
-            className="font-medium text-[#818cf8] hover:text-[#a5b4fc] transition-colors"
+            className="font-medium text-[#635BDB] hover:text-[#5145CD] transition-colors"
           >
             Sign in
           </Link>
@@ -102,16 +102,16 @@ export function RegisterPage() {
       {errorMessage ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-[rgba(244,63,94,0.35)] bg-[rgba(244,63,94,0.09)] px-3.5 py-2.5 text-xs text-[#fda4af]"
+          className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs text-[#BE123C]"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#f43f5e]" aria-hidden="true" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#E11D48]" aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
-          <label htmlFor="register-name" className="block text-xs font-medium text-[#cbd5e1]">
+          <label htmlFor="register-name" className="block text-xs font-medium text-[#334155]">
             Full name
           </label>
           <Input
@@ -128,7 +128,7 @@ export function RegisterPage() {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="register-email" className="block text-xs font-medium text-[#cbd5e1]">
+          <label htmlFor="register-email" className="block text-xs font-medium text-[#334155]">
             Email address
           </label>
           <Input
@@ -146,10 +146,10 @@ export function RegisterPage() {
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label htmlFor="register-password" className="block text-xs font-medium text-[#cbd5e1]">
+            <label htmlFor="register-password" className="block text-xs font-medium text-[#334155]">
               Password
             </label>
-            <span className="text-[11px] text-[#64748b]">Min 8 characters</span>
+            <span className="text-[11px] text-[#64748B]">Min 8 characters</span>
           </div>
           <div className="relative">
             <Input
@@ -168,7 +168,7 @@ export function RegisterPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#94a3b8] hover:text-[#e2e8f0] cursor-pointer"
+              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -182,7 +182,7 @@ export function RegisterPage() {
         <div className="space-y-1.5">
           <label
             htmlFor="register-confirm-password"
-            className="block text-xs font-medium text-[#cbd5e1]"
+            className="block text-xs font-medium text-[#334155]"
           >
             Confirm password
           </label>

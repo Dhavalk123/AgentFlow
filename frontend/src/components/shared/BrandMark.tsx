@@ -8,10 +8,10 @@ export interface BrandMarkProps {
 export function BrandMark({ collapsed = false, className }: BrandMarkProps) {
   return (
     <div className={cn('flex items-center gap-2.5 min-w-0', className)}>
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[rgba(129,140,248,0.35)] bg-[rgba(129,140,248,0.12)]">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#C7D2FE] bg-gradient-to-br from-[#EDE9FE] via-[#E0E7FF] to-[#DBEAFE] shadow-[0_1px_2px_rgba(99,91,219,0.12)]">
         <svg
           viewBox="0 0 24 24"
-          className="h-4.5 w-4.5 text-[#818cf8]"
+          className="h-4 w-4 text-[#5145CD]"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
@@ -28,13 +28,11 @@ export function BrandMark({ collapsed = false, className }: BrandMarkProps) {
         </svg>
       </div>
       {!collapsed ? (
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-semibold tracking-tight text-[#f8fafc] truncate">
+        <div className="flex items-baseline gap-1.5 min-w-0">
+          <span className="text-sm font-semibold tracking-tight text-[#1E293B] truncate">
             AgentFlow
           </span>
-          <span className="rounded border border-[rgba(148,163,184,0.2)] bg-[#131c31] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#94a3b8]">
-            Studio
-          </span>
+          <span className="text-[11px] font-semibold text-[#635BDB]">Studio</span>
         </div>
       ) : null}
     </div>

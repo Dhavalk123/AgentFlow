@@ -30,15 +30,15 @@ export function sanitizeRedirectTarget(candidate: unknown): string {
 
 export function AuthSessionRestoringScreen() {
   return (
-    <div className="min-h-screen bg-[#0b1120] text-[#e2e8f0] flex flex-col items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-xl border border-[rgba(148,163,184,0.16)] bg-[#0f172a] p-6 text-center space-y-4 shadow-xl">
+    <div className="min-h-screen bg-[#F6F7FB] text-[#1E293B] flex flex-col items-center justify-center px-4">
+      <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-6 text-center space-y-4 shadow-[0_14px_32px_rgba(15,23,42,0.08)]">
         <div className="flex justify-center">
           <BrandMark />
         </div>
         <div className="flex justify-center pt-1">
           <LoadingSpinner size="md" label="Checking workspace session…" />
         </div>
-        <p className="text-xs text-[#94a3b8]">
+        <p className="text-xs text-[#64748B]">
           Verifying your authenticated AgentFlow session.
         </p>
       </div>

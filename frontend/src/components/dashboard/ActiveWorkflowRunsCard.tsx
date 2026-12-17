@@ -18,7 +18,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  EmptyState,
   InfoHelp,
   Modal,
   Skeleton,
@@ -98,7 +97,9 @@ export function ActiveWorkflowRunsCard() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <PlayCircle className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#DBEAFE] text-[#0284C7]">
+                <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Active Workflows</span>
               <InfoHelp topicId="activeWorkflows" />
               {activeRuns.length > 0 ? (
@@ -109,7 +110,7 @@ export function ActiveWorkflowRunsCard() {
               ) : null}
             </CardTitle>
             <CardDescription>
-              Currently queued and running background workflows (auto-updates while active).
+              Queued and running background workflows
             </CardDescription>
           </div>
           <Link
@@ -125,7 +126,7 @@ export function ActiveWorkflowRunsCard() {
           {cancelFeedback ? (
             <div
               role="status"
-              className="flex items-center justify-between gap-3 rounded-md border border-[rgba(148,163,184,0.2)] bg-[#131c31] px-3 py-2 text-xs text-[#e2e8f0]"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#1E293B]"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <StatusIndicator
@@ -138,7 +139,7 @@ export function ActiveWorkflowRunsCard() {
               <button
                 type="button"
                 onClick={() => setCancelFeedback(null)}
-                className="text-[#94a3b8] hover:text-[#f8fafc] text-xs cursor-pointer"
+                className="text-[#64748B] hover:text-[#1E293B] text-xs cursor-pointer"
               >
                 Dismiss
               </button>
@@ -147,8 +148,7 @@ export function ActiveWorkflowRunsCard() {
 
           {isInitialLoading ? (
             <div className="space-y-2.5">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-14 w-full" />
             </div>
           ) : null}
 
@@ -164,11 +164,21 @@ export function ActiveWorkflowRunsCard() {
           ) : null}
 
           {!isInitialLoading && !hasErrorWithoutData && activeRuns.length === 0 ? (
-            <EmptyState
-              icon={<Workflow className="h-5 w-5" aria-hidden="true" />}
-              title="No workflows running right now"
-              description="Background workflows submitted from Workflow Studio or the API will appear here with live status and cancellation controls."
-            />
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B]">
+                  <Workflow className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-semibold text-[#1E293B]">
+                    No workflows running right now
+                  </h3>
+                  <p className="text-[11px] text-[#64748B] mt-0.5">
+                    Background runs will appear here with live status and cancellation controls.
+                  </p>
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {activeRuns.length > 0 ? (
@@ -180,11 +190,11 @@ export function ActiveWorkflowRunsCard() {
                 return (
                   <div
                     key={run.id}
-                    className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#131c31] p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[#f8fafc] truncate">
+                        <span className="text-sm font-semibold text-[#1E293B] truncate">
                           {run.workflowName}
                         </span>
                         <StatusIndicator
@@ -200,16 +210,16 @@ export function ActiveWorkflowRunsCard() {
                         ) : null}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94a3b8]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
                         <span>
                           Current step:{' '}
-                          <code className="font-mono text-[#e2e8f0]">
+                          <code className="font-mono text-[#1E293B]">
                             {run.currentNodeId ?? (run.status === 'queued' ? 'Waiting in queue' : '—')}
                           </code>
                         </span>
                         <span>
                           Steps completed:{' '}
-                          <strong className="font-mono text-[#e2e8f0]">
+                          <strong className="font-mono text-[#1E293B]">
                             {run.executedNodes}
                           </strong>
                         </span>
@@ -281,18 +291,18 @@ export function ActiveWorkflowRunsCard() {
         }
       >
         {confirmTarget ? (
-          <div className="space-y-2 text-xs text-[#cbd5e1]">
+          <div className="space-y-2 text-xs text-[#475569]">
             <p>
               Workflow:{' '}
-              <strong className="text-[#f8fafc]">{confirmTarget.workflowName}</strong>
+              <strong className="text-[#1E293B]">{confirmTarget.workflowName}</strong>
             </p>
             <p>
-              Current status: <code className="font-mono">{confirmTarget.status}</code>
+              Current status: <code className="font-mono text-[#1E293B]">{confirmTarget.status}</code>
               {confirmTarget.currentNodeId
                 ? ` (step: ${confirmTarget.currentNodeId})`
                 : ''}
             </p>
-            <p className="text-[#94a3b8]">
+            <p className="text-[#64748B]">
               Note: If an external AI request is already in flight on the server, cancellation
               stops downstream workflow steps once that await resolves or cancels.
             </p>

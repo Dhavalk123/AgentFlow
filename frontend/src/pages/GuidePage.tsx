@@ -181,7 +181,7 @@ export function GuidePage() {
         title="AgentFlow Help & Guide"
         description="Plain-language explanations, practical examples, and a searchable glossary of every metric, setting, workflow step, and error in AgentFlow."
         badge={
-          <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(129,140,248,0.3)] bg-[rgba(129,140,248,0.12)] px-2.5 py-0.5 text-xs font-medium text-[#c7d2fe]">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EDE9FE] px-2.5 py-0.5 text-xs font-medium text-[#5145CD]">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{allTopics.length} documented topics</span>
           </span>
@@ -194,7 +194,7 @@ export function GuidePage() {
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#64748b]"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#64748B]"
                 aria-hidden="true"
               />
               <Input
@@ -209,7 +209,7 @@ export function GuidePage() {
                   type="button"
                   onClick={() => setQuery('')}
                   aria-label="Clear help search query"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#94a3b8] hover:text-[#f8fafc] cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -238,8 +238,8 @@ export function GuidePage() {
                   aria-pressed={active}
                   className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'border-[#818cf8] bg-[rgba(129,140,248,0.16)] text-[#f8fafc]'
-                      : 'border-[rgba(148,163,184,0.18)] bg-[#0f172a] text-[#94a3b8] hover:text-[#e2e8f0]'
+                      ? 'border-[#635BDB] bg-[#EDE9FE] text-[#5145CD]'
+                      : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#1E293B] hover:bg-[#F0F2F8]'
                   }`}
                 >
                   {label}
@@ -248,9 +248,9 @@ export function GuidePage() {
             })}
           </div>
 
-          <p className="text-xs text-[#94a3b8]">
+          <p className="text-xs text-[#64748B]">
             Showing{' '}
-            <span className="font-mono font-semibold text-[#e2e8f0]">
+            <span className="font-mono font-semibold text-[#1E293B]">
               {filteredTopics.length}
             </span>{' '}
             of {allTopics.length} static documentation topics (offline — no AI calls used).
@@ -274,19 +274,19 @@ export function GuidePage() {
               {GETTING_STARTED_STEPS.map((item) => (
                 <div
                   key={item.step}
-                  className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#131c31] p-3 flex items-start gap-3"
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 flex items-start gap-3"
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[rgba(129,140,248,0.18)] font-mono text-xs font-semibold text-[#c7d2fe]">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] font-mono text-xs font-semibold text-[#5145CD]">
                     {item.step}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="text-xs font-semibold text-[#f8fafc]">{item.title}</div>
-                    <p className="text-xs text-[#94a3b8] leading-relaxed">
+                    <div className="text-xs font-semibold text-[#1E293B]">{item.title}</div>
+                    <p className="text-xs text-[#64748B] leading-relaxed">
                       {item.description}
                     </p>
                     <Link
                       to={item.to}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe]"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#635BDB] hover:text-[#5145CD]"
                     >
                       <span>{item.cta}</span>
                       <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
@@ -310,10 +310,10 @@ export function GuidePage() {
               {PRACTICAL_EXAMPLES.map((ex) => (
                 <div
                   key={ex.title}
-                  className="rounded-lg border border-[rgba(148,163,184,0.14)] bg-[#131c31] p-3 space-y-1"
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#f8fafc]">{ex.title}</span>
+                    <span className="text-xs font-semibold text-[#1E293B]">{ex.title}</span>
                     <Link
                       to={ex.path}
                       className={buttonStyles({ variant: 'ghost', size: 'sm' })}
@@ -322,7 +322,7 @@ export function GuidePage() {
                       <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                     </Link>
                   </div>
-                  <p className="text-xs text-[#94a3b8] leading-relaxed">{ex.summary}</p>
+                  <p className="text-xs text-[#64748B] leading-relaxed">{ex.summary}</p>
                 </div>
               ))}
             </CardContent>
@@ -333,7 +333,7 @@ export function GuidePage() {
       {/* Glossary & Concept Cards */}
       <section aria-label="Help topics and technical glossary" className="space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#f8fafc]">
+          <h2 className="text-sm font-semibold text-[#1E293B]">
             Concepts, Settings &amp; Technical Glossary
           </h2>
         </div>
@@ -369,35 +369,35 @@ export function GuidePage() {
                     variant="elevated"
                     className={
                       isHighlighted
-                        ? 'border-[#818cf8] ring-1 ring-[#818cf8]/60'
+                        ? 'border-[#635BDB] ring-2 ring-[#EDE9FE]'
                         : undefined
                     }
                   >
                     <CardContent className="p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[rgba(148,163,184,0.12)] pb-2.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2">
                             <Icon
-                              className="h-3.5 w-3.5 text-[#818cf8] shrink-0"
+                              className="h-3.5 w-3.5 text-[#635BDB] shrink-0"
                               aria-hidden="true"
                             />
-                            <h3 className="text-sm font-semibold text-[#f8fafc]">
+                            <h3 className="text-sm font-semibold text-[#1E293B]">
                               {topic.title}
                             </h3>
                           </div>
                           {topic.technicalTerm ? (
-                            <code className="inline-block rounded bg-[#0f172a] border border-[rgba(148,163,184,0.18)] px-1.5 py-0.5 font-mono text-[11px] text-[#94a3b8]">
+                            <code className="inline-block rounded bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[11px] text-[#475569]">
                               {topic.technicalTerm}
                             </code>
                           ) : null}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                           {isHighlighted ? (
-                            <span className="rounded-full border border-[#818cf8] bg-[rgba(129,140,248,0.18)] px-2 py-0.5 text-[10px] font-medium text-[#c7d2fe]">
+                            <span className="rounded-full border border-[#C7D2FE] bg-[#EDE9FE] px-2 py-0.5 text-[10px] font-medium text-[#5145CD]">
                               Highlighted
                             </span>
                           ) : null}
-                          <span className="rounded-full border border-[rgba(148,163,184,0.18)] bg-[#0f172a] px-2 py-0.5 text-[10px] text-[#94a3b8]">
+                          <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] text-[#64748B]">
                             {HELP_CATEGORY_LABELS[topic.category]}
                           </span>
                         </div>
@@ -405,25 +405,25 @@ export function GuidePage() {
 
                       <div className="space-y-2 text-xs leading-relaxed">
                         <div>
-                          <span className="font-semibold text-[#818cf8]">What is it? </span>
-                          <span className="text-[#e2e8f0]">{topic.whatIsIt}</span>
+                          <span className="font-semibold text-[#635BDB]">What is it? </span>
+                          <span className="text-[#1E293B]">{topic.whatIsIt}</span>
                         </div>
                         {topic.howItWorks ? (
                           <div>
-                            <span className="font-semibold text-[#38bdf8]">
+                            <span className="font-semibold text-[#0284C7]">
                               How it works:{' '}
                             </span>
-                            <span className="text-[#cbd5e1]">{topic.howItWorks}</span>
+                            <span className="text-[#475569]">{topic.howItWorks}</span>
                           </div>
                         ) : null}
                         {topic.example ? (
-                          <div className="rounded border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-2.5 py-2 text-[#cbd5e1]">
-                            <span className="font-semibold text-[#10b981]">Example: </span>
+                          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-[#334155]">
+                            <span className="font-semibold text-[#059669]">Example: </span>
                             {topic.example}
                           </div>
                         ) : null}
                         {topic.limitsOrNotes ? (
-                          <div className="rounded border border-[rgba(245,158,11,0.28)] bg-[rgba(245,158,11,0.08)] px-2.5 py-1.5 text-[11px] text-[#fde68a]">
+                          <div className="rounded-lg border border-[#FED7AA] bg-[#FFEDD5]/70 px-2.5 py-1.5 text-[11px] text-[#9A3412]">
                             {topic.limitsOrNotes}
                           </div>
                         ) : null}

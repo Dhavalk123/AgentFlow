@@ -514,7 +514,7 @@ describe('Module 14A: Authentication, Route Guards, Refresh & Isolation', () => 
     expect(loadSavedWorkflowsFromStorage(USER_B.id)).toEqual([]);
 
     // Sign out via header AccountMenu
-    fireEvent.click(screen.getByRole('button', { name: /account menu for alice engineer/i }));
+    fireEvent.click(screen.getByRole('button', { name: /alice engineer/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: /sign out/i }));
 
     await waitFor(() => {

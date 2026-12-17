@@ -100,6 +100,14 @@ import type {
   WorkflowTemplateSchema,
   WorkflowValidateResponse,
 } from '../types/api';
+import { useSearchParams as useStudioSearchParams } from 'react-router-dom';
+import {
+  clearWorkflowDraft,
+  consumePendingWorkflowTransfer,
+  loadWorkflowDraft,
+  type PendingWorkflowTransfer,
+  saveWorkflowDraft,
+} from '../lib/workflowTransferStore';
 
 type StudioTab = 'builder' | 'templates' | 'runs';
 
@@ -155,6 +163,8 @@ function createInitialWorkflow(): WorkflowDefinitionSchema {
   };
 }
 
+const INITIAL_WORKFLOW_EXECUTION_KEY = serializeWorkflowExecutionKey(createInitialWorkflow());
+
 function getPaletteIcon(type: WorkflowNodeType) {
   switch (type) {
     case 'input':
@@ -196,8 +206,15 @@ export function WorkflowStudioPage() {
     return map;
   }, [registeredTools]);
 
-  // Core Builder State
-  const initialFlow = useMemo(() => backendWorkflowToFlow(createInitialWorkflow()), []);
+  // Core Builder State (restoring user-scoped unsaved draft if present)
+  const auth = useOptionalAuth();
+  const authUserId = auth?.user?.id;
+  const initialFlow = useMemo(() => {
+    const restored = loadWorkflowDraft(authUserId);
+    return backendWorkflowToFlow(restored ?? createInitialWorkflow());
+    // Compute initial flow once on mount; cross-user transitions handled explicitly below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [meta, setMeta] = useState<WorkflowMetaDraft>(initialFlow.meta);
   const [nodes, setNodes] = useState<EditorFlowNode[]>(initialFlow.nodes);
   const [edges, setEdges] = useState<EditorFlowEdge[]>(initialFlow.edges);
@@ -216,8 +233,6 @@ export function WorkflowStudioPage() {
   const [showRawValidationErr, setShowRawValidationErr] = useState(false);
 
   // Local Presets & Modals
-  const auth = useOptionalAuth();
-  const authUserId = auth?.user?.id;
   const [savedWorkflows, setSavedWorkflows] = useState<SavedWorkflowPreset[]>(() =>
     loadSavedWorkflowsFromStorage(authUserId),
   );
@@ -237,6 +252,77 @@ export function WorkflowStudioPage() {
     tone: 'info' | 'warning' | 'success';
     text: string;
   } | null>(null);
+
+  // Content-width-aware layout mode & validation error jump focus
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const inspectorCardRef = useRef<HTMLDivElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [workspaceWidth, setWorkspaceWidth] = useState<number | null>(null);
+  const [highlightedInspectorNodeId, setHighlightedInspectorNodeId] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const updateWidth = (w: number) => {
+      if (w > 0) setWorkspaceWidth(Math.round(w));
+    };
+    updateWidth(el.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        updateWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const layoutMode: 'three-col' | 'two-row' | 'stacked' =
+    workspaceWidth === null
+      ? 'three-col'
+      : workspaceWidth >= 1060
+        ? 'three-col'
+        : workspaceWidth >= 760
+          ? 'two-row'
+          : 'stacked';
+
+  const handleFocusValidationNode = (nodeId: string) => {
+    setSelectedNodeId(nodeId);
+    setSelectedEdgeId(null);
+    setHighlightedInspectorNodeId(nodeId);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedInspectorNodeId((curr) => (curr === nodeId ? null : curr));
+    }, 2400);
+
+    window.requestAnimationFrame(() => {
+      const target = inspectorCardRef.current;
+      if (!target) return;
+      const reducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          block: 'nearest',
+        });
+      }
+      target.focus({ preventScroll: true });
+    });
+  };
 
   // Execution State
   const [runModalOpen, setRunModalOpen] = useState(false);
@@ -327,6 +413,138 @@ export function WorkflowStudioPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  const [studioSearchParams, setStudioSearchParams] = useStudioSearchParams();
+  const [pendingTransferConfirm, setPendingTransferConfirm] =
+    useState<PendingWorkflowTransfer | null>(null);
+  const [pendingKbSwitchConfirm, setPendingKbSwitchConfirm] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const handledKbParamRef = useRef<string | null>(null);
+  const handledFromParamRef = useRef<string | null>(null);
+  const prevAuthUserIdRef = useRef<string | undefined>(authUserId);
+
+  useEffect(() => {
+    const prevUserId = prevAuthUserIdRef.current;
+    if (prevUserId === authUserId) {
+      return;
+    }
+    prevAuthUserIdRef.current = authUserId;
+    if (prevUserId !== undefined) {
+      const nextDraft = loadWorkflowDraft(authUserId);
+      loadDefinitionIntoCanvas(nextDraft ?? createInitialWorkflow());
+      return;
+    }
+    if (authUserId && currentExecutionKey === INITIAL_WORKFLOW_EXECUTION_KEY) {
+      const restored = loadWorkflowDraft(authUserId);
+      if (restored) {
+        loadDefinitionIntoCanvas(restored);
+      }
+    }
+  }, [authUserId, currentExecutionKey, loadDefinitionIntoCanvas]);
+
+  useEffect(() => {
+    if (currentExecutionKey === INITIAL_WORKFLOW_EXECUTION_KEY) {
+      clearWorkflowDraft(authUserId);
+      return;
+    }
+    saveWorkflowDraft(canonicalDefinition, authUserId);
+  }, [authUserId, canonicalDefinition, currentExecutionKey]);
+
+  const requestedFromParam = studioSearchParams.get('from')?.trim() ?? '';
+  const requestedKbIdParam = studioSearchParams.get('kbId')?.trim() ?? '';
+
+  useEffect(() => {
+    if (requestedFromParam !== 'agent' && requestedFromParam !== 'team') {
+      handledFromParamRef.current = null;
+      return;
+    }
+    if (handledFromParamRef.current === requestedFromParam) {
+      return;
+    }
+    handledFromParamRef.current = requestedFromParam;
+
+    const pending = consumePendingWorkflowTransfer(authUserId);
+    const nextParams = new URLSearchParams(studioSearchParams);
+    nextParams.delete('from');
+    setStudioSearchParams(nextParams, { replace: true });
+
+    if (!pending) {
+      return;
+    }
+
+    if (currentExecutionKey !== INITIAL_WORKFLOW_EXECUTION_KEY) {
+      setPendingTransferConfirm(pending);
+      return;
+    }
+
+    loadDefinitionIntoCanvas(pending.definition, {
+      tone: 'success',
+      text: `Loaded starter workflow from ${pending.sourceLabel}. Review the steps, click Validate Workflow, then run when ready.`,
+    });
+  }, [
+    authUserId,
+    currentExecutionKey,
+    loadDefinitionIntoCanvas,
+    requestedFromParam,
+    setStudioSearchParams,
+    studioSearchParams,
+  ]);
+
+  useEffect(() => {
+    if (!requestedKbIdParam) {
+      handledKbParamRef.current = null;
+      return;
+    }
+    if (kbQuery.isLoading || kbQuery.isError) {
+      return;
+    }
+    if (handledKbParamRef.current === requestedKbIdParam) {
+      return;
+    }
+    handledKbParamRef.current = requestedKbIdParam;
+
+    const nextParams = new URLSearchParams(studioSearchParams);
+    nextParams.delete('kbId');
+    setStudioSearchParams(nextParams, { replace: true });
+
+    const matchedKb = kbQuery.knowledgeBaseMap.get(requestedKbIdParam);
+    if (!matchedKb) {
+      setStudioNotice({
+        tone: 'warning',
+        text: 'The linked Knowledge Base could not be found or is not accessible in your account.',
+      });
+      return;
+    }
+
+    const hasEditedDraft =
+      currentExecutionKey !== INITIAL_WORKFLOW_EXECUTION_KEY ||
+      (Boolean(meta.knowledgeBaseId) && meta.knowledgeBaseId !== matchedKb.id);
+
+    if (hasEditedDraft && meta.knowledgeBaseId !== matchedKb.id) {
+      setPendingKbSwitchConfirm({ id: matchedKb.id, name: matchedKb.name });
+      return;
+    }
+
+    setMeta((prev) => ({ ...prev, knowledgeBaseId: matchedKb.id }));
+    setLastBackendValidation(null);
+    validateMutation.reset();
+    setStudioNotice({
+      tone: 'success',
+      text: `Linked Knowledge Base "${matchedKb.name}" as this workflow's document scope.`,
+    });
+  }, [
+    currentExecutionKey,
+    kbQuery.isError,
+    kbQuery.isLoading,
+    kbQuery.knowledgeBaseMap,
+    meta.knowledgeBaseId,
+    requestedKbIdParam,
+    setStudioSearchParams,
+    studioSearchParams,
+    validateMutation,
+  ]);
 
   // Canvas Handlers
   const onNodesChange: OnNodesChange<EditorFlowNode> = useCallback((changes) => {
@@ -732,7 +950,7 @@ export function WorkflowStudioPage() {
       <div
         role="tablist"
         aria-label="Workflow Studio sections"
-        className="flex items-center gap-1 border-b border-[rgba(148,163,184,0.16)] overflow-x-auto"
+        className="flex items-center gap-1 border-b border-[#E2E8F0] overflow-x-auto"
       >
         {(
           [
@@ -751,8 +969,8 @@ export function WorkflowStudioPage() {
               onClick={() => setActiveTab(id)}
               className={`inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
                 active
-                  ? 'border-[#818cf8] text-[#f8fafc]'
-                  : 'border-transparent text-[#94a3b8] hover:text-[#e2e8f0]'
+                  ? 'border-[#635BDB] text-[#5145CD]'
+                  : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -768,19 +986,19 @@ export function WorkflowStudioPage() {
           {studioNotice ? (
             <div
               role="status"
-              className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
                 studioNotice.tone === 'warning'
-                  ? 'border-[rgba(245,158,11,0.34)] bg-[rgba(245,158,11,0.08)] text-[#fde68a]'
+                  ? 'border-[#FED7AA] bg-[#FFEDD5]/75 text-[#9A3412]'
                   : studioNotice.tone === 'success'
-                    ? 'border-[rgba(16,185,129,0.3)] bg-[rgba(16,185,129,0.08)] text-[#d1fae5]'
-                    : 'border-[rgba(129,140,248,0.3)] bg-[rgba(129,140,248,0.08)] text-[#e0e7ff]'
+                    ? 'border-[#A7F3D0] bg-[#D1FAE5]/70 text-[#065F46]'
+                    : 'border-[#C7D2FE] bg-[#EDE9FE]/65 text-[#312E81]'
               }`}
             >
               <span>{studioNotice.text}</span>
               <button
                 type="button"
                 onClick={() => setStudioNotice(null)}
-                className="underline text-[11px] shrink-0 cursor-pointer"
+                className="underline text-[11px] font-medium shrink-0 cursor-pointer"
               >
                 Dismiss
               </button>
@@ -793,7 +1011,7 @@ export function WorkflowStudioPage() {
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle>Workflow Definition</CardTitle>
-                  <span className="rounded border border-[rgba(148,163,184,0.2)] bg-[#0b1120] px-2 py-0.5 font-mono text-[11px] text-[#cbd5e1]">
+                  <span className="rounded-md border border-[#E2E8F0] bg-[#F0F2F8] px-2 py-0.5 font-mono text-[11px] text-[#334155]">
                     {nodes.length} / {MAX_WORKFLOW_NODES} steps · {edges.length} / {MAX_WORKFLOW_EDGES} links
                   </span>
                   {isValidationCurrent ? (
@@ -804,54 +1022,7 @@ export function WorkflowStudioPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowSavedDrawer((p) => !p)}
-                >
-                  Saved on Device ({savedWorkflows.length})
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleSaveLocally}
-                  leftIcon={<Save className="h-3.5 w-3.5" />}
-                >
-                  Save Locally
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setImportError(null);
-                    setImportModalOpen(true);
-                  }}
-                  leftIcon={<Upload className="h-3.5 w-3.5" />}
-                >
-                  Import JSON
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setExportModalOpen(true)}
-                  leftIcon={<Download className="h-3.5 w-3.5" />}
-                >
-                  Export JSON
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setResetConfirmOpen(true)}
-                  leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                >
-                  Reset
-                </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button
                   type="button"
                   variant="secondary"
@@ -879,36 +1050,103 @@ export function WorkflowStudioPage() {
             </CardHeader>
 
             <CardContent className="space-y-4">
+              {/* Starter & Device-Local Utility Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 px-3.5 py-2.5">
+                <span className="text-[11px] font-medium text-[#334155]">
+                  Starters &amp; Local Presets: Load templates or manage device-saved JSON copies.
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setActiveTab('templates')}
+                    leftIcon={<Sparkles className="h-3.5 w-3.5 text-[#635BDB]" />}
+                  >
+                    Browse Templates
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowSavedDrawer((p) => !p)}
+                  >
+                    Saved on Device ({savedWorkflows.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleSaveLocally}
+                    leftIcon={<Save className="h-3.5 w-3.5" />}
+                  >
+                    Save Locally
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setImportError(null);
+                      setImportModalOpen(true);
+                    }}
+                    leftIcon={<Upload className="h-3.5 w-3.5" />}
+                  >
+                    Import JSON
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setExportModalOpen(true)}
+                    leftIcon={<Download className="h-3.5 w-3.5" />}
+                  >
+                    Export JSON
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setResetConfirmOpen(true)}
+                    leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                  >
+                    Reset
+                  </Button>
+                </div>
+              </div>
               {/* Saved on This Device Drawer */}
               {showSavedDrawer ? (
-                <div className="rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0b1120] p-4 space-y-3">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
                   <div>
-                    <h4 className="text-xs font-semibold text-[#f8fafc]">
+                    <h4 className="text-xs font-semibold text-[#1E293B]">
                       Workflows Saved on This Device
                     </h4>
-                    <p className="text-[11px] text-[#94a3b8]">
+                    <p className="text-[11px] text-[#64748B]">
                       Stored locally in browser storage (not synced across devices; backend stores
                       execution runs rather than editable drafts).
                     </p>
                   </div>
 
                   {savedWorkflows.length === 0 ? (
-                    <p className="text-xs text-[#64748b]">No local workflow presets saved yet.</p>
+                    <p className="text-xs text-[#64748B]">No local workflow presets saved yet.</p>
                   ) : (
                     <div className="space-y-2">
                       {savedWorkflows.map((item) => (
                         <div
                           key={item.id}
-                          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0f172a] px-3 py-2 text-xs"
+                          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
                         >
                           <div className="min-w-0 flex-1">
                             {renamingPresetId === item.id ? (
                               <div className="flex items-center gap-2">
                                 <input
+                                  id={`rename-preset-${item.id}`}
+                                  name="presetName"
+                                  aria-label={`Rename saved workflow ${item.definition.name}`}
                                   type="text"
                                   value={renameDraft}
                                   onChange={(e) => setRenameDraft(e.target.value)}
-                                  className="h-7 rounded border border-[rgba(148,163,184,0.25)] bg-[#0b1120] px-2 text-xs text-[#f8fafc]"
+                                  className="h-7 rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-2 text-xs text-[#1E293B]"
                                 />
                                 <Button
                                   type="button"
@@ -929,10 +1167,10 @@ export function WorkflowStudioPage() {
                               </div>
                             ) : (
                               <>
-                                <div className="font-semibold text-[#f8fafc] truncate">
+                                <div className="font-semibold text-[#1E293B] truncate">
                                   {item.definition.name}
                                 </div>
-                                <div className="text-[11px] text-[#94a3b8]">
+                                <div className="text-[11px] text-[#64748B]">
                                   {item.definition.nodes.length} steps · Saved{' '}
                                   {formatTimestamp(item.savedAt)}
                                 </div>
@@ -971,7 +1209,7 @@ export function WorkflowStudioPage() {
                                 )
                               }
                             >
-                              <Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />
+                              <Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />
                             </Button>
                           </div>
                         </div>
@@ -989,8 +1227,9 @@ export function WorkflowStudioPage() {
                   onChange={(e) => setMeta((prev) => ({ ...prev, name: e.target.value }))}
                 />
 
-                <Input
+                <Textarea
                   label="Description (Optional)"
+                  rows={2}
                   maxLength={MAX_WORKFLOW_DESCRIPTION_LENGTH}
                   value={meta.description}
                   placeholder="Briefly explain what this workflow automates."
@@ -1029,9 +1268,9 @@ export function WorkflowStudioPage() {
               {showClientIssues && hasClientErrors ? (
                 <div
                   role="alert"
-                  className="rounded-lg border border-[rgba(244,63,94,0.34)] bg-[rgba(244,63,94,0.08)] p-3.5 text-xs text-[#fecdd3] space-y-2"
+                  className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-3.5 text-xs text-[#9F1239] space-y-2"
                 >
-                  <div className="font-semibold text-[#ffe4e6]">
+                  <div className="font-semibold text-[#881337]">
                     Workflow validation found issues to fix:
                   </div>
                   <ul className="list-disc pl-5 space-y-1">
@@ -1043,8 +1282,8 @@ export function WorkflowStudioPage() {
                         <li key={`${nId}-${err}`}>
                           <button
                             type="button"
-                            onClick={() => setSelectedNodeId(nId)}
-                            className="underline font-mono text-[#fda4af] hover:text-white mr-1 cursor-pointer"
+                            onClick={() => handleFocusValidationNode(nId)}
+                            className="underline font-mono font-semibold text-[#BE123C] hover:text-[#881337] mr-1 cursor-pointer"
                           >
                             {nId}
                           </button>
@@ -1072,7 +1311,7 @@ export function WorkflowStudioPage() {
                   <button
                     type="button"
                     onClick={() => setShowRawValidationErr((p) => !p)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                   >
                     {showRawValidationErr ? (
                       <ChevronDown className="h-3.5 w-3.5" />
@@ -1108,10 +1347,10 @@ export function WorkflowStudioPage() {
 
               {lastBackendValidation ? (
                 <div
-                  className={`rounded-lg border px-4 py-3 text-xs space-y-1 ${
+                  className={`rounded-xl border px-4 py-3 text-xs space-y-1 ${
                     isValidationOutdated
-                      ? 'border-[rgba(245,158,11,0.34)] bg-[rgba(245,158,11,0.08)] text-[#fde68a]'
-                      : 'border-[rgba(16,185,129,0.32)] bg-[rgba(16,185,129,0.08)] text-[#d1fae5]'
+                      ? 'border-[#FED7AA] bg-[#FFEDD5]/75 text-[#9A3412]'
+                      : 'border-[#A7F3D0] bg-[#D1FAE5]/70 text-[#065F46]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
@@ -1125,7 +1364,7 @@ export function WorkflowStudioPage() {
                     </span>
                   </div>
                   {lastBackendValidation.result.warnings.map((w) => (
-                    <p key={w} className="text-[11px] text-[#fcd34d]">
+                    <p key={w} className="text-[11px] font-medium text-[#9A3412]">
                       Warning: {w}
                     </p>
                   ))}
@@ -1134,18 +1373,40 @@ export function WorkflowStudioPage() {
             </CardContent>
           </Card>
 
-          {/* Main Visual Editor Workspace: Palette | Canvas | Inspector */}
-          <div className="grid gap-4 grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)_360px] items-start">
-            {/* Left: Workflow Step Palette & Accessible Step List */}
-            <Card>
+          {/* Main Visual Editor Workspace: Adapts cleanly to actual content width */}
+          <div
+            ref={workspaceRef}
+            data-layout-mode={layoutMode}
+            className={
+              layoutMode === 'three-col'
+                ? workspaceWidth === null
+                  ? 'grid gap-4 grid-cols-1 xl:grid-cols-[230px_minmax(420px,1fr)_340px] items-start'
+                  : 'grid gap-4 grid-cols-[230px_minmax(420px,1fr)_340px] items-start'
+                : layoutMode === 'two-row'
+                  ? 'grid gap-4 grid-cols-[minmax(400px,1fr)_320px] items-start'
+                  : 'grid gap-4 grid-cols-1 items-start'
+            }
+          >
+            {/* Left / Top: Workflow Step Palette & Accessible Step List */}
+            <Card className={layoutMode === 'two-row' ? 'col-span-2' : undefined}>
               <CardHeader>
-                <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#94a3b8]">
+                <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#64748B]">
                   <span>Add Workflow Step</span>
                   <InfoHelp topicId="workflowNodes" />
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="grid gap-2 grid-cols-2 lg:grid-cols-1">
+                <div
+                  className={
+                    layoutMode === 'two-row'
+                      ? 'grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+                      : workspaceWidth === null
+                        ? 'grid gap-2 grid-cols-2 sm:grid-cols-3 xl:grid-cols-1'
+                        : layoutMode === 'three-col'
+                          ? 'grid gap-2 grid-cols-1'
+                          : 'grid gap-2 grid-cols-2 sm:grid-cols-3'
+                  }
+                >
                   {(Object.keys(WORKFLOW_NODE_TYPE_META) as WorkflowNodeType[]).map((type) => {
                     const metaInfo = WORKFLOW_NODE_TYPE_META[type];
                     const Icon = getPaletteIcon(type);
@@ -1158,7 +1419,7 @@ export function WorkflowStudioPage() {
                         type="button"
                         disabled={disabled}
                         onClick={() => handleAddStep(type)}
-                        className="flex items-start gap-2.5 rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-2.5 text-left hover:border-[#818cf8] transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                        className="flex items-start gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-left hover:border-[#C7D2FE] hover:bg-[#EDE9FE]/40 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <Icon
                           className="h-4 w-4 shrink-0 mt-0.5"
@@ -1166,11 +1427,11 @@ export function WorkflowStudioPage() {
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#f8fafc] flex items-center gap-1">
+                          <div className="text-xs font-semibold text-[#1E293B] flex items-center gap-1">
                             <span>{metaInfo.label}</span>
-                            <Plus className="h-3 w-3 text-[#64748b]" />
+                            <Plus className="h-3 w-3 text-[#64748B]" />
                           </div>
-                          <div className="text-[10px] text-[#94a3b8] leading-snug">
+                          <div className="text-[10px] text-[#64748B] leading-snug">
                             {metaInfo.description}
                           </div>
                         </div>
@@ -1180,15 +1441,15 @@ export function WorkflowStudioPage() {
                 </div>
 
                 {/* Accessible Step Outline (Always usable on keyboard & mobile) */}
-                <div className="pt-2 border-t border-[rgba(148,163,184,0.14)] space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#94a3b8]">
+                <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748B]">
                     <span>Workflow Steps ({nodes.length})</span>
                     <button
                       type="button"
                       onClick={() => setShowAccessibleList((p) => !p)}
-                      className="inline-flex items-center gap-1 text-[#818cf8] lg:hidden cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                     >
-                      <ListChecks className="h-3.5 w-3.5" />
+                      <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{showAccessibleList ? 'Canvas' : 'List View'}</span>
                     </button>
                   </div>
@@ -1207,20 +1468,20 @@ export function WorkflowStudioPage() {
                             setSelectedNodeId(node.id);
                             setSelectedEdgeId(null);
                           }}
-                          className={`w-full flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[rgba(129,140,248,0.18)] border border-[rgba(129,140,248,0.45)] text-[#f8fafc]'
-                              : 'bg-[#0b1120] border border-[rgba(148,163,184,0.14)] text-[#cbd5e1] hover:border-[rgba(148,163,184,0.35)]'
+                              ? 'bg-[#EDE9FE] border border-[#C7D2FE] text-[#312E81]'
+                              : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:border-[#CBD5E1]'
                           }`}
                         >
                           <div className="min-w-0 truncate">
                             <span className="font-medium">{node.data.label}</span>{' '}
-                            <span className="font-mono text-[10px] text-[#64748b]">
+                            <span className="font-mono text-[10px] text-[#64748B]">
                               ({node.id})
                             </span>
                           </div>
                           {errCount > 0 ? (
-                            <span className="shrink-0 rounded-full bg-[#f43f5e]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#fda4af]">
+                            <span className="shrink-0 rounded-full bg-[#FFE4E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#BE123C]">
                               {errCount}
                             </span>
                           ) : null}
@@ -1237,7 +1498,7 @@ export function WorkflowStudioPage() {
               {showAccessibleList ? (
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-xs uppercase tracking-wider text-[#94a3b8]">
+                    <CardTitle className="text-xs uppercase tracking-wider text-[#64748B]">
                       Accessible Step &amp; Connection List
                     </CardTitle>
                     <Button
@@ -1253,9 +1514,9 @@ export function WorkflowStudioPage() {
                     {edges.map((edge) => (
                       <div
                         key={edge.id}
-                        className="flex items-center justify-between gap-2 rounded border border-[rgba(148,163,184,0.18)] bg-[#0b1120] px-3 py-2"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
                       >
-                        <div className="font-mono text-[11px] text-[#e2e8f0]">
+                        <div className="font-mono text-[11px] text-[#1E293B]">
                           {edge.source}{' '}
                           {edge.data?.condition ? `--[${edge.data.condition}]-->` : '-->'}{' '}
                           {edge.target}
@@ -1263,7 +1524,7 @@ export function WorkflowStudioPage() {
                         <button
                           type="button"
                           onClick={() => setEdges((eds) => eds.filter((e) => e.id !== edge.id))}
-                          className="text-[#fda4af] hover:text-white text-[11px] cursor-pointer"
+                          className="text-[#BE123C] hover:text-[#881337] font-medium text-[11px] cursor-pointer"
                         >
                           Remove
                         </button>
@@ -1290,39 +1551,50 @@ export function WorkflowStudioPage() {
               )}
             </div>
 
-            {/* Right: Selected Step Inspector */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#94a3b8]">
-                  <span>Step Settings</span>
-                  <InfoHelp topicId="workflowConnections" />
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="max-h-[600px] overflow-y-auto">
-                <WorkflowNodeInspector
-                  key={selectedNode?.id ?? 'none'}
-                  selectedNode={selectedNode}
-                  allNodes={nodes}
-                  edges={edges}
-                  predecessorIds={
-                    selectedNode
-                      ? strictPredecessorsMap.get(selectedNode.id) ?? new Set()
-                      : new Set()
-                  }
-                  workflowKnowledgeBaseId={meta.knowledgeBaseId}
-                  tools={registeredTools}
-                  nodeValidationErrors={
-                    selectedNode && showClientIssues
-                      ? clientValidation.nodeErrors[selectedNode.id] ?? []
-                      : []
-                  }
-                  onUpdateNode={handleUpdateNode}
-                  onRenameNodeId={handleRenameNodeId}
-                  onSetConnection={handleSetConnection}
-                  onDeleteNode={handleRequestDeleteNode}
-                />
-              </CardContent>
-            </Card>
+            {/* Right / Bottom: Selected Step Inspector */}
+            <div
+              ref={inspectorCardRef}
+              tabIndex={-1}
+              aria-label="Step Settings Panel"
+              className={`rounded-2xl transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB] ${
+                highlightedInspectorNodeId && selectedNode?.id === highlightedInspectorNodeId
+                  ? 'ring-2 ring-[#E11D48]'
+                  : ''
+              }`}
+            >
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#64748B]">
+                    <span>Step Settings</span>
+                    <InfoHelp topicId="workflowConnections" />
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="max-h-[600px] overflow-y-auto">
+                  <WorkflowNodeInspector
+                    key={selectedNode?.id ?? 'none'}
+                    selectedNode={selectedNode}
+                    allNodes={nodes}
+                    edges={edges}
+                    predecessorIds={
+                      selectedNode
+                        ? strictPredecessorsMap.get(selectedNode.id) ?? new Set()
+                        : new Set()
+                    }
+                    workflowKnowledgeBaseId={meta.knowledgeBaseId}
+                    tools={registeredTools}
+                    nodeValidationErrors={
+                      selectedNode && showClientIssues
+                        ? clientValidation.nodeErrors[selectedNode.id] ?? []
+                        : []
+                    }
+                    onUpdateNode={handleUpdateNode}
+                    onRenameNodeId={handleRenameNodeId}
+                    onSetConnection={handleSetConnection}
+                    onDeleteNode={handleRequestDeleteNode}
+                  />
+                </CardContent>
+              </Card>
+            </div>
           </div>
 
           {/* Synchronous Workflow Execution Result */}
@@ -1398,16 +1670,16 @@ export function WorkflowStudioPage() {
         }
       >
         {deleteImpact ? (
-          <div className="space-y-3 text-xs text-[#cbd5e1]">
+          <div className="space-y-3 text-xs text-[#475569]">
             <p>
-              Removing <code className="font-mono text-[#f8fafc]">{deleteTargetId}</code> will also
+              Removing <code className="font-mono font-semibold text-[#1E293B]">{deleteTargetId}</code> will also
               remove <strong>{deleteImpact.edgeCount}</strong> connected{' '}
               {deleteImpact.edgeCount === 1 ? 'connection' : 'connections'}.
             </p>
             {deleteImpact.references.length > 0 ? (
-              <div className="rounded-md border border-[rgba(245,158,11,0.34)] bg-[rgba(245,158,11,0.08)] p-3 text-[#fde68a] space-y-1.5">
+              <div className="rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/75 p-3 text-[#9A3412] space-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
                   <span>Downstream steps still reference this step&apos;s output:</span>
                 </div>
                 <ul className="list-disc pl-5 font-mono text-[11px] space-y-0.5">
@@ -1417,7 +1689,7 @@ export function WorkflowStudioPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-[11px] opacity-90">
+                <p className="text-[11px]">
                   References are left untouched so you can review or update affected steps explicitly.
                 </p>
               </div>
@@ -1443,6 +1715,7 @@ export function WorkflowStudioPage() {
               size="sm"
               onClick={() => {
                 setResetConfirmOpen(false);
+                clearWorkflowDraft(authUserId);
                 loadDefinitionIntoCanvas(createInitialWorkflow(), {
                   tone: 'info',
                   text: 'Reset canvas to the default starter workflow.',
@@ -1454,7 +1727,7 @@ export function WorkflowStudioPage() {
           </>
         }
       >
-        <p className="text-xs text-[#94a3b8]">
+        <p className="text-xs text-[#64748B]">
           Saved device presets and historical background runs are not affected.
         </p>
       </Modal>
@@ -1507,7 +1780,7 @@ export function WorkflowStudioPage() {
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e2e8f0]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
                 <span>Backend WorkflowDefinition JSON</span>
                 <InfoHelp topicId="jsonImportExport" />
               </span>
@@ -1521,13 +1794,104 @@ export function WorkflowStudioPage() {
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#e2e8f0]">
+              <span className="text-xs font-semibold text-[#1E293B]">
                 Portable Local Backup JSON (v1)
               </span>
               <CopyButton value={exportDocumentJson} label="Copy Local Format" />
             </div>
           </div>
         </div>
+      </Modal>
+
+      {/* Replace Draft Confirmation for Agent/Team -> Workflow Transfer */}
+      <Modal
+        open={pendingTransferConfirm !== null}
+        onClose={() => setPendingTransferConfirm(null)}
+        title="Replace Current Workflow Draft?"
+        description="You already have edits on the Workflow canvas."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setPendingTransferConfirm(null)}
+            >
+              Keep Current Draft
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                if (!pendingTransferConfirm) return;
+                loadDefinitionIntoCanvas(pendingTransferConfirm.definition, {
+                  tone: 'success',
+                  text: `Loaded starter workflow from ${pendingTransferConfirm.sourceLabel}. Review the steps, click Validate Workflow, then run when ready.`,
+                });
+                setPendingTransferConfirm(null);
+              }}
+            >
+              Replace Draft
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-[#475569] leading-relaxed">
+          Loading{' '}
+          <strong className="text-[#1E293B]">
+            {pendingTransferConfirm?.definition.name}
+          </strong>{' '}
+          from {pendingTransferConfirm?.sourceLabel} will replace your current unsaved nodes
+          and connections on the canvas. Nothing is executed automatically.
+        </p>
+      </Modal>
+
+      {/* Linked Knowledge Base Confirmation */}
+      <Modal
+        open={pendingKbSwitchConfirm !== null}
+        onClose={() => setPendingKbSwitchConfirm(null)}
+        title="Apply Linked Knowledge Base Scope?"
+        description="A Knowledge Base link was opened while another workflow configuration is present."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setPendingKbSwitchConfirm(null)}
+            >
+              Keep Current Scope
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                if (!pendingKbSwitchConfirm) return;
+                setMeta((prev) => ({
+                  ...prev,
+                  knowledgeBaseId: pendingKbSwitchConfirm.id,
+                }));
+                setLastBackendValidation(null);
+                validateMutation.reset();
+                setStudioNotice({
+                  tone: 'success',
+                  text: `Linked Knowledge Base "${pendingKbSwitchConfirm.name}" as this workflow's document scope.`,
+                });
+                setPendingKbSwitchConfirm(null);
+              }}
+            >
+              Apply Knowledge Base
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-[#475569] leading-relaxed">
+          Switch this workflow&apos;s shared document scope to{' '}
+          <strong className="text-[#1E293B]">{pendingKbSwitchConfirm?.name}</strong>? Your
+          existing workflow nodes and connections will be preserved.
+        </p>
       </Modal>
     </div>
   );

@@ -99,12 +99,12 @@ export function KnowledgeBasesPage() {
         description="Store PDF and TXT documents, manage indexed text segments, and run Smart Search or Ask Your Documents (RAG)."
         badge={
           isFetching && !isPending ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#94a3b8]">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
               <LoadingSpinner size="sm" label="Refreshing knowledge bases" />
               <span>Refreshing…</span>
             </span>
           ) : dataUpdatedAt > 0 ? (
-            <span className="text-xs text-[#64748b]">
+            <span className="text-xs text-[#64748B]">
               Updated {formatTimestamp(new Date(dataUpdatedAt).toISOString())}
             </span>
           ) : null
@@ -137,10 +137,10 @@ export function KnowledgeBasesPage() {
       {banner ? (
         <div
           role="status"
-          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-[rgba(16,185,129,0.3)] bg-[rgba(16,185,129,0.08)] px-4 py-3 text-xs text-[#d1fae5]"
+          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/70 px-4 py-3 text-xs text-[#065F46]"
         >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-[#10b981] shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 text-[#059669] shrink-0" aria-hidden="true" />
             <span>{banner.message}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -156,7 +156,7 @@ export function KnowledgeBasesPage() {
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="text-[#a7f3d0] hover:text-white cursor-pointer px-1"
+              className="text-[#047857] hover:text-[#065F46] font-medium cursor-pointer px-1"
             >
               Dismiss
             </button>
@@ -188,53 +188,53 @@ export function KnowledgeBasesPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
+              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
                 <span>Knowledge Bases</span>
                 <InfoHelp topicId="knowledgeBase" />
               </div>
-              <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
+              <div className="font-mono text-2xl font-semibold text-[#1E293B] tabular-nums">
                 {totals.totalKnowledgeBases.toLocaleString()}
               </div>
-              <p className="text-[11px] text-[#64748b]">Isolated document collections</p>
+              <p className="text-[11px] text-[#64748B]">Isolated document collections</p>
             </CardContent>
           </Card>
 
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
+              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
                 <span>Indexed Documents</span>
                 <InfoHelp topicId="documentIngestion" />
               </div>
-              <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
+              <div className="font-mono text-2xl font-semibold text-[#1E293B] tabular-nums">
                 {totals.totalDocuments.toLocaleString()}
               </div>
-              <p className="text-[11px] text-[#64748b]">PDF &amp; UTF-8 TXT files stored</p>
+              <p className="text-[11px] text-[#64748B]">PDF &amp; UTF-8 TXT files stored</p>
             </CardContent>
           </Card>
 
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs text-[#94a3b8]">
-                <span>Indexed Text Segments</span>
+              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
+                <span>Document Segments</span>
                 <InfoHelp
                   topicId="documentChunks"
-                  ariaLabel="What are indexed text segments"
+                  ariaLabel="What are document segments"
                 />
               </div>
-              <div className="font-mono text-2xl font-semibold text-[#f8fafc] tabular-nums">
+              <div className="font-mono text-2xl font-semibold text-[#1E293B] tabular-nums">
                 {totals.totalChunks.toLocaleString()}
               </div>
-              <p className="text-[11px] text-[#64748b]">Searchable vector passages</p>
+              <p className="text-[11px] text-[#64748B]">Searchable vector passages</p>
             </CardContent>
           </Card>
 
           <Card variant="elevated">
             <CardContent className="p-4 space-y-1.5">
-              <div className="text-xs text-[#94a3b8]">Latest Update</div>
-              <div className="text-sm font-medium text-[#f8fafc] pt-1">
+              <div className="text-xs text-[#64748B]">Latest Update</div>
+              <div className="text-sm font-medium text-[#1E293B] pt-1">
                 {latestUpdatedIso ? formatTimestamp(latestUpdatedIso) : '—'}
               </div>
-              <p className="text-[11px] text-[#64748b]">
+              <p className="text-[11px] text-[#64748B]">
                 {latestUpdatedIso ? 'Most recent KB activity' : 'No collections yet'}
               </p>
             </CardContent>
@@ -256,9 +256,9 @@ export function KnowledgeBasesPage() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              <span className="text-xs text-[#64748b]">
+              <span className="text-xs text-[#64748B]">
                 Showing {filteredKbs.length} of {knowledgeBases.length} loaded knowledge{' '}
-                {knowledgeBases.length === 1 ? 'base' : 'bases'} (client-side filter)
+                {knowledgeBases.length === 1 ? 'base' : 'bases'}
               </span>
             </div>
           ) : null}
@@ -305,44 +305,44 @@ export function KnowledgeBasesPage() {
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[rgba(129,140,248,0.3)] bg-[rgba(129,140,248,0.12)] text-[#818cf8]">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
                           <Database className="h-4 w-4" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <h2 className="text-sm font-semibold text-[#f8fafc] truncate">
+                          <h2 className="text-sm font-semibold text-[#1E293B] truncate">
                             {kb.name}
                           </h2>
-                          <code className="block font-mono text-[10px] text-[#64748b] truncate">
+                          <code className="block font-mono text-[10px] text-[#64748B] truncate">
                             {kb.id}
                           </code>
                         </div>
                       </div>
                     </div>
 
-                    <p className="text-xs text-[#94a3b8] line-clamp-2 min-h-[2.25rem]">
+                    <p className="text-xs text-[#64748B] line-clamp-2 min-h-[2.25rem]">
                       {kb.description || 'No description provided.'}
                     </p>
 
                     <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-2.5 py-2">
-                        <div className="text-[11px] text-[#94a3b8] flex items-center gap-1">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2">
+                        <div className="text-[11px] text-[#64748B] flex items-center gap-1">
                           <FileText className="h-3 w-3" aria-hidden="true" />
                           <span>Documents</span>
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc] tabular-nums">
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B] tabular-nums">
                           {kb.documentCount.toLocaleString()}
                         </div>
                       </div>
 
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] px-2.5 py-2">
-                        <div className="text-[11px] text-[#94a3b8]">Text Segments</div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#f8fafc] tabular-nums">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2">
+                        <div className="text-[11px] text-[#64748B]">Text Segments</div>
+                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B] tabular-nums">
                           {kb.chunkCount.toLocaleString()}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748b]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
                       <span>Created {formatTimestamp(kb.createdAt)}</span>
                       <span>Updated {formatTimestamp(kb.updatedAt)}</span>
                     </div>
@@ -357,7 +357,7 @@ export function KnowledgeBasesPage() {
                         deleteMutation.reset();
                         setDeleteTarget(kb);
                       }}
-                      leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#f43f5e]" />}
+                      leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
                     >
                       Delete
                     </Button>

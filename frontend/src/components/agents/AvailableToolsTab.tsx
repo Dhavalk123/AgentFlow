@@ -39,7 +39,9 @@ export function AvailableToolsTab() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Wrench className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
               <span>Available AI Tools</span>
               <InfoHelp topicId="availableTools" />
               {toolsQuery.data ? (
@@ -114,16 +116,16 @@ export function AvailableToolsTab() {
                     <CardContent className="p-4 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <h3 className="text-sm font-semibold text-[#f8fafc]">
+                          <h3 className="text-sm font-semibold text-[#1E293B]">
                             {presentation.friendlyName}
                           </h3>
-                          <code className="inline-block rounded bg-[#0b1120] border border-[rgba(148,163,184,0.18)] px-1.5 py-0.5 font-mono text-[11px] text-[#94a3b8]">
+                          <code className="inline-block rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[11px] text-[#475569]">
                             {tool.name}
                           </code>
                         </div>
 
                         {tool.requiresKnowledgeBase ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(129,140,248,0.35)] bg-[rgba(129,140,248,0.12)] px-2.5 py-0.5 text-[11px] font-medium text-[#c7d2fe]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EDE9FE] px-2.5 py-0.5 text-[11px] font-medium text-[#5145CD]">
                             <Database className="h-3 w-3" aria-hidden="true" />
                             <span>Requires Documents</span>
                           </span>
@@ -136,23 +138,23 @@ export function AvailableToolsTab() {
                         )}
                       </div>
 
-                      <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                      <p className="text-xs text-[#475569] leading-relaxed">
                         {tool.description}
                       </p>
 
-                      <div className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0b1120]/70 px-3 py-2 text-[11px] text-[#94a3b8]">
-                        <span className="font-medium text-[#cbd5e1]">Use case: </span>
+                      <div className="rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 px-3 py-2 text-[11px] text-[#334155]">
+                        <span className="font-semibold text-[#5145CD]">Use case: </span>
                         {presentation.exampleSummary.replace(/^Example:\s*/i, '')}
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                        <span className="text-[#94a3b8]">
+                        <span className="text-[#64748B]">
                           Parameters:{' '}
-                          <strong className="font-mono text-[#e2e8f0]">
+                          <strong className="font-mono text-[#1E293B]">
                             {params.filter((p) => p.required).length}
                           </strong>{' '}
                           required ·{' '}
-                          <strong className="font-mono text-[#e2e8f0]">
+                          <strong className="font-mono text-[#1E293B]">
                             {params.filter((p) => !p.required).length}
                           </strong>{' '}
                           optional
@@ -162,7 +164,7 @@ export function AvailableToolsTab() {
                           type="button"
                           onClick={() => toggleSchema(tool.name)}
                           aria-expanded={expanded}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
                         >
                           {expanded ? (
                             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -174,32 +176,32 @@ export function AvailableToolsTab() {
                       </div>
 
                       {expanded ? (
-                        <div className="space-y-3 pt-2 border-t border-[rgba(148,163,184,0.14)]">
+                        <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
                           {params.length > 0 ? (
                             <div className="space-y-2">
                               {params.map((p) => (
                                 <div
                                   key={p.name}
-                                  className="rounded-md border border-[rgba(148,163,184,0.14)] bg-[#0f172a] p-2.5 text-xs space-y-1"
+                                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-xs space-y-1"
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
-                                      <code className="font-mono text-[#f8fafc] font-semibold">
+                                      <code className="font-mono text-[#1E293B] font-semibold">
                                         {p.name}
                                       </code>
-                                      <span className="rounded bg-[#131c31] px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">
+                                      <span className="rounded bg-[#FFFFFF] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[10px] text-[#475569]">
                                         {p.typeLabel}
                                       </span>
                                     </div>
                                     <span
                                       className={`text-[10px] font-semibold uppercase tracking-wider ${
-                                        p.required ? 'text-[#fda4af]' : 'text-[#94a3b8]'
+                                        p.required ? 'text-[#BE123C]' : 'text-[#64748B]'
                                       }`}
                                     >
                                       {p.required ? 'Required' : 'Optional'}
                                     </span>
                                   </div>
-                                  <p className="text-[11px] text-[#cbd5e1]">
+                                  <p className="text-[11px] text-[#475569]">
                                     {p.description}
                                   </p>
                                   {p.constraints.length > 0 ? (
@@ -207,7 +209,7 @@ export function AvailableToolsTab() {
                                       {p.constraints.map((c) => (
                                         <span
                                           key={c}
-                                          className="rounded border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]"
+                                          className="rounded border border-[#E2E8F0] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] text-[#475569]"
                                         >
                                           {c}
                                         </span>

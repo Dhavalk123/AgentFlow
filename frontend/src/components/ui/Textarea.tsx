@@ -30,7 +30,7 @@ export function Textarea({
     <div className="flex flex-col gap-1.5">
       {label ? (
         <div className="flex items-center gap-1.5">
-          <label htmlFor={textareaId} className="text-xs font-medium text-[#cbd5e1]">
+          <label htmlFor={textareaId} className="text-xs font-medium text-[#334155]">
             {label}
           </label>
           {helpTopicId ? <InfoHelp topicId={helpTopicId} /> : null}
@@ -43,10 +43,10 @@ export function Textarea({
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={descriptionId}
         className={cn(
-          'w-full rounded-md bg-[#0f172a] border px-3 py-2 text-sm text-[#e2e8f0] placeholder:text-[#64748b] transition-colors duration-150 focus:outline-none focus:border-[#818cf8] disabled:opacity-50 disabled:cursor-not-allowed',
+          'w-full rounded-lg bg-[#FFFFFF] border px-3 py-2 text-sm text-[#1E293B] placeholder:text-[#94A3B8] motion-safe:transition-all duration-150 focus:outline-none focus:border-[#635BDB] focus:ring-2 focus:ring-[#635BDB]/18 disabled:opacity-50 disabled:cursor-not-allowed',
           error
-            ? 'border-[rgba(244,63,94,0.6)]'
-            : 'border-[rgba(148,163,184,0.22)] hover:border-[rgba(148,163,184,0.34)]',
+            ? 'border-[#FDA4AF] focus:border-[#E11D48] focus:ring-[#E11D48]/18'
+            : 'border-[#CBD5E1] hover:border-[#94A3B8]',
           monospace ? 'font-mono text-xs leading-relaxed' : undefined,
           className,
         )}
@@ -54,11 +54,11 @@ export function Textarea({
       />
 
       {error ? (
-        <p id={descriptionId} className="text-xs text-[#fda4af]">
+        <p id={descriptionId} className="text-xs text-[#BE123C]">
           {error}
         </p>
       ) : hint ? (
-        <p id={descriptionId} className="text-xs text-[#94a3b8]">
+        <p id={descriptionId} className="text-xs text-[#64748B]">
           {hint}
         </p>
       ) : null}

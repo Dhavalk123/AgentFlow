@@ -24,19 +24,19 @@ export function JsonViewer({
   return (
     <div
       className={cn(
-        'rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] overflow-hidden',
+        'rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden',
         className,
       )}
     >
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[rgba(148,163,184,0.12)] bg-[#0f172a]">
-        <span className="text-xs font-medium text-[#94a3b8] font-mono">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#E2E8F0] bg-[#F0F2F8]">
+        <span className="text-xs font-medium text-[#475569] font-mono">
           {title ?? 'JSON Payload'}
         </span>
         <CopyButton value={formatted} label="Copy JSON" />
       </div>
       <pre
         className={cn(
-          'p-3 text-xs font-mono text-[#cbd5e1] overflow-auto leading-relaxed',
+          'p-3 text-xs font-mono text-[#1E293B] overflow-auto leading-relaxed',
           maxHeightClassName,
         )}
       >

@@ -7,6 +7,7 @@ import {
   DEFAULT_CHUNK_OVERLAP,
   DEFAULT_CHUNK_SIZE,
   formatSimilarityScore,
+  getValidMaxOverlap,
   MAX_CHUNK_SIZE,
 } from '../../lib/knowledgeBaseUtils';
 import {
@@ -179,22 +180,22 @@ export function RetrievalUtility({
               }}
             />
 
-            <div className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0f172a]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
               <button
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((p) => !p)}
-                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#cbd5e1] hover:text-white cursor-pointer"
+                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#818cf8]" />
+                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" />
                   <span>Chunking &amp; Relevance Filtering Settings</span>
                 </span>
-                <span className="text-[11px] text-[#64748b]">{showAdvanced ? 'Hide' : 'Show'}</span>
+                <span className="text-[11px] text-[#64748B]">{showAdvanced ? 'Hide' : 'Show'}</span>
               </button>
 
               {showAdvanced ? (
-                <div className="border-t border-[rgba(148,163,184,0.12)] p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="border-t border-[#E2E8F0] p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <Input
                     type="number"
                     min={1}
@@ -232,6 +233,7 @@ export function RetrievalUtility({
                   <Input
                     type="number"
                     min={0}
+                    max={getValidMaxOverlap(chunkSizeInput)}
                     step={1}
                     label="Segment Overlap"
                     helpTopicId="chunkOverlap"
@@ -291,8 +293,8 @@ export function RetrievalUtility({
             ]}
           />
 
-          <div className="flex items-start gap-2 rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2 text-[11px] text-[#94a3b8]">
-            <Info className="h-3.5 w-3.5 text-[#818cf8] shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569]">
+            <Info className="h-3.5 w-3.5 text-[#635BDB] shrink-0 mt-0.5" />
             <span>
               Similarity score reflects cosine embedding proximity [-1, 1], not probability of
               factual correctness.
@@ -312,12 +314,12 @@ export function RetrievalUtility({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3.5 space-y-2 text-xs"
+                    className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 text-xs shadow-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusIndicator status="accent" label={`Rank #${idx + 1}`} showDot={false} />
-                        <span className="font-mono text-[11px] text-[#cbd5e1]">
+                        <span className="font-mono text-[11px] text-[#64748B]">
                           Chunk #{item.id} · Range [{item.startIndex}..{item.endIndex}) ·{' '}
                           {item.characterCount} chars
                         </span>
@@ -331,7 +333,7 @@ export function RetrievalUtility({
                         <CopyButton value={item.text} label="Copy" />
                       </div>
                     </div>
-                    <p className="text-sm text-[#e2e8f0] leading-relaxed">{item.text}</p>
+                    <p className="text-sm text-[#334155] leading-relaxed">{item.text}</p>
                   </div>
                 );
               })}

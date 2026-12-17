@@ -220,9 +220,9 @@ export function EmbeddingsUtility() {
             ]}
           />
 
-          <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3.5 space-y-2.5 text-xs">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#e2e8f0]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E293B]">
                 <span>
                   {showFullVector
                     ? `Complete Vector (${snapshot.response.embedding.length.toLocaleString()} values)`
@@ -234,7 +234,7 @@ export function EmbeddingsUtility() {
                 type="button"
                 onClick={() => setShowFullVector((p) => !p)}
                 aria-expanded={showFullVector}
-                className="inline-flex items-center gap-1 text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                className="inline-flex items-center gap-1 font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
               >
                 {showFullVector ? (
                   <ChevronDown className="h-3.5 w-3.5" />
@@ -245,7 +245,7 @@ export function EmbeddingsUtility() {
               </button>
             </div>
 
-            <pre className="overflow-x-auto max-h-64 font-mono text-[11px] text-[#cbd5e1] leading-relaxed">
+            <pre className="overflow-x-auto max-h-64 font-mono text-[11px] text-[#334155] leading-relaxed">
               {showFullVector
                 ? JSON.stringify(snapshot.response.embedding, null, 2)
                 : `[${snapshot.response.embedding
@@ -254,7 +254,7 @@ export function EmbeddingsUtility() {
                     .join(', ')}, …]`}
             </pre>
 
-            <p className="text-[11px] text-[#64748b]">
+            <p className="text-[11px] text-[#64748B]">
               Note: Derived vector summary metrics reflect numerical coordinate distributions only;
               individual embedding coordinates do not map directly to isolated human concepts.
             </p>

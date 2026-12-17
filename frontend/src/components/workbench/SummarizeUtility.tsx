@@ -39,8 +39,10 @@ import {
 
 export function SummarizeUtility({
   incomingText,
+  onTransferToExtract,
 }: {
   incomingText: { id: number; text: string } | null;
+  onTransferToExtract?: (text: string) => void;
 }) {
   const mutation = useSummarizeText();
   const abortRef = useRef<AbortController | null>(null);
@@ -220,7 +222,21 @@ export function SummarizeUtility({
           title="Generated Summary"
           subtitle="Deterministic word-count telemetry alongside generated text"
           trackedInHistory
-          actions={<CopyButton value={snapshot.response.summary} label="Copy Summary" />}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton value={snapshot.response.summary} label="Copy Summary" />
+              {onTransferToExtract ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onTransferToExtract(snapshot.response.summary)}
+                >
+                  Extract Info from Summary
+                </Button>
+              ) : null}
+            </div>
+          }
         >
           <WorkbenchMetricsGrid
             durationMs={snapshot.durationMs}
@@ -250,7 +266,7 @@ export function SummarizeUtility({
             ]}
           />
 
-          <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-4">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <SafeFormattedText text={snapshot.response.summary} />
           </div>
 

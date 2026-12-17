@@ -246,4 +246,91 @@ describe('Module 14B.1: Help Registry, InfoHelp, GuidePage & Friendly Errors', (
     const timeoutInfo = describeFriendlyBackendError(cases[3].err, 'Workflow Execution');
     expect(timeoutInfo.friendlyMessage).toMatch(/check Activity History before retrying/i);
   });
+
+  it('InfoHelp renders hover/focus tooltip via portal outside overflow-hidden KPI cards, flips near top boundary, updates on scroll/resize, and dismisses cleanly', () => {
+    const origInnerWidth = window.innerWidth;
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 720 });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <div data-testid="clipped-kpi-card" className="relative overflow-hidden">
+          <span>Total Activity</span>
+          <InfoHelp topicId="totalExecutions" />
+        </div>
+      </MemoryRouter>,
+    );
+
+    const card = screen.getByTestId('clipped-kpi-card');
+    const trigger = screen.getByRole('button', {
+      name: /learn more about total activity/i,
+    });
+
+    let currentRect: DOMRect = {
+      x: 240,
+      y: 28,
+      left: 240,
+      right: 256,
+      top: 28,
+      bottom: 44,
+      width: 16,
+      height: 16,
+      toJSON: () => ({}),
+    };
+    vi.spyOn(trigger, 'getBoundingClientRect').mockImplementation(() => currentRect);
+
+    // Near top of viewport inside an overflow-hidden card: must portal into document.body and flip below
+    fireEvent.mouseEnter(trigger.parentElement!);
+    const tooltip = screen.getByRole('tooltip');
+    expect(card.contains(tooltip)).toBe(false);
+    expect(document.body.contains(tooltip)).toBe(true);
+    expect(tooltip).toHaveAttribute('data-placement', 'bottom');
+    expect(parseFloat(tooltip.style.top)).toBe(52);
+    expect(parseFloat(tooltip.style.left)).toBeGreaterThanOrEqual(12);
+
+    // After scrolling trigger down so space above is available, placement updates cleanly to top
+    currentRect = {
+      ...currentRect,
+      y: 300,
+      top: 300,
+      bottom: 316,
+    };
+    fireEvent(window, new Event('scroll'));
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-placement', 'top');
+    expect(parseFloat(screen.getByRole('tooltip').style.top)).toBe(204);
+
+    // Near right edge after resize/sidebar layout shift: clamps left within viewport
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 480 });
+    currentRect = {
+      ...currentRect,
+      x: 455,
+      left: 455,
+      right: 471,
+    };
+    fireEvent(window, new Event('resize'));
+    expect(parseFloat(screen.getByRole('tooltip').style.left)).toBeLessThanOrEqual(480 - 256 - 12);
+
+    // Escape closes focus/hover preview tooltip without needing click
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    // Keyboard focus re-opens tooltip; scrolling trigger completely out of viewport prevents stale tooltip
+    fireEvent.focus(trigger);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    currentRect = {
+      ...currentRect,
+      y: -40,
+      top: -40,
+      bottom: -24,
+    };
+    fireEvent(window, new Event('scroll'));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    unmount();
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
+  });
 });

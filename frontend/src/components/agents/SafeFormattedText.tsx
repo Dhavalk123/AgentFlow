@@ -23,7 +23,7 @@ function renderInlineTokens(
       const key = `${keyPrefix}-${idx}`;
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         return (
-          <strong key={key} className="font-semibold text-[#f8fafc]">
+          <strong key={key} className="font-semibold text-[#1E293B]">
             {part.slice(2, -2)}
           </strong>
         );
@@ -32,7 +32,7 @@ function renderInlineTokens(
         return (
           <code
             key={key}
-            className="rounded bg-[#131c31] border border-[rgba(148,163,184,0.18)] px-1 py-0.5 font-mono text-[12px] text-[#cbd5e1]"
+            className="rounded bg-[#F0F2F8] border border-[#E2E8F0] px-1 py-0.5 font-mono text-[12px] text-[#334155]"
           >
             {part.slice(1, -1)}
           </code>
@@ -46,7 +46,7 @@ function renderInlineTokens(
               key={key}
               type="button"
               onClick={() => onCitationClick?.(normalized)}
-              className="mx-0.5 inline-flex items-center rounded border border-[rgba(129,140,248,0.4)] bg-[rgba(129,140,248,0.16)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#c7d2fe] hover:bg-[rgba(129,140,248,0.28)] cursor-pointer align-baseline"
+              className="mx-0.5 inline-flex items-center rounded border border-[#C7D2FE] bg-[#EDE9FE] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#5145CD] hover:bg-[#DDD6FE] cursor-pointer align-baseline"
             >
               {normalized}
             </button>
@@ -84,7 +84,7 @@ export function SafeFormattedText({
       blocks.push(
         <ol
           key={`ol-${keySuffix}`}
-          className="list-decimal pl-5 space-y-1.5 text-sm text-[#e2e8f0]"
+          className="list-decimal pl-5 space-y-1.5 text-sm text-[#1E293B]"
         >
           {items.map((item) => (
             <li key={`li-${item.lineIdx}`} className="leading-relaxed">
@@ -97,7 +97,7 @@ export function SafeFormattedText({
       blocks.push(
         <ul
           key={`ul-${keySuffix}`}
-          className="list-disc pl-5 space-y-1.5 text-sm text-[#e2e8f0]"
+          className="list-disc pl-5 space-y-1.5 text-sm text-[#1E293B]"
         >
           {items.map((item) => (
             <li key={`li-${item.lineIdx}`} className="leading-relaxed">
@@ -126,8 +126,8 @@ export function SafeFormattedText({
           key={`h-${idx}`}
           className={
             level <= 2
-              ? 'text-sm font-semibold text-[#f8fafc] pt-1'
-              : 'text-xs font-semibold uppercase tracking-wider text-[#cbd5e1] pt-1'
+              ? 'text-sm font-semibold text-[#1E293B] pt-1'
+              : 'text-xs font-semibold uppercase tracking-wider text-[#475569] pt-1'
           }
         >
           {renderInlineTokens(headingText, validReferences, onCitationClick, `h-${idx}`)}
@@ -158,7 +158,7 @@ export function SafeFormattedText({
 
     flushList(idx);
     blocks.push(
-      <p key={`p-${idx}`} className="text-sm text-[#e2e8f0] leading-relaxed break-words">
+      <p key={`p-${idx}`} className="text-sm text-[#1E293B] leading-relaxed break-words">
         {renderInlineTokens(trimmed, validReferences, onCitationClick, `p-${idx}`)}
       </p>,
     );

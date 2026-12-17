@@ -77,7 +77,7 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
     items: [
       {
         id: 'executions',
-        label: 'Executions',
+        label: 'Activity History',
         path: '/executions',
         icon: Activity,
         description: 'Unified cross-module execution history, filters, and trace inspection.',
@@ -103,23 +103,21 @@ export interface ResolvedRouteMeta {
 
 export function resolveRouteMeta(pathname: string): ResolvedRouteMeta {
   if (pathname.startsWith('/workflows/runs/')) {
-    const runId = pathname.slice('/workflows/runs/'.length);
     return {
       groupLabel: 'Build & Orchestrate',
       parentLabel: 'Workflow Studio',
       parentPath: '/workflows',
-      title: runId ? `Run ${runId}` : 'Workflow Run Monitor',
+      title: 'Workflow Run Monitor',
       subtitle: 'Persistent workflow execution status and per-node step trace.',
     };
   }
 
   if (pathname.startsWith('/knowledge-bases/')) {
-    const kbId = pathname.slice('/knowledge-bases/'.length);
     return {
       groupLabel: 'Data & Grounding',
       parentLabel: 'Knowledge Bases',
       parentPath: '/knowledge-bases',
-      title: kbId ? `KB ${kbId.slice(0, 8)}…` : 'Knowledge Base Detail',
+      title: 'Knowledge Base Details',
       subtitle: 'Document ingestion, smart search, and grounded Q&A workspace.',
     };
   }

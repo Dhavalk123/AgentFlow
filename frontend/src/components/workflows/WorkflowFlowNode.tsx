@@ -73,27 +73,27 @@ const RUNTIME_BADGE_MAP: Record<
 > = {
   running: {
     label: 'Running',
-    className: 'bg-[rgba(56,189,248,0.16)] text-[#7dd3fc] border-[rgba(56,189,248,0.4)]',
+    className: 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]',
   },
   completed: {
     label: 'Completed',
-    className: 'bg-[rgba(16,185,129,0.16)] text-[#6ee7b7] border-[rgba(16,185,129,0.4)]',
+    className: 'bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]',
   },
   failed: {
     label: 'Failed',
-    className: 'bg-[rgba(244,63,94,0.16)] text-[#fda4af] border-[rgba(244,63,94,0.4)]',
+    className: 'bg-[#FFE4E6] text-[#BE123C] border-[#FECDD3]',
   },
   timed_out: {
     label: 'Timed Out',
-    className: 'bg-[rgba(245,158,11,0.16)] text-[#fcd34d] border-[rgba(245,158,11,0.4)]',
+    className: 'bg-[#FFEDD5] text-[#9A3412] border-[#FED7AA]',
   },
   cancelled: {
     label: 'Cancelled',
-    className: 'bg-[rgba(148,163,184,0.16)] text-[#cbd5e1] border-[rgba(148,163,184,0.4)]',
+    className: 'bg-[#F0F2F8] text-[#475569] border-[#E2E8F0]',
   },
   unexecuted: {
     label: 'Not Run',
-    className: 'bg-[rgba(148,163,184,0.1)] text-[#94a3b8] border-[rgba(148,163,184,0.25)]',
+    className: 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]',
   },
 };
 
@@ -109,17 +109,17 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
 
   return (
     <div
-      className={`relative w-[240px] rounded-xl border bg-[#0f172a] shadow-lg transition-all ${
+      className={`relative w-[240px] rounded-2xl border bg-[#FFFFFF] shadow-[0_6px_18px_-6px_rgba(15,23,42,0.12)] transition-all ${
         errorCount > 0
-          ? 'border-[#f43f5e] ring-1 ring-[#f43f5e]/40'
+          ? 'border-[#E11D48] ring-2 ring-[#FFE4E6]'
           : selected
-            ? 'border-[#818cf8] ring-2 ring-[#818cf8]/35'
-            : 'border-[rgba(148,163,184,0.28)] hover:border-[rgba(148,163,184,0.48)]'
+            ? 'border-[#635BDB] ring-2 ring-[#EDE9FE]'
+            : 'border-[#CBD5E1] hover:border-[#94A3B8]'
       }`}
     >
       {/* Top Color Accent Strip */}
       <div
-        className="h-1 w-full rounded-t-xl"
+        className="h-1.5 w-full rounded-t-2xl"
         style={{ backgroundColor: meta.accentColor }}
       />
 
@@ -130,7 +130,7 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
           type="target"
           position={Position.Left}
           aria-label={`Connect into ${data.label}`}
-          className="!h-3 !w-3 !border-2 !border-[#0b1120] !bg-[#94a3b8]"
+          className="!h-3 !w-3 !border-2 !border-[#FFFFFF] !bg-[#64748B]"
         />
       ) : null}
 
@@ -140,18 +140,18 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
             <span
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
               style={{
-                borderColor: `${meta.accentColor}55`,
-                backgroundColor: `${meta.accentColor}1a`,
+                borderColor: `${meta.accentColor}40`,
+                backgroundColor: `${meta.accentColor}16`,
                 color: meta.accentColor,
               }}
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="truncate text-xs font-semibold text-[#f8fafc]">
+              <div className="truncate text-xs font-semibold text-[#1E293B]">
                 {data.label || meta.label}
               </div>
-              <div className="truncate font-mono text-[10px] text-[#94a3b8]">
+              <div className="truncate font-mono text-[10px] text-[#64748B]">
                 {data.nodeId}
               </div>
             </div>
@@ -164,13 +164,13 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
           </span>
         </div>
 
-        <p className="truncate text-[11px] text-[#cbd5e1]" title={summary}>
+        <p className="truncate text-[11px] text-[#475569]" title={summary}>
           {summary}
         </p>
 
         {data.retry && data.retry.maxRetries > 0 ? (
-          <div className="text-[10px] text-[#94a3b8]">
-            Retries: <span className="font-mono text-[#e2e8f0]">{data.retry.maxRetries}</span>
+          <div className="text-[10px] text-[#64748B]">
+            Retries: <span className="font-mono text-[#1E293B]">{data.retry.maxRetries}</span>
           </div>
         ) : null}
 
@@ -182,7 +182,7 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
               {runtimeInfo.label}
             </span>
             {data.selectedBranch ? (
-              <span className="rounded bg-[#131c31] border border-[rgba(148,163,184,0.25)] px-1.5 py-0.5 text-[10px] font-mono text-[#e2e8f0]">
+              <span className="rounded bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 text-[10px] font-mono text-[#334155]">
                 branch: {data.selectedBranch}
               </span>
             ) : null}
@@ -191,10 +191,10 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
 
         {errorCount > 0 ? (
           <div
-            className="flex items-center gap-1 text-[10px] font-medium text-[#fda4af]"
+            className="flex items-center gap-1 text-[10px] font-medium text-[#BE123C]"
             title={data.validationErrors?.join(' • ')}
           >
-            <AlertCircle className="h-3 w-3 shrink-0 text-[#f43f5e]" aria-hidden="true" />
+            <AlertCircle className="h-3 w-3 shrink-0 text-[#E11D48]" aria-hidden="true" />
             <span>
               {errorCount} validation {errorCount === 1 ? 'issue' : 'issues'}
             </span>
@@ -205,7 +205,7 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
       {/* Outgoing Handles */}
       {data.nodeType === 'condition' ? (
         <>
-          <div className="flex items-center justify-end pr-3 pb-1 text-[10px] font-semibold text-[#6ee7b7]">
+          <div className="flex items-center justify-end pr-3 pb-1 text-[10px] font-semibold text-[#065F46]">
             True
           </div>
           <Handle
@@ -214,9 +214,9 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
             position={Position.Right}
             style={{ top: '36%' }}
             aria-label={`True branch from ${data.label}`}
-            className="!h-3 !w-3 !border-2 !border-[#0b1120] !bg-[#10b981]"
+            className="!h-3 !w-3 !border-2 !border-[#FFFFFF] !bg-[#059669]"
           />
-          <div className="flex items-center justify-end pr-3 pb-2 text-[10px] font-semibold text-[#fcd34d]">
+          <div className="flex items-center justify-end pr-3 pb-2 text-[10px] font-semibold text-[#9A3412]">
             False
           </div>
           <Handle
@@ -225,7 +225,7 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
             position={Position.Right}
             style={{ top: '76%' }}
             aria-label={`False branch from ${data.label}`}
-            className="!h-3 !w-3 !border-2 !border-[#0b1120] !bg-[#f59e0b]"
+            className="!h-3 !w-3 !border-2 !border-[#FFFFFF] !bg-[#D97706]"
           />
         </>
       ) : data.nodeType !== 'output' ? (
@@ -234,7 +234,7 @@ export const WorkflowFlowNode = memo(function WorkflowFlowNode({
           type="source"
           position={Position.Right}
           aria-label={`Connect out from ${data.label}`}
-          className="!h-3 !w-3 !border-2 !border-[#0b1120] !bg-[#818cf8]"
+          className="!h-3 !w-3 !border-2 !border-[#FFFFFF] !bg-[#635BDB]"
         />
       ) : null}
     </div>

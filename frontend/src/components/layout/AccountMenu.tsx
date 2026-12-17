@@ -65,32 +65,35 @@ export function AccountMenu() {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Account menu for ${user.name}`}
+        aria-label={user.name}
         className={cn(
-          'inline-flex items-center gap-2 rounded-full border border-[rgba(148,163,184,0.2)] bg-[#131c31] pl-1.5 pr-2.5 py-1 text-xs text-[#e2e8f0] transition-colors hover:border-[rgba(148,163,184,0.36)] cursor-pointer',
+          'inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] pl-1.5 pr-2.5 py-1 text-xs text-[#1E293B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] motion-safe:transition-colors hover:border-[#CBD5E1] cursor-pointer',
         )}
       >
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[rgba(129,140,248,0.22)] text-[10px] font-semibold text-[#c7d2fe]">
+        <span
+          aria-hidden="true"
+          className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#EDE9FE] text-[10px] font-semibold text-[#5145CD]"
+        >
           {initials}
         </span>
-        <span className="hidden sm:inline max-w-[130px] truncate font-medium">
+        <span className="hidden sm:inline max-w-[130px] truncate font-medium text-[#1E293B]">
           {user.name}
         </span>
-        <ChevronDown className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
+        <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
       </button>
 
       {open ? (
         <div
           role="menu"
           aria-label="Signed-in user options"
-          className="absolute right-0 mt-2 w-64 rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#0f172a] shadow-2xl p-2 z-50"
+          className="absolute right-0 mt-2 w-64 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-[0_18px_40px_-12px_rgba(15,23,42,0.18)] p-2 z-50"
         >
-          <div className="px-2.5 py-2 border-b border-[rgba(148,163,184,0.14)] space-y-0.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f8fafc] truncate">
-              <User className="h-3.5 w-3.5 text-[#818cf8] shrink-0" aria-hidden="true" />
+          <div className="px-2.5 py-2 border-b border-[#E2E8F0] space-y-0.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B] truncate">
+              <User className="h-3.5 w-3.5 text-[#635BDB] shrink-0" aria-hidden="true" />
               <span className="truncate">{user.name}</span>
             </div>
-            <div className="text-[11px] text-[#94a3b8] truncate pl-5">{user.email}</div>
+            <div className="text-[11px] text-[#64748B] truncate pl-5">{user.email}</div>
           </div>
 
           <div className="pt-1.5">
@@ -99,7 +102,7 @@ export function AccountMenu() {
               role="menuitem"
               disabled={signingOut}
               onClick={handleSignOut}
-              className="w-full flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-[#fda4af] hover:bg-[rgba(244,63,94,0.12)] transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#BE123C] hover:bg-[#FFE4E6] transition-colors cursor-pointer disabled:opacity-50"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>

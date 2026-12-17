@@ -186,19 +186,19 @@ export function WorkflowExecutionModal({
     >
       <div className="space-y-4">
         {/* Submitted Definition Summary */}
-        <div className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3 text-xs space-y-1.5">
+        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-[#f8fafc]">{definition.name || 'Untitled'}</span>
-            <span className="font-mono text-[11px] text-[#94a3b8]">
+            <span className="font-semibold text-[#1E293B]">{definition.name || 'Untitled'}</span>
+            <span className="font-mono text-[11px] text-[#64748B]">
               {definition.nodes.length} steps · {definition.edges.length} links
             </span>
           </div>
-          <div className="text-[11px] text-[#94a3b8]">
+          <div className="text-[11px] text-[#64748B]">
             Knowledge Base:{' '}
-            <span className="text-[#cbd5e1]">{kbName ?? 'None (general tools only)'}</span>
+            <span className="text-[#334155] font-medium">{kbName ?? 'None (general tools only)'}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#10b981]" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
             <span>
               Fixed server safety bounds: max {MAX_WORKFLOW_DURATION_SECONDS}s runtime · max{' '}
               {MAX_EXECUTED_NODES} executed steps · max{' '}
@@ -211,7 +211,7 @@ export function WorkflowExecutionModal({
         {/* Execution Mode Selection */}
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
-            <label className="text-xs font-semibold text-[#e2e8f0]">Execution Mode</label>
+            <label className="text-xs font-semibold text-[#1E293B]">Execution Mode</label>
             <InfoHelp topicId="backgroundExecution" />
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
@@ -219,19 +219,19 @@ export function WorkflowExecutionModal({
               type="button"
               disabled={busy}
               onClick={() => setMode('background')}
-              className={`rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+              className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
                 mode === 'background'
-                  ? 'border-[#818cf8] bg-[rgba(129,140,248,0.14)] text-[#f8fafc]'
-                  : 'border-[rgba(148,163,184,0.2)] bg-[#0b1120] text-[#cbd5e1]'
+                  ? 'border-[#635BDB] bg-[#EEF2FF] text-[#1E293B] shadow-xs'
+                  : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]'
               }`}
             >
-              <div className="flex items-center justify-between gap-2 font-semibold">
+              <div className="flex items-center justify-between gap-2 font-semibold text-[#1E293B]">
                 <span>Run in background</span>
-                <span className="rounded bg-[rgba(16,185,129,0.16)] px-1.5 py-0.5 text-[10px] text-[#6ee7b7]">
+                <span className="rounded bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.5 text-[10px] font-medium text-[#047857]">
                   Recommended
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-[#94a3b8]">
+              <p className="mt-1 text-[11px] text-[#64748B]">
                 Saves a persistent run ID immediately (HTTP 202) so you can leave and monitor
                 step progress live.
               </p>
@@ -241,14 +241,14 @@ export function WorkflowExecutionModal({
               type="button"
               disabled={busy}
               onClick={() => setMode('sync')}
-              className={`rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+              className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
                 mode === 'sync'
-                  ? 'border-[#818cf8] bg-[rgba(129,140,248,0.14)] text-[#f8fafc]'
-                  : 'border-[rgba(148,163,184,0.2)] bg-[#0b1120] text-[#cbd5e1]'
+                  ? 'border-[#635BDB] bg-[#EEF2FF] text-[#1E293B] shadow-xs'
+                  : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]'
               }`}
             >
-              <div className="font-semibold">Run and wait for result</div>
-              <p className="mt-1 text-[11px] text-[#94a3b8]">
+              <div className="font-semibold text-[#1E293B]">Run and wait for result</div>
+              <p className="mt-1 text-[11px] text-[#64748B]">
                 Keeps the browser request open until completion (up to{' '}
                 {MAX_WORKFLOW_DURATION_SECONDS}s) and shows inline traces.
               </p>
@@ -259,7 +259,7 @@ export function WorkflowExecutionModal({
         {/* Workflow Inputs */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#e2e8f0]">Workflow Inputs</span>
+            <span className="text-xs font-semibold text-[#1E293B]">Workflow Inputs</span>
             <button
               type="button"
               onClick={() => {
@@ -281,7 +281,7 @@ export function WorkflowExecutionModal({
                 }
                 setJsonInputMode((prev) => !prev);
               }}
-              className="text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+              className="text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
             >
               {jsonInputMode ? 'Switch to Form Fields' : 'Switch to Advanced JSON'}
             </button>
@@ -289,8 +289,8 @@ export function WorkflowExecutionModal({
 
           {matchingDemo && matchingDemo.sampleInputs.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 text-[#94a3b8]">
-                <Sparkles className="h-3 w-3 text-[#f59e0b]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 text-[#64748B]">
+                <Sparkles className="h-3 w-3 text-[#D97706]" aria-hidden="true" />
                 <span>Sample Inputs:</span>
               </span>
               {matchingDemo.sampleInputs.map((sample) => (
@@ -299,7 +299,7 @@ export function WorkflowExecutionModal({
                   type="button"
                   disabled={busy}
                   onClick={() => applySampleInputs(sample.inputs)}
-                  className="rounded border border-[rgba(148,163,184,0.22)] bg-[#0f172a] px-2 py-1 text-[#cbd5e1] hover:border-[#818cf8] hover:text-white cursor-pointer"
+                  className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-[#334155] hover:border-[#635BDB] hover:bg-[#EEF2FF] hover:text-[#4338CA] cursor-pointer"
                   title={sample.description}
                 >
                   {sample.label}
@@ -335,7 +335,7 @@ export function WorkflowExecutionModal({
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-[11px] text-[#94a3b8]">
+              <p className="text-[11px] text-[#64748B]">
                 No required fields are declared on the Start Input step. You can still pass optional
                 key-value data or run directly.
               </p>
@@ -353,7 +353,7 @@ export function WorkflowExecutionModal({
           {clientErrors.length > 0 ? (
             <div
               role="alert"
-              className="rounded-md border border-[rgba(244,63,94,0.35)] bg-[rgba(244,63,94,0.08)] p-2.5 text-xs text-[#fecdd3] space-y-1"
+              className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] p-2.5 text-xs text-[#9F1239] space-y-1"
             >
               {clientErrors.map((err) => (
                 <div key={err}>{err}</div>
@@ -365,7 +365,7 @@ export function WorkflowExecutionModal({
             isUncertainExecutionError(activeError) ? (
               <div
                 role="alert"
-                className="rounded-md border border-[rgba(245,158,11,0.35)] bg-[rgba(245,158,11,0.08)] p-3 text-xs text-[#fde68a]"
+                className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]"
               >
                 Connection was interrupted before the server confirmed submission. Do not blindly
                 resubmit — inspect{' '}
@@ -465,15 +465,15 @@ export function WorkflowSyncResultPanel({
         {isPending ? (
           <div
             role="status"
-            className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-[rgba(56,189,248,0.3)] bg-[rgba(56,189,248,0.08)] p-4 text-xs"
+            className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-4 text-xs"
           >
             <div className="flex items-start gap-3">
               <LoadingSpinner size="sm" label="Running workflow" className="mt-0.5 shrink-0" />
               <div className="space-y-1">
-                <div className="font-semibold text-[#e0f2fe]">
+                <div className="font-semibold text-[#1E3A8A]">
                   Executing workflow synchronously…
                 </div>
-                <p className="text-[#bae6fd]/85">
+                <p className="text-[#1D4ED8]/85">
                   The request remains open until completion (max{' '}
                   {MAX_WORKFLOW_DURATION_SECONDS}s).
                 </p>
@@ -497,11 +497,11 @@ export function WorkflowSyncResultPanel({
         {stoppedByClient ? (
           <div
             role="status"
-            className="rounded-lg border border-[rgba(245,158,11,0.32)] bg-[rgba(245,158,11,0.08)] px-4 py-3 text-xs text-[#fde68a]"
+            className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]"
           >
             Stopped waiting in the browser. Aborting the browser HTTP request does not cancel
             already-running work on the backend — check{' '}
-            <Link to="/executions" className="underline font-medium">
+            <Link to="/executions" className="underline font-medium text-[#B45309]">
               Activity History
             </Link>{' '}
             for the server result.
@@ -512,10 +512,10 @@ export function WorkflowSyncResultPanel({
           isUncertainExecutionError(error) ? (
             <div
               role="alert"
-              className="rounded-lg border border-[rgba(245,158,11,0.35)] bg-[rgba(245,158,11,0.08)] p-4 text-xs text-[#fde68a]"
+              className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-xs text-[#92400E]"
             >
               Network interruption while waiting for synchronous workflow response. Check{' '}
-              <Link to="/executions" className="underline font-medium">
+              <Link to="/executions" className="underline font-medium text-[#B45309]">
                 Activity History
               </Link>{' '}
               before re-running.
@@ -530,11 +530,11 @@ export function WorkflowSyncResultPanel({
             {result.error ? (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[rgba(244,63,94,0.34)] bg-[rgba(244,63,94,0.08)] p-3.5 text-xs text-[#fecdd3]"
+                className="flex items-start gap-2.5 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-3.5 text-xs text-[#9F1239]"
               >
-                <AlertTriangle className="h-4 w-4 text-[#f43f5e] shrink-0 mt-0.5" />
+                <AlertTriangle className="h-4 w-4 text-[#E11D48] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-mono text-[11px] text-[#fda4af] mr-2">
+                  <span className="font-mono font-semibold text-[#BE123C] mr-2">
                     {result.error.code}
                   </span>
                   <span>{result.error.message}</span>
@@ -544,39 +544,39 @@ export function WorkflowSyncResultPanel({
 
             {/* Summary Metrics */}
             <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-4 text-xs">
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="flex items-center gap-1 text-[#94a3b8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div className="flex items-center gap-1 text-[#64748B]">
                   <span>Steps Executed</span>
                   <InfoHelp topicId="executedSteps" />
                 </div>
-                <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                   {result.executedNodes}
                 </div>
               </div>
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="flex items-center gap-1 text-[#94a3b8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div className="flex items-center gap-1 text-[#64748B]">
                   <span>Time Taken</span>
                   <InfoHelp topicId="executionDuration" />
                 </div>
-                <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                   {formatDuration(result.durationMs)}
                 </div>
               </div>
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="flex items-center gap-1 text-[#94a3b8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div className="flex items-center gap-1 text-[#64748B]">
                   <span>Cited References</span>
                   <InfoHelp topicId="citedSources" />
                 </div>
-                <div className="mt-0.5 font-mono font-semibold text-[#f8fafc]">
+                <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
                   {result.sourceReferences.length}
                 </div>
               </div>
-              <div className="rounded-md border border-[rgba(148,163,184,0.16)] bg-[#0b1120] px-3 py-2">
-                <div className="text-[#94a3b8]">Activity Record</div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div className="text-[#64748B]">Activity Record</div>
                 <div className="mt-0.5">
                   <Link
                     to="/executions"
-                    className="inline-flex items-center gap-1 text-[#818cf8] hover:text-[#c7d2fe]"
+                    className="inline-flex items-center gap-1 text-[#5145CD] hover:text-[#4338CA] font-medium"
                   >
                     <span>Activity History</span>
                     <ArrowUpRight className="h-3 w-3" />
@@ -589,7 +589,7 @@ export function WorkflowSyncResultPanel({
             {result.finalOutput ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                     Final Workflow Output
                   </h4>
                   <CopyButton
@@ -606,9 +606,9 @@ export function WorkflowSyncResultPanel({
                       return (
                         <div
                           key={k}
-                          className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#0b1120] p-3.5 space-y-1.5"
+                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1.5"
                         >
-                          <div className="font-mono text-[11px] font-semibold text-[#6ee7b7]">
+                          <div className="font-mono text-[11px] font-semibold text-[#047857]">
                             {k}
                           </div>
                           <SafeFormattedText
@@ -626,7 +626,7 @@ export function WorkflowSyncResultPanel({
                 <JsonViewer data={result.finalOutput} title="Structured Output Payload" />
               </div>
             ) : (
-              <div className="rounded-md border border-dashed border-[rgba(148,163,184,0.2)] bg-[#0b1120]/50 p-3 text-xs text-[#94a3b8]">
+              <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
                 No final output reached (workflow stopped before reaching an output step).
                 Completed step traces below are preserved.
               </div>
@@ -645,7 +645,7 @@ export function WorkflowSyncResultPanel({
 
             {/* Per-Node Execution Trace */}
             <div className="space-y-2.5">
-              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                 <span>Step-by-Step Execution Details ({result.trace.length})</span>
                 <InfoHelp topicId="executionTrace" />
               </h4>
@@ -659,14 +659,14 @@ export function WorkflowSyncResultPanel({
                   return (
                     <div
                       key={key}
-                      className="rounded-lg border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3 space-y-2 text-xs"
+                      className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 space-y-2 text-xs shadow-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <span className="font-mono text-[11px] text-[#64748b]">
+                          <span className="font-mono text-[11px] text-[#64748B]">
                             #{idx + 1}
                           </span>
-                          <span className="font-mono font-semibold text-[#f8fafc]">
+                          <span className="font-mono font-semibold text-[#1E293B]">
                             {step.nodeId}
                           </span>
                           <span className={`rounded border px-1.5 py-0.5 text-[10px] ${typeMeta.badgeClass}`}>
@@ -674,7 +674,7 @@ export function WorkflowSyncResultPanel({
                           </span>
                           <StatusIndicator status={step.status} />
                           {step.selectedBranch ? (
-                            <span className="inline-flex items-center gap-1 rounded border border-[rgba(167,139,250,0.3)] bg-[rgba(167,139,250,0.12)] px-1.5 py-0.5 font-mono text-[10px] text-[#ddd6fe]">
+                            <span className="inline-flex items-center gap-1 rounded border border-[#DDD6FE] bg-[#EDE9FE] px-1.5 py-0.5 font-mono text-[10px] text-[#5B21B6]">
                               <GitBranch className="h-3 w-3" />
                               branch: {step.selectedBranch}
                             </span>
@@ -682,12 +682,12 @@ export function WorkflowSyncResultPanel({
                         </div>
 
                         <div className="flex items-center gap-3 shrink-0">
-                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#94a3b8]">
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#64748B]">
                             <Clock className="h-3 w-3" />
                             {formatDuration(step.durationMs)}
                           </span>
                           {step.attemptCount > 1 ? (
-                            <span className="text-[11px] text-[#fcd34d]">
+                            <span className="text-[11px] font-medium text-[#B45309]">
                               {step.attemptCount} attempts
                             </span>
                           ) : null}
@@ -697,7 +697,7 @@ export function WorkflowSyncResultPanel({
                               setExpandedSteps((prev) => ({ ...prev, [key]: !prev[key] }))
                             }
                             aria-expanded={open}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
                           >
                             {open ? (
                               <ChevronDown className="h-3.5 w-3.5" />
@@ -710,14 +710,14 @@ export function WorkflowSyncResultPanel({
                       </div>
 
                       {step.outputSummary ? (
-                        <p className="text-[11px] text-[#cbd5e1] break-words">
+                        <p className="text-[11px] text-[#334155] break-words">
                           {step.outputSummary}
                         </p>
                       ) : null}
 
                       {step.error ? (
-                        <div className="rounded border border-[rgba(244,63,94,0.3)] bg-[rgba(244,63,94,0.08)] px-2.5 py-1.5 text-[11px] text-[#fecdd3]">
-                          <span className="font-mono text-[#fda4af] mr-1.5">
+                        <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-2.5 py-1.5 text-[11px] text-[#9F1239]">
+                          <span className="font-mono font-semibold text-[#BE123C] mr-1.5">
                             {step.error.code}:
                           </span>
                           {step.error.message}
@@ -725,17 +725,17 @@ export function WorkflowSyncResultPanel({
                       ) : null}
 
                       {open ? (
-                        <div className="space-y-3 border-t border-[rgba(148,163,184,0.14)] pt-2.5">
+                        <div className="space-y-3 border-t border-[#E2E8F0] pt-2.5">
                           {step.inputSummary ? (
-                            <div className="text-[11px] text-[#94a3b8]">
-                              <span className="font-semibold text-[#cbd5e1]">Input Summary: </span>
-                              <span className="font-mono break-all">{step.inputSummary}</span>
+                            <div className="text-[11px] text-[#64748B]">
+                              <span className="font-semibold text-[#334155]">Input Summary: </span>
+                              <span className="font-mono break-all text-[#334155]">{step.inputSummary}</span>
                             </div>
                           ) : null}
 
                           {step.agentMetadata ? (
                             <div className="space-y-2">
-                              <div className="flex flex-wrap gap-3 text-[11px] text-[#94a3b8]">
+                              <div className="flex flex-wrap gap-3 text-[11px] text-[#64748B]">
                                 <span>Model: {step.agentMetadata.model ?? '—'}</span>
                                 <span>Steps: {step.agentMetadata.stepsExecuted ?? 0}</span>
                                 <span>Tool Calls: {step.agentMetadata.totalToolCalls ?? 0}</span>
@@ -757,7 +757,7 @@ export function WorkflowSyncResultPanel({
               <button
                 type="button"
                 onClick={() => setShowRawJson((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#818cf8] hover:text-[#c7d2fe] cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
               >
                 <Activity className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{showRawJson ? 'Hide Full Response JSON' : 'Inspect Full Response JSON'}</span>

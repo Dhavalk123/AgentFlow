@@ -42,7 +42,7 @@ import {
 } from '../ui';
 
 const RUN_STATUS_OPTIONS: Array<{ value: WorkflowRunStatus | ''; label: string }> = [
-  { value: '', label: 'All statuses (server filter)' },
+  { value: '', label: 'All statuses' },
   { value: 'queued', label: 'Queued' },
   { value: 'running', label: 'Running' },
   { value: 'completed', label: 'Completed' },
@@ -134,23 +134,21 @@ export function WorkflowRunsTab() {
         <CardHeader>
           <div>
             <CardTitle className="flex flex-wrap items-center gap-2">
-              <Workflow className="h-4 w-4 text-[#818cf8]" aria-hidden="true" />
+              <Workflow className="h-4 w-4 text-[#635BDB]" aria-hidden="true" />
               <span>Persistent Workflow Runs</span>
               <InfoHelp topicId="backgroundExecution" />
-              <InfoHelp topicId="workflowCancellation" ariaLabel="Learn about workflow cancellation" />
               {runsQuery.data ? (
                 <StatusIndicator status="accent" label={`${total} total`} showDot={false} />
               ) : null}
             </CardTitle>
             <CardDescription>
-              Saved background workflow runs (POST /api/workflows/runs) with live status
-              polling while queued or running.
+              Saved background workflow runs with live status updates while queued or in progress.
             </CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {runsQuery.dataUpdatedAt > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#94a3b8]">
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#64748B]">
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 <span>Updated {formatTimestamp(new Date(runsQuery.dataUpdatedAt).toISOString())}</span>
               </span>
@@ -174,7 +172,7 @@ export function WorkflowRunsTab() {
           {/* Server & Loaded-Page Filters */}
           <div className="grid gap-3 md:grid-cols-3">
             <Select
-              label="Server Status Filter"
+              label="Outcome Status Filter"
               helpTopicId="filteringPagination"
               value={statusFilter}
               options={RUN_STATUS_OPTIONS}
@@ -198,8 +196,8 @@ export function WorkflowRunsTab() {
             />
             <div className="space-y-1">
               <Input
-                label="Filter Loaded Page (Client-Side)"
-                placeholder="Search loaded workflow name, ID, or KB…"
+                label="Filter Loaded Runs (Current Page)"
+                placeholder="Search workflow name, ID, or Knowledge Base…"
                 value={clientFilter}
                 onChange={(e) => setClientFilter(e.target.value)}
               />
@@ -209,7 +207,7 @@ export function WorkflowRunsTab() {
           {cancelFeedback ? (
             <div
               role="status"
-              className="flex items-center justify-between gap-3 rounded-md border border-[rgba(148,163,184,0.22)] bg-[#131c31] px-3 py-2 text-xs text-[#e2e8f0]"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#334155]"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <StatusIndicator status={cancelFeedback.tone} showDot />
@@ -218,7 +216,7 @@ export function WorkflowRunsTab() {
               <button
                 type="button"
                 onClick={() => setCancelFeedback(null)}
-                className="text-xs text-[#94a3b8] hover:text-white cursor-pointer"
+                className="text-xs text-[#64748B] hover:text-[#1E293B] cursor-pointer"
               >
                 Dismiss
               </button>
@@ -269,11 +267,11 @@ export function WorkflowRunsTab() {
                 return (
                   <div
                     key={run.id}
-                    className="rounded-lg border border-[rgba(148,163,184,0.16)] bg-[#131c31] p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+                    className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 shadow-xs flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
                   >
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[#f8fafc] break-words">
+                        <span className="text-sm font-semibold text-[#1E293B] break-words">
                           {run.workflowName}
                         </span>
                         <StatusIndicator status={statusInfo.tone} label={statusInfo.label} />
@@ -284,21 +282,21 @@ export function WorkflowRunsTab() {
                             showDot={false}
                           />
                         ) : null}
-                        <code className="rounded bg-[#0b1120] border border-[rgba(148,163,184,0.18)] px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">
+                        <code className="rounded bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[10px] text-[#475569]">
                           {run.id}
                         </code>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94a3b8]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
                         <span>
                           Step:{' '}
-                          <code className="font-mono text-[#e2e8f0]">
+                          <code className="font-mono text-[#1E293B]">
                             {run.currentNodeId ?? (run.status === 'queued' ? 'Queued' : '—')}
                           </code>
                         </span>
                         <span>
                           Executed steps:{' '}
-                          <strong className="font-mono text-[#e2e8f0]">
+                          <strong className="font-mono text-[#1E293B]">
                             {run.executedNodes}
                           </strong>
                         </span>
@@ -307,7 +305,7 @@ export function WorkflowRunsTab() {
                         <span>KB: {kbName ?? 'None'}</span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748b]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
                         <span>Created: {formatTimestamp(run.createdAt)}</span>
                         {run.startedAt ? (
                           <span>Started: {formatTimestamp(run.startedAt)}</span>
@@ -318,8 +316,8 @@ export function WorkflowRunsTab() {
                       </div>
 
                       {run.error ? (
-                        <div className="rounded border border-[rgba(244,63,94,0.3)] bg-[rgba(244,63,94,0.08)] px-2.5 py-1.5 text-[11px] text-[#fecdd3]">
-                          <span className="font-mono text-[#fda4af] mr-1.5">
+                        <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-2.5 py-1.5 text-[11px] text-[#9F1239]">
+                          <span className="font-mono font-semibold text-[#BE123C] mr-1.5">
                             {run.error.code}:
                           </span>
                           {run.error.message}
@@ -356,11 +354,11 @@ export function WorkflowRunsTab() {
           ) : null}
 
           {total > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[rgba(148,163,184,0.14)] text-xs text-[#94a3b8]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] text-xs text-[#64748B]">
               <span>
-                Showing <strong className="text-[#e2e8f0]">{pageStart}</strong>–
-                <strong className="text-[#e2e8f0]">{pageEnd}</strong> of{' '}
-                <strong className="text-[#e2e8f0]">{total}</strong> runs
+                Showing <strong className="text-[#1E293B]">{pageStart}</strong>–
+                <strong className="text-[#1E293B]">{pageEnd}</strong> of{' '}
+                <strong className="text-[#1E293B]">{total}</strong> runs
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -423,9 +421,9 @@ export function WorkflowRunsTab() {
         }
       >
         {confirmTarget ? (
-          <div className="rounded-md border border-[rgba(148,163,184,0.18)] bg-[#0b1120] p-3 text-xs space-y-1">
-            <div className="font-semibold text-[#f8fafc]">{confirmTarget.workflowName}</div>
-            <div className="font-mono text-[11px] text-[#94a3b8]">{confirmTarget.id}</div>
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1">
+            <div className="font-semibold text-[#1E293B]">{confirmTarget.workflowName}</div>
+            <div className="font-mono text-[11px] text-[#64748B]">{confirmTarget.id}</div>
           </div>
         ) : null}
       </Modal>

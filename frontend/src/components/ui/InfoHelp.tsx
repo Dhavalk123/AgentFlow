@@ -24,10 +24,59 @@ export interface InfoHelpProps {
   className?: string;
 }
 
-interface PopoverCoords {
+interface FloatingCoords {
   top: number;
   left: number;
   placement: 'bottom' | 'top';
+}
+
+const VIEWPORT_MARGIN = 12;
+const TRIGGER_GAP = 8;
+
+function computeFloatingCoords(
+  rect: DOMRect,
+  floatingWidth: number,
+  floatingHeight: number,
+  preferredPlacement: 'top' | 'bottom',
+): FloatingCoords {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+
+  const spaceAbove = rect.top - VIEWPORT_MARGIN;
+  const spaceBelow = vh - rect.bottom - VIEWPORT_MARGIN;
+
+  let placement: 'top' | 'bottom' = preferredPlacement;
+  if (preferredPlacement === 'top') {
+    if (spaceAbove < floatingHeight + TRIGGER_GAP && spaceBelow > spaceAbove) {
+      placement = 'bottom';
+    }
+  } else if (spaceBelow < floatingHeight + TRIGGER_GAP && spaceAbove > spaceBelow) {
+    placement = 'top';
+  }
+
+  const rawTop =
+    placement === 'top'
+      ? rect.top - floatingHeight - TRIGGER_GAP
+      : rect.bottom + TRIGGER_GAP;
+  const maxTop = Math.max(VIEWPORT_MARGIN, vh - floatingHeight - VIEWPORT_MARGIN);
+  const top = Math.max(VIEWPORT_MARGIN, Math.min(rawTop, maxTop));
+
+  const centeredLeft = rect.left + rect.width / 2 - floatingWidth / 2;
+  const maxLeft = Math.max(VIEWPORT_MARGIN, vw - floatingWidth - VIEWPORT_MARGIN);
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(centeredLeft, maxLeft));
+
+  return { top, left, placement };
+}
+
+function isRectOutsideViewport(rect: DOMRect): boolean {
+  if (typeof window === 'undefined') return false;
+  // Unmeasured synthetic/JSDOM rects default to all zeros; keep visible in tests
+  if (rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.left === 0) {
+    return false;
+  }
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  return rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw;
 }
 
 export function InfoHelp({
@@ -50,18 +99,37 @@ export function InfoHelp({
   const [hoverOpen, setHoverOpen] = useState(false);
   const inRouter = useInRouterContext();
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [coords, setCoords] = useState<PopoverCoords>({
+  const [tooltipCoords, setTooltipCoords] = useState<FloatingCoords>({
+    top: 0,
+    left: 12,
+    placement: 'top',
+  });
+  const [coords, setCoords] = useState<FloatingCoords>({
     top: 0,
     left: 12,
     placement: 'bottom',
   });
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const tooltipRef = useRef<HTMLSpanElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const lastPointerWasTouchRef = useRef(false);
 
   const tooltipId = useId();
   const dialogTitleId = useId();
+
+  const updateTooltipPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) {
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const tipEl = tooltipRef.current;
+    const tipW = tipEl?.offsetWidth || Math.min(256, vw - VIEWPORT_MARGIN * 2);
+    const tipH = tipEl?.offsetHeight || 88;
+    setTooltipCoords(computeFloatingCoords(rect, tipW, tipH, 'top'));
+  }, []);
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -69,27 +137,19 @@ export function InfoHelp({
       return;
     }
     const rect = trigger.getBoundingClientRect();
-    const margin = 12;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
     const popEl = popoverRef.current;
-    const popW = popEl ? popEl.offsetWidth : Math.min(340, vw - margin * 2);
-    const popH = popEl ? popEl.offsetHeight : 240;
-
-    const spaceBelow = vh - rect.bottom - margin;
-    const spaceAbove = rect.top - margin;
-    const placement: 'bottom' | 'top' =
-      spaceBelow < popH && spaceAbove > spaceBelow ? 'top' : 'bottom';
-
-    const rawTop =
-      placement === 'bottom' ? rect.bottom + 8 : rect.top - popH - 8;
-    const top = Math.max(margin, Math.min(rawTop, vh - popH - margin));
-
-    const centeredLeft = rect.left + rect.width / 2 - popW / 2;
-    const left = Math.max(margin, Math.min(centeredLeft, vw - popW - margin));
-
-    setCoords({ top, left, placement });
+    const popW = popEl?.offsetWidth || Math.min(340, vw - VIEWPORT_MARGIN * 2);
+    const popH = popEl?.offsetHeight || 240;
+    setCoords(computeFloatingCoords(rect, popW, popH, 'bottom'));
   }, []);
+
+  useLayoutEffect(() => {
+    if (!hoverOpen || popoverOpen) {
+      return;
+    }
+    updateTooltipPosition();
+  }, [hoverOpen, popoverOpen, updateTooltipPosition]);
 
   useLayoutEffect(() => {
     if (!popoverOpen) {
@@ -97,6 +157,50 @@ export function InfoHelp({
     }
     updatePosition();
   }, [popoverOpen, updatePosition]);
+
+  useEffect(() => {
+    if (!hoverOpen || popoverOpen) {
+      return;
+    }
+
+    const handleScroll = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) {
+        setHoverOpen(false);
+        return;
+      }
+      if (isRectOutsideViewport(trigger.getBoundingClientRect())) {
+        setHoverOpen(false);
+        return;
+      }
+      updateTooltipPosition();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setHoverOpen(false);
+      }
+    };
+
+    window.addEventListener('resize', updateTooltipPosition);
+    window.addEventListener('scroll', handleScroll, true);
+    document.addEventListener('keydown', handleKeyDown);
+
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => updateTooltipPosition());
+      if (document.body) observer.observe(document.body);
+      if (tooltipRef.current) observer.observe(tooltipRef.current);
+      if (triggerRef.current) observer.observe(triggerRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('resize', updateTooltipPosition);
+      window.removeEventListener('scroll', handleScroll, true);
+      document.removeEventListener('keydown', handleKeyDown);
+      observer?.disconnect();
+    };
+  }, [hoverOpen, popoverOpen, updateTooltipPosition]);
 
   useEffect(() => {
     if (!popoverOpen) {
@@ -128,6 +232,14 @@ export function InfoHelp({
     window.addEventListener('resize', handleViewportChange);
     window.addEventListener('scroll', handleViewportChange, true);
 
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(handleViewportChange);
+      if (document.body) observer.observe(document.body);
+      if (popoverRef.current) observer.observe(popoverRef.current);
+      if (triggerRef.current) observer.observe(triggerRef.current);
+    }
+
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('mousedown', handlePointerDown);
@@ -135,6 +247,7 @@ export function InfoHelp({
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', handleViewportChange);
       window.removeEventListener('scroll', handleViewportChange, true);
+      observer?.disconnect();
     };
   }, [popoverOpen, updatePosition]);
 
@@ -174,28 +287,34 @@ export function InfoHelp({
           setHoverOpen(false);
           setPopoverOpen((prev) => !prev);
         }}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[#64748b] hover:text-[#cbd5e1] hover:bg-[rgba(148,163,184,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#818cf8] transition-colors cursor-pointer shrink-0"
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[#64748B] hover:text-[#1E293B] hover:bg-[#F0F2F8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#635BDB] transition-colors cursor-pointer shrink-0"
       >
         <Info className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="sr-only">{buttonLabel}</span>
       </button>
 
-      {/* Lightweight hover/focus preview tooltip */}
-      {!popoverOpen && hoverOpen ? (
-        <span
-          id={tooltipId}
-          role="tooltip"
-          className="pointer-events-none fixed sm:absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 hidden sm:block w-64 rounded-md border border-[rgba(148,163,184,0.28)] bg-[#131c31] px-2.5 py-2 text-left text-[11px] leading-relaxed text-[#e2e8f0] shadow-xl"
-        >
-          <span className="block font-semibold text-[#f8fafc] mb-0.5">
-            {resolvedTopic.title}
-          </span>
-          <span className="block text-[#cbd5e1]">{resolvedTopic.shortSummary}</span>
-          <span className="mt-1 block text-[10px] text-[#818cf8]">
-            Click for detailed explanation
-          </span>
-        </span>
-      ) : null}
+      {/* Lightweight hover/focus preview tooltip rendered via portal to avoid card overflow clipping */}
+      {!popoverOpen && hoverOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <span
+              ref={tooltipRef}
+              id={tooltipId}
+              role="tooltip"
+              data-placement={tooltipCoords.placement}
+              style={{ top: `${tooltipCoords.top}px`, left: `${tooltipCoords.left}px` }}
+              className="pointer-events-none fixed z-[60] hidden sm:block w-64 max-w-[calc(100vw-24px)] rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-2 text-left text-[11px] leading-relaxed text-[#475569] shadow-lg"
+            >
+              <span className="block font-semibold text-[#1E293B] mb-0.5">
+                {resolvedTopic.title}
+              </span>
+              <span className="block text-[#475569]">{resolvedTopic.shortSummary}</span>
+              <span className="mt-1 block text-[10px] font-medium text-[#635BDB]">
+                Click for detailed explanation
+              </span>
+            </span>,
+            document.body,
+          )
+        : null}
 
       {/* Rich accessible click/tap popover rendered via portal to avoid clipping */}
       {popoverOpen && typeof document !== 'undefined'
@@ -208,18 +327,18 @@ export function InfoHelp({
               data-placement={coords.placement}
               style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
               onClick={(event) => event.stopPropagation()}
-              className="fixed z-50 w-[min(22rem,calc(100vw-24px))] max-h-[min(78vh,460px)] overflow-y-auto rounded-lg border border-[rgba(148,163,184,0.26)] bg-[#0f172a] p-3.5 text-xs text-[#e2e8f0] shadow-2xl space-y-2.5"
+              className="fixed z-[60] w-[min(22rem,calc(100vw-24px))] max-h-[min(78vh,460px)] overflow-y-auto rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 text-xs text-[#334155] shadow-xl space-y-2.5"
             >
-              <div className="flex items-start justify-between gap-2 border-b border-[rgba(148,163,184,0.14)] pb-2">
+              <div className="flex items-start justify-between gap-2 border-b border-[#E2E8F0] pb-2">
                 <div className="min-w-0 space-y-1">
                   <h4
                     id={dialogTitleId}
-                    className="text-xs font-semibold text-[#f8fafc] leading-snug"
+                    className="text-xs font-semibold text-[#1E293B] leading-snug"
                   >
                     {resolvedTopic.title}
                   </h4>
                   {resolvedTopic.technicalTerm ? (
-                    <code className="inline-block rounded bg-[#131c31] border border-[rgba(148,163,184,0.18)] px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">
+                    <code className="inline-block rounded bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[10px] text-[#475569]">
                       {resolvedTopic.technicalTerm}
                     </code>
                   ) : null}
@@ -231,7 +350,7 @@ export function InfoHelp({
                     triggerRef.current?.focus();
                   }}
                   aria-label="Close help explanation"
-                  className="rounded p-1 text-[#94a3b8] hover:bg-[rgba(148,163,184,0.12)] hover:text-[#f8fafc] cursor-pointer shrink-0"
+                  className="rounded p-1 text-[#64748B] hover:bg-[#F0F2F8] hover:text-[#1E293B] cursor-pointer shrink-0"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -239,44 +358,44 @@ export function InfoHelp({
 
               <div className="space-y-2 leading-relaxed">
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#818cf8]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#635BDB]">
                     What is it?
                   </div>
-                  <p className="mt-0.5 text-[#e2e8f0]">{resolvedTopic.whatIsIt}</p>
+                  <p className="mt-0.5 text-[#1E293B]">{resolvedTopic.whatIsIt}</p>
                 </div>
 
                 {resolvedTopic.howItWorks ? (
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#38bdf8]">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#0284C7]">
                       How it works
                     </div>
-                    <p className="mt-0.5 text-[#cbd5e1]">{resolvedTopic.howItWorks}</p>
+                    <p className="mt-0.5 text-[#475569]">{resolvedTopic.howItWorks}</p>
                   </div>
                 ) : null}
 
                 {resolvedTopic.example ? (
-                  <div className="rounded border border-[rgba(148,163,184,0.14)] bg-[#131c31] px-2.5 py-2">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#10b981]">
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#059669]">
                       Example
                     </div>
-                    <p className="mt-0.5 text-[#e2e8f0]">{resolvedTopic.example}</p>
+                    <p className="mt-0.5 text-[#334155]">{resolvedTopic.example}</p>
                   </div>
                 ) : null}
 
                 {resolvedTopic.limitsOrNotes ? (
-                  <div className="rounded border border-[rgba(245,158,11,0.28)] bg-[rgba(245,158,11,0.08)] px-2.5 py-2 text-[11px] text-[#fde68a]">
+                  <div className="rounded-lg border border-[#FED7AA] bg-[#FFEDD5]/70 px-2.5 py-2 text-[11px] text-[#9A3412]">
                     {resolvedTopic.limitsOrNotes}
                   </div>
                 ) : null}
               </div>
 
               {showGuideLink && topicId ? (
-                <div className="pt-1.5 border-t border-[rgba(148,163,184,0.14)] flex justify-end">
+                <div className="pt-1.5 border-t border-[#E2E8F0] flex justify-end">
                   {inRouter ? (
                     <Link
                       to={`/guide?topic=${encodeURIComponent(resolvedTopic.id)}`}
                       onClick={() => setPopoverOpen(false)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe]"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#635BDB] hover:text-[#5145CD]"
                     >
                       <span>Open in Help &amp; Guide</span>
                       <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
@@ -285,7 +404,7 @@ export function InfoHelp({
                     <a
                       href={`/guide?topic=${encodeURIComponent(resolvedTopic.id)}`}
                       onClick={() => setPopoverOpen(false)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#818cf8] hover:text-[#c7d2fe]"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#635BDB] hover:text-[#5145CD]"
                     >
                       <span>Open in Help &amp; Guide</span>
                       <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
