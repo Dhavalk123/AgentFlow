@@ -1,4 +1,4 @@
-{
+﻿{
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "buildCommand": "npm run build",
@@ -25,7 +25,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://YOUR_RENDER_SERVICE.onrender.com/api/:path*"
+      "destination": "https://agentflow-backend-i70f.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/).*)",
@@ -33,3 +33,4 @@
     }
   ]
 }
+
