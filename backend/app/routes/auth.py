@@ -7,6 +7,7 @@ from ..auth.service import (
     AUTH_COOKIE_PATH,
     CSRF_COOKIE_NAME,
     REFRESH_COOKIE_NAME,
+    get_registration_policy,
     login_user,
     logout_user_session,
     refresh_user_session,
@@ -17,6 +18,7 @@ from ..schemas import (
     AuthLoginRequest,
     AuthLogoutResponse,
     AuthRegisterRequest,
+    AuthRegistrationPolicyResponse,
     AuthTokenResponse,
     AuthUserResponse,
     ErrorResponse,
@@ -72,6 +74,16 @@ def _clear_auth_cookies(response: Response) -> None:
     )
 
 
+@router.get(
+    "/registration-policy",
+    response_model=AuthRegistrationPolicyResponse,
+    summary="Get public account registration policy",
+    description="Returns whether account registration is open, invite-only, or closed without exposing invite secrets.",
+)
+async def registration_policy_route() -> AuthRegistrationPolicyResponse:
+    return AuthRegistrationPolicyResponse.model_validate(get_registration_policy())
+
+
 @router.post(
     "/register",
     status_code=status.HTTP_201_CREATED,
@@ -81,6 +93,7 @@ def _clear_auth_cookies(response: Response) -> None:
     description="Creates a user with Argon2id password hashing and starts an authenticated session.",
     responses={
         400: {"model": ErrorResponse, "description": "Invalid name, email, or password."},
+        403: {"model": ErrorResponse, "description": "Registration disabled or invalid invitation code."},
         409: {"model": ErrorResponse, "description": "Email address already registered."},
         429: {"model": ErrorResponse, "description": "Too many registration attempts."},
     },
@@ -94,6 +107,7 @@ async def register_route(
         payload.name,
         payload.email,
         payload.password,
+        invite_code=payload.inviteCode,
         user_agent=request.headers.get("user-agent"),
         ip_address=extract_client_ip(request),
     )

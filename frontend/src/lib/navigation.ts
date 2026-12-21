@@ -5,6 +5,7 @@ import {
   Bot,
   Database,
   FlaskConical,
+  HelpCircle,
   LayoutDashboard,
   Workflow,
 } from 'lucide-react';
@@ -82,16 +83,78 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
         icon: Activity,
         description: 'Unified cross-module execution history, filters, and trace inspection.',
       },
-      {
-        id: 'guide',
-        label: 'Help & Guide',
-        path: '/guide',
-        icon: BookOpen,
-        description: 'Plain-language guide, workflow examples, and technical glossary.',
-      },
     ],
   },
 ];
+
+export const HELP_NAV_ITEM: NavItemConfig = {
+  id: 'guide',
+  label: 'Help',
+  path: '/guide',
+  icon: HelpCircle,
+  description: 'Getting started guides, troubleshooting fixes, and workspace reference.',
+};
+
+export interface GuideContextTarget {
+  path: string;
+  section?: string;
+  label?: string;
+}
+
+export function resolveGuideTargetForRoute(pathname: string): GuideContextTarget {
+  if (pathname.startsWith('/workflows/runs/')) {
+    return {
+      path: '/guide?section=runs-history',
+      section: 'runs-history',
+      label: 'Runs & Activity History',
+    };
+  }
+  if (pathname.startsWith('/workflows')) {
+    return {
+      path: '/guide?section=workflows',
+      section: 'workflows',
+      label: 'Workflow Studio',
+    };
+  }
+  if (pathname.startsWith('/knowledge-bases')) {
+    return {
+      path: '/guide?section=knowledge-bases',
+      section: 'knowledge-bases',
+      label: 'Knowledge Bases & Search',
+    };
+  }
+  if (pathname.startsWith('/agents')) {
+    return {
+      path: '/guide?section=agents',
+      section: 'agents',
+      label: 'AI Agents & Teams',
+    };
+  }
+  if (pathname.startsWith('/executions')) {
+    return {
+      path: '/guide?section=runs-history',
+      section: 'runs-history',
+      label: 'Runs & Activity History',
+    };
+  }
+  if (pathname.startsWith('/workbench')) {
+    return {
+      path: '/guide?section=workbench',
+      section: 'workbench',
+      label: 'AI Workbench',
+    };
+  }
+  if (pathname === '/') {
+    return {
+      path: '/guide?section=dashboard',
+      section: 'dashboard',
+      label: 'Overview Dashboard',
+    };
+  }
+  return { path: '/guide' };
+}
+
+export { BookOpen };
 
 export interface ResolvedRouteMeta {
   groupLabel: string | null;
@@ -104,7 +167,7 @@ export interface ResolvedRouteMeta {
 export function resolveRouteMeta(pathname: string): ResolvedRouteMeta {
   if (pathname.startsWith('/workflows/runs/')) {
     return {
-      groupLabel: 'Build & Orchestrate',
+      groupLabel: null,
       parentLabel: 'Workflow Studio',
       parentPath: '/workflows',
       title: 'Workflow Run Monitor',
@@ -114,7 +177,7 @@ export function resolveRouteMeta(pathname: string): ResolvedRouteMeta {
 
   if (pathname.startsWith('/knowledge-bases/')) {
     return {
-      groupLabel: 'Data & Grounding',
+      groupLabel: null,
       parentLabel: 'Knowledge Bases',
       parentPath: '/knowledge-bases',
       title: 'Knowledge Base Details',
@@ -122,11 +185,19 @@ export function resolveRouteMeta(pathname: string): ResolvedRouteMeta {
     };
   }
 
+  if (pathname === '/guide' || pathname.startsWith('/guide/')) {
+    return {
+      groupLabel: null,
+      title: 'Help',
+      subtitle: 'Guides, troubleshooting fixes, and workspace reference.',
+    };
+  }
+
   for (const group of NAVIGATION_GROUPS) {
     for (const item of group.items) {
       if (item.path === pathname) {
         return {
-          groupLabel: group.label,
+          groupLabel: null,
           title: item.label,
           subtitle: item.description,
         };

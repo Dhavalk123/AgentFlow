@@ -11,8 +11,9 @@ import {
   type OnNodesChange,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
 } from '@xyflow/react';
-import { Trash2 } from 'lucide-react';
+import { Maximize2, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import {
   WORKFLOW_NODE_TYPE_META,
@@ -25,6 +26,31 @@ import { WorkflowFlowNode } from './WorkflowFlowNode';
 const NODE_TYPES = {
   workflowNode: WorkflowFlowNode,
 };
+
+function CanvasFitControl({ readOnly }: { readOnly: boolean }) {
+  const { fitView } = useReactFlow();
+  return (
+    <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
+      {!readOnly ? (
+        <span className="hidden md:inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF]/90 px-2.5 py-1 text-[11px] text-[#64748B] shadow-2xs">
+          Drag handles to connect · Click link to remove
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => {
+          void fitView({ padding: 0.18, maxZoom: 1.15, duration: 200 });
+        }}
+        title="Fit workflow to canvas"
+        aria-label="Fit workflow to canvas"
+        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF]/95 px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:border-[#C7D2FE] hover:text-[#5145CD] shadow-2xs cursor-pointer"
+      >
+        <Maximize2 className="h-3 w-3" aria-hidden="true" />
+        <span>Fit</span>
+      </button>
+    </div>
+  );
+}
 
 export interface WorkflowCanvasProps {
   nodes: EditorFlowNode[];
@@ -47,7 +73,7 @@ export function WorkflowCanvas({
   selectedNodeId = null,
   selectedEdgeId = null,
   readOnly = false,
-  heightClassName = 'h-[440px] lg:h-[560px]',
+  heightClassName = 'h-[500px] lg:h-[640px]',
   onNodesChange,
   onEdgesChange,
   onConnect,
@@ -124,7 +150,7 @@ export function WorkflowCanvas({
           edges={styledEdges}
           nodeTypes={NODE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.2 }}
+          fitViewOptions={{ padding: 0.18, maxZoom: 1.15 }}
           minZoom={0.35}
           maxZoom={1.75}
           nodesDraggable={!readOnly}
@@ -165,6 +191,7 @@ export function WorkflowCanvas({
             maskColor="rgba(246, 247, 251, 0.72)"
             className="!bg-[#FFFFFF] !border !border-[#E2E8F0] !rounded-xl !shadow-sm"
           />
+          <CanvasFitControl readOnly={readOnly} />
         </ReactFlow>
       </ReactFlowProvider>
 

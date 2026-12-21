@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   FileText,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { CreateKnowledgeBaseModal } from '../components/knowledge-bases/CreateKnowledgeBaseModal';
 import { DeleteConfirmModal } from '../components/knowledge-bases/DeleteConfirmModal';
 import { FriendlyErrorCard } from '../components/shared/FriendlyErrorCard';
@@ -18,7 +21,6 @@ import {
   buttonStyles,
   Card,
   CardContent,
-  CardFooter,
   EmptyState,
   InfoHelp,
   Input,
@@ -38,6 +40,7 @@ import { filterKnowledgeBases } from '../lib/knowledgeBaseUtils';
 import type { KnowledgeBaseResponse } from '../types/api';
 
 export function KnowledgeBasesPage() {
+  const navigate = useNavigate();
   const {
     knowledgeBases,
     isPending,
@@ -52,6 +55,8 @@ export function KnowledgeBasesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<KnowledgeBaseResponse | null>(null);
+  const [openMenuKbId, setOpenMenuKbId] = useState<string | null>(null);
+  const [copiedKbId, setCopiedKbId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{
     message: string;
     createdId?: string;
@@ -185,60 +190,68 @@ export function KnowledgeBasesPage() {
           }}
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card variant="elevated">
-            <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
-                <span>Knowledge Bases</span>
-                <InfoHelp topicId="knowledgeBase" />
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-[#E2E8F0]">
+            <div className="flex items-center justify-between gap-2 lg:pr-4">
+              <div className="space-y-0.5">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#64748B]">
+                  <span>Knowledge Bases</span>
+                  <InfoHelp topicId="knowledgeBase" />
+                </span>
+                <div className="font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
+                  {totals.totalKnowledgeBases.toLocaleString()}
+                </div>
               </div>
-              <div className="font-mono text-2xl font-semibold text-[#1E293B] tabular-nums">
-                {totals.totalKnowledgeBases.toLocaleString()}
-              </div>
-              <p className="text-[11px] text-[#64748B]">Isolated document collections</p>
-            </CardContent>
-          </Card>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
+                <Database className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
 
-          <Card variant="elevated">
-            <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
-                <span>Indexed Documents</span>
-                <InfoHelp topicId="documentIngestion" />
+            <div className="flex items-center justify-between gap-2 lg:px-4">
+              <div className="space-y-0.5">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#64748B]">
+                  <span>Indexed Documents</span>
+                  <InfoHelp topicId="documentIngestion" />
+                </span>
+                <div className="font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
+                  {totals.totalDocuments.toLocaleString()}
+                </div>
               </div>
-              <div className="font-mono text-2xl font-semibold text-[#1E293B] tabular-nums">
-                {totals.totalDocuments.toLocaleString()}
-              </div>
-              <p className="text-[11px] text-[#64748B]">PDF &amp; UTF-8 TXT files stored</p>
-            </CardContent>
-          </Card>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#DBEAFE] text-[#0284C7]">
+                <FileText className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
 
-          <Card variant="elevated">
-            <CardContent className="p-4 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
-                <span>Document Segments</span>
-                <InfoHelp
-                  topicId="documentChunks"
-                  ariaLabel="What are document segments"
-                />
+            <div className="flex items-center justify-between gap-2 lg:px-4">
+              <div className="space-y-0.5">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#64748B]">
+                  <span>Document Segments</span>
+                  <InfoHelp
+                    topicId="documentChunks"
+                    ariaLabel="What are document segments"
+                  />
+                </span>
+                <div className="font-mono text-xl font-semibold text-[#1E293B] tabular-nums">
+                  {totals.totalChunks.toLocaleString()}
+                </div>
               </div>
-              <div className="font-mono text-2xl font-semibold text-[#1E293B] tabular-nums">
-                {totals.totalChunks.toLocaleString()}
-              </div>
-              <p className="text-[11px] text-[#64748B]">Searchable vector passages</p>
-            </CardContent>
-          </Card>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] text-[#059669]">
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
 
-          <Card variant="elevated">
-            <CardContent className="p-4 space-y-1.5">
-              <div className="text-xs text-[#64748B]">Latest Update</div>
-              <div className="text-sm font-medium text-[#1E293B] pt-1">
-                {latestUpdatedIso ? formatTimestamp(latestUpdatedIso) : '—'}
+            <div className="flex items-center justify-between gap-2 lg:pl-4">
+              <div className="space-y-0.5">
+                <div className="text-xs font-medium text-[#64748B]">Latest Update</div>
+                <div className="text-sm font-semibold text-[#1E293B] pt-0.5">
+                  {latestUpdatedIso ? formatTimestamp(latestUpdatedIso) : '—'}
+                </div>
               </div>
-              <p className="text-[11px] text-[#64748B]">
-                {latestUpdatedIso ? 'Most recent KB activity' : 'No collections yet'}
-              </p>
-            </CardContent>
-          </Card>
+              <span className="text-[11px] text-[#64748B]">
+                {latestUpdatedIso ? 'Recent' : 'Empty'}
+              </span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -300,78 +313,149 @@ export function KnowledgeBasesPage() {
 
           {filteredKbs.length > 0 ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {filteredKbs.map((kb) => (
-                <Card key={kb.id} variant="elevated" className="flex flex-col justify-between">
-                  <CardContent className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
-                          <Database className="h-4 w-4" aria-hidden="true" />
+              {filteredKbs.map((kb) => {
+                const hasDocs = kb.documentCount > 0;
+                const menuOpen = openMenuKbId === kb.id;
+                const isCopied = copiedKbId === kb.id;
+                return (
+                  <Card
+                    key={kb.id}
+                    variant="interactive"
+                    onClick={() => navigate(`/knowledge-bases/${kb.id}`)}
+                    className="group relative flex flex-col justify-between cursor-pointer hover:border-[#C7D2FE]"
+                  >
+                    <CardContent className="p-4 space-y-3.5 flex-1">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
+                            <Database className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0 pt-0.5">
+                            <h2 className="text-sm font-semibold text-[#1E293B] truncate">
+                              <Link
+                                to={`/knowledge-bases/${kb.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="hover:text-[#5145CD] focus-visible:outline-none focus-visible:underline"
+                              >
+                                {kb.name}
+                              </Link>
+                            </h2>
+                            <span
+                              className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${hasDocs
+                                  ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
+                                }`}
+                            >
+                              {hasDocs ? 'Indexed' : 'Empty'}
+                            </span>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <h2 className="text-sm font-semibold text-[#1E293B] truncate">
-                            {kb.name}
-                          </h2>
-                          <code className="block font-mono text-[10px] text-[#64748B] truncate">
-                            {kb.id}
-                          </code>
+
+                        <div
+                          className="relative shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Actions for ${kb.name}`}
+                            aria-expanded={menuOpen}
+                            aria-haspopup="menu"
+                            onClick={() =>
+                              setOpenMenuKbId((prev) => (prev === kb.id ? null : kb.id))
+                            }
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[#64748B] hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#1E293B] cursor-pointer"
+                          >
+                            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                          </button>
+
+                          {menuOpen ? (
+                            <div
+                              role="menu"
+                              aria-label={`${kb.name} actions`}
+                              className="absolute right-0 top-full mt-1 z-30 w-44 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-1 shadow-[0_12px_28px_rgba(15,23,42,0.12)]"
+                            >
+                              <Link
+                                role="menuitem"
+                                to={`/knowledge-bases/${kb.id}`}
+                                onClick={() => setOpenMenuKbId(null)}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#1E293B] hover:bg-[#F8FAFC]"
+                              >
+                                <ArrowUpRight className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                                <span>Open Workspace</span>
+                              </Link>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                                    void navigator.clipboard.writeText(kb.id);
+                                  }
+                                  setCopiedKbId(kb.id);
+                                  setOpenMenuKbId(null);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[#475569] hover:bg-[#F8FAFC] cursor-pointer text-left"
+                              >
+                                {isCopied ? (
+                                  <Check className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                                )}
+                                <span>{isCopied ? 'ID Copied' : 'Copy KB ID'}</span>
+                              </button>
+                              <div className="my-1 border-t border-[#E2E8F0]" />
+                              <button
+                                type="button"
+                                role="menuitem"
+                                aria-label={`Delete ${kb.name}`}
+                                onClick={() => {
+                                  setOpenMenuKbId(null);
+                                  deleteMutation.reset();
+                                  setDeleteTarget(kb);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] cursor-pointer text-left"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
-                    </div>
 
-                    <p className="text-xs text-[#64748B] line-clamp-2 min-h-[2.25rem]">
-                      {kb.description || 'No description provided.'}
-                    </p>
+                      <p className="text-xs text-[#475569] line-clamp-2 min-h-[2.25rem] leading-relaxed">
+                        {kb.description || 'Open to upload PDF or TXT files for Search & RAG.'}
+                      </p>
 
-                    <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2">
-                        <div className="text-[11px] text-[#64748B] flex items-center gap-1">
-                          <FileText className="h-3 w-3" aria-hidden="true" />
-                          <span>Documents</span>
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                          <div className="text-[11px] text-[#64748B] flex items-center gap-1">
+                            <FileText className="h-3 w-3 text-[#0284C7]" aria-hidden="true" />
+                            <span>Documents</span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
+                            {kb.documentCount.toLocaleString()}
+                          </div>
                         </div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B] tabular-nums">
-                          {kb.documentCount.toLocaleString()}
+
+                        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                          <div className="text-[11px] text-[#64748B]">Text Segments</div>
+                          <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
+                            {kb.chunkCount.toLocaleString()}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2">
-                        <div className="text-[11px] text-[#64748B]">Text Segments</div>
-                        <div className="mt-0.5 font-mono font-semibold text-[#1E293B] tabular-nums">
-                          {kb.chunkCount.toLocaleString()}
-                        </div>
+                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-[#64748B]">
+                        <span>Updated {formatTimestamp(kb.updatedAt)}</span>
+                        <span className="inline-flex items-center gap-1 font-medium text-[#635BDB] group-hover:translate-x-0.5 transition-transform">
+                          <span>Open</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
                       </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
-                      <span>Created {formatTimestamp(kb.createdAt)}</span>
-                      <span>Updated {formatTimestamp(kb.updatedAt)}</span>
-                    </div>
-                  </CardContent>
-
-                  <CardFooter className="py-2.5 px-4">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Delete ${kb.name}`}
-                      onClick={() => {
-                        deleteMutation.reset();
-                        setDeleteTarget(kb);
-                      }}
-                      leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
-                    >
-                      Delete
-                    </Button>
-
-                    <Link
-                      to={`/knowledge-bases/${kb.id}`}
-                      className={buttonStyles({ variant: 'primary', size: 'sm' })}
-                    >
-                      <span>Open</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </CardFooter>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           ) : null}
         </div>

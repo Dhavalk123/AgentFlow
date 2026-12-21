@@ -25,8 +25,10 @@ import {
 import {
   WorkbenchExampleButton,
   WorkbenchMetricsGrid,
+  WorkbenchOutputPlaceholder,
   WorkbenchRawPayloadToggle,
   WorkbenchResultCard,
+  WorkbenchSplitWorkspace,
   WorkbenchStatelessBanner,
   WorkbenchStatusFeedback,
 } from './WorkbenchShared';
@@ -98,171 +100,180 @@ export function EmbeddingsUtility() {
   };
 
   return (
-    <div className="space-y-6">
-      <Card variant="elevated">
-        <CardHeader>
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <span>Numerical Text Representation (Embeddings)</span>
-              <InfoHelp topicId="workbenchEmbeddings" />
-            </CardTitle>
-            <CardDescription>
-              An embedding converts text into a numerical representation so that related information
-              can be compared mathematically.
-            </CardDescription>
-          </div>
-          <WorkbenchExampleButton
-            label="Insert Sample Text"
-            disabled={mutation.isPending}
-            onClick={() => {
-              setText('AgentFlow orchestrates document retrieval, agents, and deterministic workflows.');
-              setPurpose('document');
-              setErrorMsg(null);
-            }}
-          />
-        </CardHeader>
-
-        <CardContent>
-          <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-            <Textarea
-              label="Text to Embed"
-              helpTopicId="embeddings"
-              rows={4}
-              value={text}
+    <WorkbenchSplitWorkspace
+      input={
+        <Card variant="elevated">
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <span>Numerical Text Representation (Embeddings)</span>
+                <InfoHelp topicId="workbenchEmbeddings" />
+              </CardTitle>
+              <CardDescription>
+                An embedding converts text into a numerical representation so that related information
+                can be compared mathematically.
+              </CardDescription>
+            </div>
+            <WorkbenchExampleButton
+              label="Insert Sample Text"
               disabled={mutation.isPending}
-              error={errorMsg ?? undefined}
-              placeholder="Enter a document passage or search query…"
-              hint={`${text.trim().length.toLocaleString()} / ${MAX_EMBEDDING_TEXT_LENGTH.toLocaleString()} characters`}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (errorMsg) setErrorMsg(null);
+              onClick={() => {
+                setText('AgentFlow orchestrates document retrieval, agents, and deterministic workflows.');
+                setPurpose('document');
+                setErrorMsg(null);
               }}
             />
+          </CardHeader>
 
-            <div className="sm:max-w-xs">
-              <Select
-                label="Embedding Purpose"
+          <CardContent>
+            <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+              <Textarea
+                label="Text to Embed"
                 helpTopicId="embeddings"
-                value={purpose}
+                rows={4}
+                value={text}
                 disabled={mutation.isPending}
-                options={EMBEDDING_PURPOSE_OPTIONS}
-                hint="Select 'document' for indexed text or 'query' for search queries."
-                onChange={(e) => setPurpose(e.target.value as EmbeddingPurpose)}
+                error={errorMsg ?? undefined}
+                placeholder="Enter a document passage or search query…"
+                hint={`${text.trim().length.toLocaleString()} / ${MAX_EMBEDDING_TEXT_LENGTH.toLocaleString()} characters`}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
               />
-            </div>
 
-            <WorkbenchStatelessBanner message="POST /api/embeddings/generate embeds one text string per request using the backend's configured 3,072-dimension model and does not write to PostgreSQL." />
+              <div className="sm:max-w-xs">
+                <Select
+                  label="Embedding Purpose"
+                  helpTopicId="embeddings"
+                  value={purpose}
+                  disabled={mutation.isPending}
+                  options={EMBEDDING_PURPOSE_OPTIONS}
+                  hint="Select 'document' for indexed text or 'query' for search queries."
+                  onChange={(e) => setPurpose(e.target.value as EmbeddingPurpose)}
+                />
+              </div>
 
-            <WorkbenchStatusFeedback
-              isPending={mutation.isPending}
-              pendingLabel="Generating embedding vector via Gemini…"
-              error={mutation.error}
-              resourceLabel="Text embedding generation"
-              trackedInHistory={false}
-              stoppedByClient={stoppedByClient}
-              onStopWaiting={() => {
-                abortRef.current?.abort();
-                setStoppedByClient(true);
-              }}
+              <WorkbenchStatelessBanner message="POST /api/embeddings/generate embeds one text string per request using the backend's configured 3,072-dimension model and does not write to PostgreSQL." />
+
+              <WorkbenchStatusFeedback
+                isPending={mutation.isPending}
+                pendingLabel="Generating embedding vector via Gemini…"
+                error={mutation.error}
+                resourceLabel="Text embedding generation"
+                trackedInHistory={false}
+                stoppedByClient={stoppedByClient}
+                onStopWaiting={() => {
+                  abortRef.current?.abort();
+                  setStoppedByClient(true);
+                }}
+              />
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={mutation.isPending}
+                  leftIcon={<Play className="h-3.5 w-3.5" />}
+                >
+                  {mutation.isPending ? 'Generating…' : 'Generate Representation'}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      }
+      output={
+        snapshot ? (
+          <WorkbenchResultCard
+            title="Generated Embedding Vector"
+            subtitle="High-dimensional numerical representation (3,072 dims for Gemini default)"
+            trackedInHistory={false}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton
+                  value={JSON.stringify(snapshot.response.embedding)}
+                  label="Copy Vector"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleDownloadJson}
+                  leftIcon={<Download className="h-3.5 w-3.5" />}
+                >
+                  Export JSON
+                </Button>
+              </div>
+            }
+          >
+            <WorkbenchMetricsGrid
+              durationMs={snapshot.durationMs}
+              metrics={[
+                { label: 'Embedding Model', value: snapshot.response.model },
+                {
+                  label: 'Representation Size',
+                  value: `${snapshot.response.dimensions.toLocaleString()} dims`,
+                },
+                ...(vectorStats
+                  ? [
+                      { label: 'Min / Max (Derived)', value: `${vectorStats.min.toFixed(4)} / ${vectorStats.max.toFixed(4)}` },
+                      { label: 'L2 Magnitude (Derived)', value: vectorStats.l2Norm.toFixed(4) },
+                    ]
+                  : []),
+              ]}
             />
 
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                variant="primary"
-                loading={mutation.isPending}
-                leftIcon={<Play className="h-3.5 w-3.5" />}
-              >
-                {mutation.isPending ? 'Generating…' : 'Generate Representation'}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      {snapshot ? (
-        <WorkbenchResultCard
-          title="Generated Embedding Vector"
-          subtitle="High-dimensional numerical representation (3,072 dims for Gemini default)"
-          trackedInHistory={false}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <CopyButton
-                value={JSON.stringify(snapshot.response.embedding)}
-                label="Copy Vector"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={handleDownloadJson}
-                leftIcon={<Download className="h-3.5 w-3.5" />}
-              >
-                Export JSON
-              </Button>
-            </div>
-          }
-        >
-          <WorkbenchMetricsGrid
-            durationMs={snapshot.durationMs}
-            metrics={[
-              { label: 'Embedding Model', value: snapshot.response.model },
-              {
-                label: 'Representation Size',
-                value: `${snapshot.response.dimensions.toLocaleString()} dims`,
-              },
-              ...(vectorStats
-                ? [
-                    { label: 'Min / Max (Derived)', value: `${vectorStats.min.toFixed(4)} / ${vectorStats.max.toFixed(4)}` },
-                    { label: 'L2 Magnitude (Derived)', value: vectorStats.l2Norm.toFixed(4) },
-                  ]
-                : []),
-            ]}
-          />
-
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E293B]">
-                <span>
-                  {showFullVector
-                    ? `Complete Vector (${snapshot.response.embedding.length.toLocaleString()} values)`
-                    : `Numerical Preview (first 16 of ${snapshot.response.embedding.length.toLocaleString()} dimensions)`}
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E293B]">
+                  <span>
+                    {showFullVector
+                      ? `Complete Vector (${snapshot.response.embedding.length.toLocaleString()} values)`
+                      : `Numerical Preview (first 16 of ${snapshot.response.embedding.length.toLocaleString()} dimensions)`}
+                  </span>
+                  <InfoHelp topicId="vectorDimensions" />
                 </span>
-                <InfoHelp topicId="vectorDimensions" />
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowFullVector((p) => !p)}
-                aria-expanded={showFullVector}
-                className="inline-flex items-center gap-1 font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
-              >
-                {showFullVector ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5" />
-                )}
-                <span>{showFullVector ? 'Show Preview Only' : 'Expand Full Vector'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFullVector((p) => !p)}
+                  aria-expanded={showFullVector}
+                  className="inline-flex items-center gap-1 font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
+                >
+                  {showFullVector ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                  <span>{showFullVector ? 'Show Preview Only' : 'Expand Full Vector'}</span>
+                </button>
+              </div>
+
+              <pre className="overflow-x-auto max-h-64 font-mono text-[11px] text-[#334155] leading-relaxed">
+                {showFullVector
+                  ? JSON.stringify(snapshot.response.embedding, null, 2)
+                  : `[${snapshot.response.embedding
+                      .slice(0, 16)
+                      .map((v) => v.toFixed(6))
+                      .join(', ')}, …]`}
+              </pre>
+
+              <p className="text-[11px] text-[#64748B]">
+                Note: Derived vector summary metrics reflect numerical coordinate distributions only;
+                individual embedding coordinates do not map directly to isolated human concepts.
+              </p>
             </div>
 
-            <pre className="overflow-x-auto max-h-64 font-mono text-[11px] text-[#334155] leading-relaxed">
-              {showFullVector
-                ? JSON.stringify(snapshot.response.embedding, null, 2)
-                : `[${snapshot.response.embedding
-                    .slice(0, 16)
-                    .map((v) => v.toFixed(6))
-                    .join(', ')}, …]`}
-            </pre>
-
-            <p className="text-[11px] text-[#64748B]">
-              Note: Derived vector summary metrics reflect numerical coordinate distributions only;
-              individual embedding coordinates do not map directly to isolated human concepts.
-            </p>
-          </div>
-
-          <WorkbenchRawPayloadToggle data={{ model: snapshot.response.model, dimensions: snapshot.response.dimensions }} title="Response Metadata Summary" />
-        </WorkbenchResultCard>
-      ) : null}
-    </div>
+            <WorkbenchRawPayloadToggle data={{ model: snapshot.response.model, dimensions: snapshot.response.dimensions }} title="Response Metadata Summary" />
+          </WorkbenchResultCard>
+        ) : (
+          <WorkbenchOutputPlaceholder
+            title="Embedding Vector Preview"
+            description="Enter text and pick document or query purpose on the left to inspect its embedding dimensionality, vector magnitude, and coordinate values."
+            hints={['3,072 dimensions', 'Min/Max & L2 norm', 'Expand full vector']}
+          />
+        )
+      }
+    />
   );
 }

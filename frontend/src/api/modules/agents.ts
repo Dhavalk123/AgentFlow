@@ -8,6 +8,10 @@ import type {
   AgentTeamRunResponse,
   AgentTeamTemplateListResponse,
   AgentTeamValidateResponse,
+  DeleteResourceResponse,
+  SavedAgentTeamListResponse,
+  SavedAgentTeamResponse,
+  SavedAgentTeamSaveRequest,
 } from '../../types/api';
 
 export const agentsApi = {
@@ -32,4 +36,33 @@ export const agentTeamsApi = {
       signal,
       timeoutMs: API_TIMEOUTS.longRunningMs,
     }),
+
+  listSaved: (signal?: AbortSignal) =>
+    apiClient.get<SavedAgentTeamListResponse>('/api/agent-teams/saved', { signal }),
+
+  getSaved: (savedId: string, signal?: AbortSignal) =>
+    apiClient.get<SavedAgentTeamResponse>(
+      `/api/agent-teams/saved/${encodeURIComponent(savedId)}`,
+      { signal },
+    ),
+
+  createSaved: (payload: SavedAgentTeamSaveRequest, signal?: AbortSignal) =>
+    apiClient.post<SavedAgentTeamResponse>('/api/agent-teams/saved', payload, { signal }),
+
+  updateSaved: (
+    savedId: string,
+    payload: SavedAgentTeamSaveRequest,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.put<SavedAgentTeamResponse>(
+      `/api/agent-teams/saved/${encodeURIComponent(savedId)}`,
+      payload,
+      { signal },
+    ),
+
+  deleteSaved: (savedId: string, signal?: AbortSignal) =>
+    apiClient.delete<DeleteResourceResponse>(
+      `/api/agent-teams/saved/${encodeURIComponent(savedId)}`,
+      { signal },
+    ),
 };

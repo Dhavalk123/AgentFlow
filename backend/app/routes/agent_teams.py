@@ -1,9 +1,16 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 from ..ai_core.agent_team_service import run_agent_team, validate_agent_team
 from ..ai_core.execution_history_service import (
     ExecutionOutcome,
     build_safe_prompt_preview,
     track_top_level_execution,
+)
+from ..ai_core.saved_definitions_service import (
+    create_saved_agent_team,
+    delete_saved_agent_team,
+    get_saved_agent_team,
+    list_saved_agent_teams,
+    update_saved_agent_team,
 )
 from ..ai_core.team_templates import list_agent_team_templates
 from ..auth.dependencies import AIRateLimitedUser, CurrentUser
@@ -13,7 +20,11 @@ from ..schemas import (
     AgentTeamRunResponse,
     AgentTeamTemplateListResponse,
     AgentTeamValidateResponse,
+    DeleteResourceResponse,
     ErrorResponse,
+    SavedAgentTeamListResponse,
+    SavedAgentTeamResponse,
+    SavedAgentTeamSaveRequest,
 )
 
 router = APIRouter(tags=["Agent Teams"])
@@ -111,3 +122,101 @@ async def run_agent_team_route(
         ),
     )
     return AgentTeamRunResponse.model_validate(result)
+
+
+@router.get(
+    "/saved",
+    response_model=SavedAgentTeamListResponse,
+    summary="List user-saved custom agent teams",
+    description="Returns custom multi-agent team definitions owned by the authenticated account sorted by last updated.",
+    responses={
+        500: {"model": ErrorResponse, "description": "Database not configured or error."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def list_saved_agent_teams_route(
+    current_user: CurrentUser,
+) -> SavedAgentTeamListResponse:
+    result = await list_saved_agent_teams(user_id=current_user.id)
+    return SavedAgentTeamListResponse.model_validate(result)
+
+
+@router.post(
+    "/saved",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SavedAgentTeamResponse,
+    summary="Save a custom agent team to account",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid team definition or max saved cap reached."},
+        404: {"model": ErrorResponse, "description": "Referenced knowledge base not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def create_saved_agent_team_route(
+    payload: SavedAgentTeamSaveRequest,
+    current_user: CurrentUser,
+) -> SavedAgentTeamResponse:
+    result = await create_saved_agent_team(
+        payload.definition.model_dump(exclude_none=True),
+        user_id=current_user.id,
+    )
+    return SavedAgentTeamResponse.model_validate(result)
+
+
+@router.get(
+    "/saved/{saved_id}",
+    response_model=SavedAgentTeamResponse,
+    summary="Get a saved custom agent team",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid saved team ID."},
+        404: {"model": ErrorResponse, "description": "Saved agent team not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def get_saved_agent_team_route(
+    saved_id: str,
+    current_user: CurrentUser,
+) -> SavedAgentTeamResponse:
+    result = await get_saved_agent_team(saved_id, user_id=current_user.id)
+    return SavedAgentTeamResponse.model_validate(result)
+
+
+@router.put(
+    "/saved/{saved_id}",
+    response_model=SavedAgentTeamResponse,
+    summary="Update a saved custom agent team",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid team definition or saved team ID."},
+        404: {"model": ErrorResponse, "description": "Saved agent team or referenced knowledge base not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def update_saved_agent_team_route(
+    saved_id: str,
+    payload: SavedAgentTeamSaveRequest,
+    current_user: CurrentUser,
+) -> SavedAgentTeamResponse:
+    result = await update_saved_agent_team(
+        saved_id,
+        payload.definition.model_dump(exclude_none=True),
+        user_id=current_user.id,
+    )
+    return SavedAgentTeamResponse.model_validate(result)
+
+
+@router.delete(
+    "/saved/{saved_id}",
+    response_model=DeleteResourceResponse,
+    summary="Delete a saved custom agent team",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid saved team ID."},
+        404: {"model": ErrorResponse, "description": "Saved agent team not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def delete_saved_agent_team_route(
+    saved_id: str,
+    current_user: CurrentUser,
+) -> DeleteResourceResponse:
+    result = await delete_saved_agent_team(saved_id, user_id=current_user.id)
+    return DeleteResourceResponse.model_validate(result)

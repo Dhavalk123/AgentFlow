@@ -6,6 +6,7 @@ import {
   Eye,
   FilterX,
   RefreshCw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { ExecutionDetailDrawer } from '../components/executions/ExecutionDetailDrawer';
 import { FriendlyErrorCard } from '../components/shared/FriendlyErrorCard';
@@ -31,6 +32,7 @@ import {
   EXECUTION_TYPE_META,
   type ExecutionFilterState,
   formatDuration,
+  formatFullDateTime,
   formatOperationName,
   formatTimestamp,
   getExecutionStatusInfo,
@@ -68,6 +70,12 @@ export function ExecutionsPage() {
   const [limit, setLimit] = useState<number>(20);
   const [offset, setOffset] = useState<number>(0);
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
+  const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
+  const [visibleColumns, setVisibleColumns] = useState({
+    model: true,
+    knowledgeBase: true,
+    executionId: false,
+  });
 
   const dateRangeError = validateDateRange(filters.fromDate, filters.toDate);
   const activeFilterCount = countActiveExecutionFilters(filters);
@@ -177,46 +185,140 @@ export function ExecutionsPage() {
         }
       />
 
-      {/* Compact Filtered Summary Strip */}
+      {/* Compact Summary Bar (Filtered vs All-Time explicitly labeled) */}
       {statsQuery.data ? (
-        <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <span className="text-[#64748B]">Matching Activity</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
-              {statsQuery.data.totalExecutions.toLocaleString()}
-            </div>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
+            <span className="font-semibold text-[#334155]">
+              {activeFilterCount > 0
+                ? `Filtered Summary (${activeFilterCount} active filter${activeFilterCount === 1 ? '' : 's'})`
+                : 'Workspace Totals (All Activity)'}
+            </span>
+            <span>Statistics reflect the current server query scope</span>
           </div>
-          <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/55 px-3.5 py-2.5">
-            <span className="text-[#065F46]">Completed</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#059669] tabular-nums">
-              {statsQuery.data.successfulExecutions.toLocaleString()}
+          <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-[#E2E8F0] text-xs">
+            <div className="lg:pr-4">
+              <span className="text-[#64748B] font-medium">
+                {activeFilterCount > 0 ? 'Matching Activity' : 'Total Activity'}
+              </span>
+              <div className="mt-0.5 font-mono text-lg font-semibold text-[#1E293B] tabular-nums">
+                {statsQuery.data.totalExecutions.toLocaleString()}
+              </div>
             </div>
-          </div>
-          <div className="rounded-xl border border-[#FECDD3] bg-[#FFE4E6]/55 px-3.5 py-2.5">
-            <span className="text-[#9F1239]">Failed / Timed Out / Limit</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#E11D48] tabular-nums">
-              {statsQuery.data.failedExecutions.toLocaleString()}
+            <div className="lg:px-4">
+              <span className="text-[#065F46] font-medium">Completed</span>
+              <div className="mt-0.5 font-mono text-lg font-semibold text-[#059669] tabular-nums">
+                {statsQuery.data.successfulExecutions.toLocaleString()}
+              </div>
             </div>
-          </div>
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <span className="text-[#64748B]">Average Time Taken</span>
-            <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
-              {formatDuration(statsQuery.data.averageDurationMs)}
+            <div className="lg:px-4">
+              <span className="text-[#9F1239] font-medium">Failed / Timed Out / Limit</span>
+              <div className="mt-0.5 font-mono text-lg font-semibold text-[#E11D48] tabular-nums">
+                {statsQuery.data.failedExecutions.toLocaleString()}
+              </div>
+            </div>
+            <div className="lg:pl-4">
+              <span className="text-[#64748B] font-medium">Average Time Taken</span>
+              <div className="mt-0.5 font-mono text-lg font-semibold text-[#1E293B] tabular-nums">
+                {formatDuration(statsQuery.data.averageDurationMs)}
+              </div>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* Filter Bar */}
+      {/* Compact Filter Bar + Columns Selector */}
       <Card>
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
-              <span>Filter Activity</span>
-              <InfoHelp topicId="filteringPagination" />
-            </span>
+        <CardContent className="p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
+                <span>Filter Activity</span>
+                <InfoHelp topicId="filteringPagination" />
+              </span>
+              <span className="text-[11px] text-[#64748B]">
+                Dates use your local calendar day converted to UTC
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {activeFilterCount > 0 ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearFilters}
+                  leftIcon={<FilterX className="h-3.5 w-3.5" />}
+                >
+                  Clear all filters
+                </Button>
+              ) : null}
+
+              <div className="relative">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-expanded={columnsMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setColumnsMenuOpen((prev) => !prev)}
+                  leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                >
+                  Columns
+                </Button>
+                {columnsMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Toggle table columns"
+                    className="absolute right-0 top-full mt-1.5 z-30 w-52 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-2.5 shadow-[0_12px_28px_rgba(15,23,42,0.12)] space-y-2 text-xs"
+                  >
+                    <div className="text-[11px] font-semibold text-[#64748B] px-1">
+                      Optional Columns
+                    </div>
+                    <label className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#F8FAFC] cursor-pointer text-[#1E293B]">
+                      <input
+                        type="checkbox"
+                        checked={visibleColumns.model}
+                        onChange={(e) =>
+                          setVisibleColumns((prev) => ({ ...prev, model: e.target.checked }))
+                        }
+                        className="rounded border-[#CBD5E1] text-[#635BDB] focus:ring-[#635BDB]"
+                      />
+                      <span>AI Model</span>
+                    </label>
+                    <label className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#F8FAFC] cursor-pointer text-[#1E293B]">
+                      <input
+                        type="checkbox"
+                        checked={visibleColumns.knowledgeBase}
+                        onChange={(e) =>
+                          setVisibleColumns((prev) => ({
+                            ...prev,
+                            knowledgeBase: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-[#CBD5E1] text-[#635BDB] focus:ring-[#635BDB]"
+                      />
+                      <span>Knowledge Base</span>
+                    </label>
+                    <label className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#F8FAFC] cursor-pointer text-[#1E293B]">
+                      <input
+                        type="checkbox"
+                        checked={visibleColumns.executionId}
+                        onChange={(e) =>
+                          setVisibleColumns((prev) => ({
+                            ...prev,
+                            executionId: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-[#CBD5E1] text-[#635BDB] focus:ring-[#635BDB]"
+                      />
+                      <span>Execution ID</span>
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
             <Select
               label="Feature / Type"
               value={filters.executionType}
@@ -256,23 +358,6 @@ export function ExecutionsPage() {
               value={filters.toDate}
               onChange={(e) => updateFilter('toDate', e.target.value)}
             />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-[#64748B]">
-              Date filters use your local calendar day boundaries converted to UTC on search.
-            </span>
-
-            {activeFilterCount > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleClearFilters}
-                leftIcon={<FilterX className="h-3.5 w-3.5" />}
-              >
-                Clear all filters
-              </Button>
-            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -348,18 +433,24 @@ export function ExecutionsPage() {
           {executions.length > 0 ? (
             <>
               {/* Desktop Table */}
-              <div className="hidden xl:block overflow-x-auto">
+              <div className="hidden lg:block overflow-x-auto rounded-t-2xl">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E8F0] text-[#64748B] bg-[#F8FAFC]">
-                      <th className="py-3 px-4 font-medium">Operation</th>
-                      <th className="py-3 px-3 font-medium">Feature</th>
-                      <th className="py-3 px-3 font-medium">Status</th>
-                      <th className="py-3 px-3 font-medium">AI Model</th>
-                      <th className="py-3 px-3 font-medium">Knowledge Base</th>
-                      <th className="py-3 px-3 font-medium text-right">Time Taken</th>
-                      <th className="py-3 px-3 font-medium">Created</th>
-                      <th className="py-3 px-4 font-medium text-right">Action</th>
+                      <th className="py-3 px-4 font-semibold">Operation &amp; Feature</th>
+                      <th className="py-3 px-3 font-semibold">Status</th>
+                      {visibleColumns.model ? (
+                        <th className="py-3 px-3 font-semibold">AI Model</th>
+                      ) : null}
+                      {visibleColumns.knowledgeBase ? (
+                        <th className="py-3 px-3 font-semibold">Knowledge Base</th>
+                      ) : null}
+                      {visibleColumns.executionId ? (
+                        <th className="py-3 px-3 font-semibold">Execution ID</th>
+                      ) : null}
+                      <th className="py-3 px-3 font-semibold text-right">Time Taken</th>
+                      <th className="py-3 px-3 font-semibold">Created</th>
+                      <th className="py-3 px-4 font-semibold text-right">Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
@@ -375,13 +466,16 @@ export function ExecutionsPage() {
                       return (
                         <tr
                           key={item.id}
-                          className="hover:bg-[#F8FAFC] transition-colors"
+                          onClick={() => setSelectedExecutionId(item.id)}
+                          className="hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                         >
-                          <td className="py-3 px-4 font-medium text-[#1E293B] max-w-[210px] truncate">
-                            {formatOperationName(item.operationName)}
-                          </td>
-                          <td className="py-3 px-3 text-[#475569] whitespace-nowrap">
-                            {typeInfo.label}
+                          <td className="py-3 px-4 max-w-[260px]">
+                            <div className="font-semibold text-[#1E293B] truncate">
+                              {formatOperationName(item.operationName)}
+                            </div>
+                            <span className="mt-1 inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-medium text-[#475569]">
+                              {typeInfo.label}
+                            </span>
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
                             <StatusIndicator
@@ -389,27 +483,45 @@ export function ExecutionsPage() {
                               label={statusInfo.label}
                             />
                           </td>
-                          <td className="py-3 px-3 font-mono text-[11px] text-[#64748B] whitespace-nowrap">
-                            {item.model ?? '—'}
-                          </td>
-                          <td
-                            className={`py-3 px-3 max-w-[170px] truncate ${
-                              kbRes.isDeletedOrMissing ? 'text-[#B45309] font-medium' : 'text-[#475569]'
-                            }`}
-                          >
-                            {kbRes.label}
-                          </td>
+                          {visibleColumns.model ? (
+                            <td className="py-3 px-3 font-mono text-[11px] text-[#64748B] whitespace-nowrap">
+                              {item.model ?? '—'}
+                            </td>
+                          ) : null}
+                          {visibleColumns.knowledgeBase ? (
+                            <td
+                              className={`py-3 px-3 max-w-[170px] truncate ${
+                                kbRes.isDeletedOrMissing ? 'text-[#B45309] font-medium' : 'text-[#475569]'
+                              }`}
+                            >
+                              {kbRes.label}
+                            </td>
+                          ) : null}
+                          {visibleColumns.executionId ? (
+                            <td
+                              className="py-3 px-3 font-mono text-[11px] text-[#64748B] max-w-[140px] truncate"
+                              title={item.id}
+                            >
+                              {item.id}
+                            </td>
+                          ) : null}
                           <td className="py-3 px-3 font-mono text-[#334155] text-right whitespace-nowrap tabular-nums">
                             {formatDuration(item.durationMs)}
                           </td>
-                          <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
+                          <td
+                            className="py-3 px-3 text-[#64748B] whitespace-nowrap"
+                            title={formatFullDateTime(item.createdAt)}
+                          >
                             {formatTimestamp(item.createdAt)}
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <Button
-                              variant="ghost"
+                              variant="secondary"
                               size="sm"
-                              onClick={() => setSelectedExecutionId(item.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedExecutionId(item.id);
+                              }}
                               aria-label={`Inspect ${formatOperationName(item.operationName)}`}
                               leftIcon={<Eye className="h-3.5 w-3.5" />}
                             >
@@ -424,7 +536,7 @@ export function ExecutionsPage() {
               </div>
 
               {/* Mobile / Narrow-Viewport Stacked Cards */}
-              <div className="xl:hidden divide-y divide-[#E2E8F0]">
+              <div className="lg:hidden divide-y divide-[#E2E8F0]">
                 {executions.map((item) => {
                   const typeInfo = getExecutionTypeInfo(item.executionType);
                   const statusInfo = getExecutionStatusInfo(item.status);
@@ -435,7 +547,11 @@ export function ExecutionsPage() {
                   );
 
                   return (
-                    <div key={item.id} className="p-4 space-y-2.5">
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedExecutionId(item.id)}
+                      className="p-4 space-y-2.5 hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-sm font-semibold text-[#1E293B] truncate">
@@ -452,16 +568,20 @@ export function ExecutionsPage() {
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs text-[#64748B]">
-                        <div className="truncate">
-                          Model:{' '}
-                          <code className="font-mono text-[#334155]">
-                            {item.model ?? '—'}
-                          </code>
-                        </div>
+                        {visibleColumns.model ? (
+                          <div className="truncate">
+                            Model:{' '}
+                            <code className="font-mono text-[#334155]">
+                              {item.model ?? '—'}
+                            </code>
+                          </div>
+                        ) : (
+                          <div className="text-[#475569]">Duration</div>
+                        )}
                         <div className="text-right font-mono text-[#334155]">
                           {formatDuration(item.durationMs)}
                         </div>
-                        {item.knowledgeBaseId ? (
+                        {visibleColumns.knowledgeBase && item.knowledgeBaseId ? (
                           <div
                             className={`col-span-2 truncate ${
                               kbRes.isDeletedOrMissing ? 'text-[#B45309] font-medium' : 'text-[#475569]'
@@ -470,13 +590,21 @@ export function ExecutionsPage() {
                             KB: {kbRes.label}
                           </div>
                         ) : null}
+                        {visibleColumns.executionId ? (
+                          <div className="col-span-2 font-mono text-[11px] text-[#64748B] truncate">
+                            ID: {item.id}
+                          </div>
+                        ) : null}
                       </div>
 
                       <div className="flex justify-end pt-1">
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => setSelectedExecutionId(item.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedExecutionId(item.id);
+                          }}
                           leftIcon={<Eye className="h-3.5 w-3.5" />}
                         >
                           Inspect Details

@@ -4,9 +4,29 @@ _BUILTIN_WORKFLOW_TEMPLATES: list[dict[str, Any]] = [
     {
         "id": "text-summarization",
         "title": "Text Summarization Workflow",
-        "description": "Accepts raw text input, generates a concise bulleted summary using summarize_text, and outputs the summary metrics.",
+        "description": "Beginner-friendly 3-step sequential flow: accepts any text, generates a concise bulleted summary with summarize_text, and outputs reduction metrics.",
         "requiredInputs": ["text"],
         "requiresKnowledgeBase": False,
+        "recommended": True,
+        "approachExplanation": "Deterministic 3-node tool pipeline (Input -> Summarize Tool -> Output) with 1 automatic retry on transient failure.",
+        "expectedOutputSummary": "Returns `summary` bullet points, `model` used, and word `reductionPercentage`.",
+        "sampleInputs": [
+            {
+                "id": "architecture-notes",
+                "label": "Load Technical Architecture Sample",
+                "description": "Architecture overview demonstrating concise bullet summarization and word reduction.",
+                "inputs": {
+                    "text": (
+                        "AgentFlow separates AI generation, prompt rendering, document parsing, vector search, "
+                        "tool-using agents, and deterministic DAG workflows into reusable backend services. "
+                        "Documents uploaded to private Knowledge Bases are extracted in memory, split into overlapping "
+                        "segments, embedded into 3,072-dimension vectors with gemini-embedding-001, and stored in "
+                        "PostgreSQL with pgvector. Both synchronous and persistent background workflow runs validate "
+                        "graph structure and Enforce strict 180-second execution deadlines."
+                    )
+                },
+            }
+        ],
         "definition": {
             "name": "Text Summarization Workflow",
             "description": "Summarize supplied text into concise bullet points.",
@@ -60,10 +80,23 @@ _BUILTIN_WORKFLOW_TEMPLATES: list[dict[str, Any]] = [
     },
     {
         "id": "candidate-screening",
-        "title": "Candidate Extraction and Conditional Screening Workflow",
-        "description": "Extracts candidate details as JSON, checks whether yearsExperience >= 3, and routes either to qualified summarization or rejection output.",
+        "title": "Legacy Decision-Routing Workflow (Schema Example)",
+        "description": "Legacy conditional routing example (kept for compatibility): extracts typed JSON fields, branches on yearsExperience >= 3, and runs summarization only on the True branch. For new demos, prefer Customer Escalation Triage & Policy Router.",
         "requiredInputs": ["text"],
         "requiresKnowledgeBase": False,
+        "recommended": False,
+        "approachExplanation": "Demonstrates typed extraction (`number`) feeding a deterministic numeric `condition` node (`greater_than_or_equal`). Kept for backward compatibility; prefer neutral technical triage examples for public demos.",
+        "expectedOutputSummary": "Returns `decision` (`shortlisted` or `not_qualified`), extracted `candidate` fields, and `summary` when shortlisted.",
+        "sampleInputs": [
+            {
+                "id": "qualified-sample",
+                "label": "Load Conditional Routing Sample (>= 3)",
+                "description": "Demonstrates numeric extraction triggering the True branch.",
+                "inputs": {
+                    "text": "Priya Nair is a Backend Engineer with 5 years of Python, FastAPI, and PostgreSQL experience."
+                },
+            }
+        ],
         "definition": {
             "name": "Candidate Extraction and Conditional Screening Workflow",
             "description": "Extract structured candidate data and branch on minimum experience.",
@@ -176,9 +209,22 @@ _BUILTIN_WORKFLOW_TEMPLATES: list[dict[str, Any]] = [
     {
         "id": "kb-research-summary",
         "title": "Knowledge Base Research and Summarization Workflow",
-        "description": "Answers a question from a scoped knowledge base using RAG, summarizes the grounded answer, and outputs both with cited sources.",
+        "description": "Answers a question grounded in a scoped Knowledge Base using RAG, condenses the verified answer into concise bullets, and preserves cited sources.",
         "requiredInputs": ["question"],
         "requiresKnowledgeBase": True,
+        "recommended": True,
+        "approachExplanation": "Chains `ask_knowledge_base` RAG Q&A into `summarize_text`, preserving workflow-wide `[Source N]` citation tracking.",
+        "expectedOutputSummary": "Returns full grounded `answer`, concise `summary`, and verified `sourceReferences` + `sources`.",
+        "sampleInputs": [
+            {
+                "id": "kb-policy-lookup",
+                "label": "Load Document Research Question",
+                "description": "Queries your selected Knowledge Base and summarizes cited findings.",
+                "inputs": {
+                    "question": "What are the key SLA timelines, escalation thresholds, and operating rules described in the uploaded documents?"
+                },
+            }
+        ],
         "definition": {
             "name": "Knowledge Base Research and Summarization Workflow",
             "description": "Research a scoped knowledge base and summarize the cited findings.",

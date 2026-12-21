@@ -2,6 +2,7 @@ import type {
   AuthLoginRequest,
   AuthLogoutResponse,
   AuthRegisterRequest,
+  AuthRegistrationPolicyResponse,
   AuthTokenResponse,
   AuthUser,
 } from '../../types/api';
@@ -18,6 +19,12 @@ function buildCsrfHeaders(): Record<string, string> {
 let inFlightRefresh: Promise<AuthTokenResponse> | null = null;
 
 export const authApi = {
+  registrationPolicy: (signal?: AbortSignal) =>
+    apiClient.get<AuthRegistrationPolicyResponse>('/api/auth/registration-policy', {
+      signal,
+      skipAuth: true,
+    }),
+
   register: (payload: AuthRegisterRequest, signal?: AbortSignal) =>
     apiClient.post<AuthTokenResponse>('/api/auth/register', payload, {
       signal,

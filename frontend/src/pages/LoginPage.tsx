@@ -59,7 +59,7 @@ export function LoginPage() {
   return (
     <AuthLayout
       title="Sign in to AgentFlow"
-      subtitle="Access your workflows, knowledge bases, AI agents, and execution logs."
+      subtitle="Build, run, and understand AI-powered workflows across tools, documents, and agents."
       footer={
         <div className="flex items-center justify-between gap-2">
           <span>New to AgentFlow?</span>
@@ -132,7 +132,8 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#64748B] hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#635BDB] rounded-r-xl cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />

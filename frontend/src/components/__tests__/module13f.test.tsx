@@ -534,4 +534,32 @@ describe('Module 13F AI Workbench & Standalone Utilities', () => {
       expect(screen.getByText('None (skipped)')).toBeInTheDocument();
     });
   });
+
+  it('Workbench split workspace renders meaningful output placeholders prior to execution across utilities without fake stats', async () => {
+    const qc = createTestQueryClient();
+    const sumSpy = vi.spyOn(textApi, 'summarize').mockResolvedValueOnce({
+      summary: 'Short crisp summary.',
+      model: 'gemini-2.5-flash',
+      originalWordCount: 12,
+      summaryWordCount: 3,
+      reductionPercentage: 75,
+    });
+
+    renderWorkbench('/workbench?tool=summarize', qc);
+
+    expect(screen.getByText('Generated Summary Output')).toBeInTheDocument();
+    expect(screen.queryByText('Word Count Comparison')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/source text/i), {
+      target: { value: 'One two three four five six seven eight nine ten eleven twelve.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^summarize text$/i }));
+
+    await waitFor(() => {
+      expect(sumSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Word Count Comparison')).toBeInTheDocument();
+      expect(screen.getByText('3 vs 12 words')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Generated Summary Output')).not.toBeInTheDocument();
+  });
 });

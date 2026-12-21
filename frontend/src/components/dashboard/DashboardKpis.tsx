@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Activity, CheckCircle2, Clock, Database, Layers, XCircle } from 'lucide-react';
 import { computeExecutionKpis, formatDuration } from '../../lib/executionUtils';
 import type { ExecutionStatsResponse } from '../../types/api';
 import { FriendlyErrorCard } from '../shared/FriendlyErrorCard';
-import { Card, CardContent, InfoHelp, Skeleton, StatusIndicator } from '../ui';
+import { Card, CardContent, InfoHelp, Skeleton, StatusIndicator, type StatusTone } from '../ui';
 
 export interface DashboardKpisProps {
   stats: ExecutionStatsResponse | undefined;
@@ -23,6 +24,8 @@ export function DashboardKpis({
   knowledgeBaseCount,
   documentCount,
 }: DashboardKpisProps) {
+  const [showAllStatuses, setShowAllStatuses] = useState(false);
+
   if (isLoading && !stats) {
     return (
       <div className="space-y-4">
@@ -66,24 +69,35 @@ export function DashboardKpis({
   const cancelledPct =
     kpis.totalExecutions > 0 ? (kpis.cancelledExecutions / kpis.totalExecutions) * 100 : 0;
 
+  const hasFailures = kpis.failedExecutions > 0;
+  const statusItems: Array<{ status: StatusTone; label: string; count: number }> = [
+    { status: 'completed', label: 'Completed', count: kpis.successfulExecutions },
+    { status: 'running', label: 'Running', count: kpis.runningCount },
+    { status: 'queued', label: 'Queued', count: kpis.queuedCount },
+    { status: 'failed', label: 'Failed', count: kpis.rawFailedCount },
+    { status: 'timed_out', label: 'Timed Out', count: kpis.timedOutCount },
+    { status: 'budget_exhausted', label: 'Limit Reached', count: kpis.budgetExhaustedCount },
+    { status: 'cancelled', label: 'Cancelled', count: kpis.cancelledExecutions },
+  ];
+  const nonZeroStatuses = statusItems.filter((item) => item.count > 0);
+  const visibleStatuses = showAllStatuses
+    ? statusItems
+    : nonZeroStatuses.length > 0
+      ? nonZeroStatuses
+      : [];
+
   return (
     <div className="space-y-3">
       {/* Primary Metric Cards */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <Card variant="elevated" className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#635BDB] via-[#8B5CF6] to-transparent"
-          />
-          <CardContent className="p-4 space-y-2.5">
+        <Card variant="elevated">
+          <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
               <span className="inline-flex items-center gap-1.5">
                 <span>Total Activity</span>
                 <InfoHelp topicId="totalExecutions" />
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
-                <Layers className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <Layers className="h-4 w-4 text-[#635BDB]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl sm:text-[28px] leading-none font-semibold text-[#1E293B] tabular-nums tracking-tight">
               {kpis.totalExecutions.toLocaleString()}
@@ -95,12 +109,8 @@ export function DashboardKpis({
           </CardContent>
         </Card>
 
-        <Card variant="elevated" className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#059669] via-[#10B981] to-transparent"
-          />
-          <CardContent className="p-4 space-y-2.5">
+        <Card variant="elevated">
+          <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
               <span className="inline-flex items-center gap-1.5">
                 <span>Success Rate</span>
@@ -109,9 +119,7 @@ export function DashboardKpis({
                   ariaLabel="How success rate is calculated"
                 />
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] text-[#059669]">
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <CheckCircle2 className="h-4 w-4 text-[#059669]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl sm:text-[28px] leading-none font-semibold text-[#1E293B] tabular-nums tracking-tight">
               {kpis.successRatePercent !== null ? `${kpis.successRatePercent}%` : '—'}
@@ -124,28 +132,37 @@ export function DashboardKpis({
           </CardContent>
         </Card>
 
-        <Card variant="elevated" className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-transparent"
-          />
-          <CardContent className="p-4 space-y-2.5">
+        <Card
+          variant="elevated"
+          className={
+            hasFailures
+              ? 'border-[#FECDD3] bg-[#FFF1F2]/75'
+              : undefined
+          }
+        >
+          <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
-              <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  hasFailures ? 'text-[#9F1239] font-semibold' : ''
+                }`}
+              >
                 <span>Unsuccessful Runs</span>
                 <InfoHelp
                   topicId="unsuccessfulExecutions"
                   ariaLabel="What counts as unsuccessful runs"
                 />
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#FECDD3] bg-[#FFE4E6] text-[#E11D48]">
-                <XCircle className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <XCircle className="h-4 w-4 text-[#E11D48]" aria-hidden="true" />
             </div>
-            <div className="font-mono text-2xl sm:text-[28px] leading-none font-semibold text-[#1E293B] tabular-nums tracking-tight">
+            <div
+              className={`font-mono text-2xl sm:text-[28px] leading-none font-semibold tabular-nums tracking-tight ${
+                hasFailures ? 'text-[#BE123C]' : 'text-[#1E293B]'
+              }`}
+            >
               {kpis.failedExecutions.toLocaleString()}
             </div>
-            <p className="text-xs text-[#64748B]">
+            <p className={`text-xs ${hasFailures ? 'text-[#9F1239]' : 'text-[#64748B]'}`}>
               {kpis.rawFailedCount.toLocaleString()} failed ·{' '}
               {kpis.timedOutCount.toLocaleString()} timed out ·{' '}
               {kpis.budgetExhaustedCount.toLocaleString()} limit reached
@@ -153,12 +170,8 @@ export function DashboardKpis({
           </CardContent>
         </Card>
 
-        <Card variant="elevated" className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-transparent"
-          />
-          <CardContent className="p-4 space-y-2.5">
+        <Card variant="elevated">
+          <CardContent className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#64748B]">
               <span className="inline-flex items-center gap-1.5">
                 <span>Average Time Taken</span>
@@ -167,9 +180,7 @@ export function DashboardKpis({
                   ariaLabel="How average time taken is calculated"
                 />
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#DBEAFE] text-[#0284C7]">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <Clock className="h-4 w-4 text-[#0284C7]" aria-hidden="true" />
             </div>
             <div className="font-mono text-2xl sm:text-[28px] leading-none font-semibold text-[#1E293B] tabular-nums tracking-tight">
               {formatDuration(kpis.averageDurationMs)}
@@ -211,10 +222,6 @@ export function DashboardKpis({
               <Activity className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
               <span>Status Breakdown</span>
               <InfoHelp topicId="inProgressExecutions" />
-              <span className="text-[#CBD5E1]">·</span>
-              <span className="text-[#64748B]">
-                {kpis.inProgressExecutions.toLocaleString()} in progress
-              </span>
               {typeof knowledgeBaseCount === 'number' ? (
                 <>
                   <span className="text-[#CBD5E1]">·</span>
@@ -235,54 +242,27 @@ export function DashboardKpis({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="completed" label="Completed" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.successfulExecutions.toLocaleString()}
-                </span>
-              </div>
+              {visibleStatuses.length > 0 ? (
+                visibleStatuses.map((item) => (
+                  <div key={item.status} className="inline-flex items-center gap-1.5">
+                    <StatusIndicator status={item.status} label={item.label} variant="inline" />
+                    <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
+                      {item.count.toLocaleString()}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <span className="text-[#64748B]">No runs recorded yet</span>
+              )}
 
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="running" label="Running" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.runningCount.toLocaleString()}
-                </span>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="queued" label="Queued" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.queuedCount.toLocaleString()}
-                </span>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="failed" label="Failed" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.rawFailedCount.toLocaleString()}
-                </span>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="timed_out" label="Timed Out" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.timedOutCount.toLocaleString()}
-                </span>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="budget_exhausted" label="Limit Reached" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.budgetExhaustedCount.toLocaleString()}
-                </span>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5">
-                <StatusIndicator status="cancelled" label="Cancelled" variant="inline" />
-                <span className="font-mono font-semibold text-[#1E293B] tabular-nums">
-                  {kpis.cancelledExecutions.toLocaleString()}
-                </span>
-              </div>
+              <button
+                type="button"
+                aria-expanded={showAllStatuses}
+                onClick={() => setShowAllStatuses((prev) => !prev)}
+                className="text-[11px] font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
+              >
+                {showAllStatuses ? 'Compact view' : 'All statuses'}
+              </button>
             </div>
           </div>
         </CardContent>

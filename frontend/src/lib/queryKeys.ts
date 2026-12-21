@@ -41,10 +41,12 @@ export const queryKeys = {
   agentTeams: {
     all: ['agent-teams'] as const,
     templates: () => [...queryKeys.agentTeams.all, 'templates'] as const,
+    saved: () => [...queryKeys.agentTeams.all, 'saved'] as const,
   },
   workflows: {
     all: ['workflows'] as const,
     templates: () => [...queryKeys.workflows.all, 'templates'] as const,
+    saved: () => [...queryKeys.workflows.all, 'saved'] as const,
     runs: (params?: WorkflowRunListParams) =>
       [...queryKeys.workflows.all, 'runs', params ?? {}] as const,
     runDetail: (runId: string) =>
@@ -84,5 +86,13 @@ export const cacheInvalidation = {
 
   afterExecution: async (queryClient: QueryClient) => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.executions.all });
+  },
+
+  afterSavedWorkflowChange: async (queryClient: QueryClient) => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.workflows.saved() });
+  },
+
+  afterSavedAgentTeamChange: async (queryClient: QueryClient) => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.agentTeams.saved() });
   },
 };

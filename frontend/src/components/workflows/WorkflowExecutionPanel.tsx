@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom';
 import { isApiError } from '../../api';
 import { isUncertainExecutionError } from '../../lib/agentUtils';
 import { formatDuration } from '../../lib/executionUtils';
+import { SAME_TASK_THREE_APPROACHES } from '../../lib/threeApproachesDemo';
 import { FLAGSHIP_DEMO_WORKFLOWS } from '../../lib/workflowDemos';
 import {
   extractRequiredInputFields,
@@ -27,6 +28,7 @@ import {
 } from '../../lib/workflowUtils';
 import type {
   KnowledgeBaseResponse,
+  TemplateSampleInputSchema,
   WorkflowDefinitionSchema,
   WorkflowRunResponse,
 } from '../../types/api';
@@ -55,6 +57,7 @@ export interface WorkflowExecutionModalProps {
   open: boolean;
   definition: WorkflowDefinitionSchema;
   knowledgeBaseMap: Map<string, KnowledgeBaseResponse>;
+  sampleInputs?: TemplateSampleInputSchema[];
   isSubmittingSync: boolean;
   isSubmittingAsync: boolean;
   syncError: Error | null;
@@ -68,6 +71,7 @@ export function WorkflowExecutionModal({
   open,
   definition,
   knowledgeBaseMap,
+  sampleInputs,
   isSubmittingSync,
   isSubmittingAsync,
   syncError,
@@ -80,10 +84,28 @@ export function WorkflowExecutionModal({
     () => extractRequiredInputFields(definition),
     [definition],
   );
-  const matchingDemo = useMemo(
-    () => FLAGSHIP_DEMO_WORKFLOWS.find((d) => d.definition.name === definition.name),
-    [definition.name],
-  );
+  const availableSamples = useMemo<TemplateSampleInputSchema[]>(() => {
+    if (sampleInputs && sampleInputs.length > 0) {
+      return sampleInputs;
+    }
+    const matchingDemo = FLAGSHIP_DEMO_WORKFLOWS.find(
+      (d) => d.definition.name === definition.name,
+    );
+    if (matchingDemo?.sampleInputs?.length) {
+      return matchingDemo.sampleInputs;
+    }
+    if (SAME_TASK_THREE_APPROACHES.workflow.definition.name === definition.name) {
+      return [
+        {
+          id: 'incident-sample',
+          label: 'Load Incident #INC-402 Sample',
+          description: SAME_TASK_THREE_APPROACHES.workflow.summary,
+          inputs: SAME_TASK_THREE_APPROACHES.workflow.sampleInputs,
+        },
+      ];
+    }
+    return [];
+  }, [definition.name, sampleInputs]);
 
   const [mode, setMode] = useState<'background' | 'sync'>('background');
   const [jsonInputMode, setJsonInputMode] = useState(false);
@@ -287,20 +309,20 @@ export function WorkflowExecutionModal({
             </button>
           </div>
 
-          {matchingDemo && matchingDemo.sampleInputs.length > 0 ? (
+          {availableSamples.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <span className="inline-flex items-center gap-1 text-[#64748B]">
                 <Sparkles className="h-3 w-3 text-[#D97706]" aria-hidden="true" />
                 <span>Sample Inputs:</span>
               </span>
-              {matchingDemo.sampleInputs.map((sample) => (
+              {availableSamples.map((sample) => (
                 <button
                   key={sample.id}
                   type="button"
                   disabled={busy}
                   onClick={() => applySampleInputs(sample.inputs)}
                   className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-[#334155] hover:border-[#635BDB] hover:bg-[#EEF2FF] hover:text-[#4338CA] cursor-pointer"
-                  title={sample.description}
+                  title={sample.description ?? undefined}
                 >
                   {sample.label}
                 </button>
@@ -585,8 +607,29 @@ export function WorkflowSyncResultPanel({
               </div>
             </div>
 
-            {/* Final Output */}
-            {result.finalOutput ? (
+            {/* Final Output / Error Priority */}
+            {result.status !== 'completed' ? (
+              <>
+                {result.finalOutput ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                        Partial / Final Output
+                      </h4>
+                      <CopyButton
+                        value={JSON.stringify(result.finalOutput, null, 2)}
+                        label="Copy Output"
+                      />
+                    </div>
+                    <JsonViewer data={result.finalOutput} title="Structured Output Payload" />
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-[#FECDD3] bg-[#FFF1F2]/60 p-3 text-xs text-[#9F1239]">
+                    No final output reached before execution stopped ({result.executedNodes} step{result.executedNodes === 1 ? '' : 's'} recorded below). Completed step traces are preserved.
+                  </div>
+                )}
+              </>
+            ) : result.finalOutput ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">

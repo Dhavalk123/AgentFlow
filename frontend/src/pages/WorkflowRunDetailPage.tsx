@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -14,7 +14,7 @@ import {
   StopCircle,
   Workflow,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { isWorkflowRunTerminal } from '../api/modules/workflows';
 import { AgentSourcesPanel } from '../components/agents/AgentSourcesPanel';
 import { AgentTraceViewer } from '../components/agents/AgentTraceViewer';
@@ -36,7 +36,13 @@ import {
   Skeleton,
   StatusIndicator,
 } from '../components/ui';
-import { WorkflowCanvas } from '../components/workflows/WorkflowCanvas';
+import { useOptionalAuth } from '../context/AuthContext';
+
+const LazyWorkflowCanvas = lazy(() =>
+  import('../components/workflows/WorkflowCanvas').then((m) => ({
+    default: m.WorkflowCanvas,
+  })),
+);
 import { useKnowledgeBases } from '../hooks/useKnowledgeBases';
 import { useCancelWorkflowRun } from '../hooks/useWorkflowRuns';
 import { useWorkflowRunDetail, useWorkflowRunSteps } from '../hooks/useWorkflows';
@@ -48,14 +54,17 @@ import {
   getExecutionStatusInfo,
 } from '../lib/executionUtils';
 import { getWorkflowSessionSnapshot } from '../lib/workflowSessionStore';
+import { savePendingWorkflowTransfer } from '../lib/workflowTransferStore';
 import {
   backendWorkflowToFlow,
   WORKFLOW_NODE_TYPE_META,
 } from '../lib/workflowUtils';
-import type { WorkflowRunCancelResponse } from '../types/api';
+import type { WorkflowDefinitionSchema, WorkflowRunCancelResponse } from '../types/api';
 
 export function WorkflowRunDetailPage() {
   const { runId = '' } = useParams<{ runId: string }>();
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const kbQuery = useKnowledgeBases();
   const detailQuery = useWorkflowRunDetail(runId);
   const stepsQuery = useWorkflowRunSteps(runId, detailQuery.data?.status);
@@ -68,6 +77,7 @@ export function WorkflowRunDetailPage() {
   } | null>(null);
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
   const [showRawInput, setShowRawInput] = useState(false);
+  const [showRawRunJson, setShowRawRunJson] = useState(false);
   const [highlightedRef, setHighlightedRef] = useState<string | null>(null);
   const sourceCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -82,10 +92,24 @@ export function WorkflowRunDetailPage() {
   const isActive = Boolean(run && !isTerminal);
   const cancelRequested = Boolean(run?.cancelRequestedAt);
 
-  // Build read-only graph status overlay ONLY when current-session snapshot exists
+  const effectiveDefinition: WorkflowDefinitionSchema | null =
+    sessionSnapshot?.definition ?? run?.workflowDefinition ?? null;
+
+  const handleOpenInStudio = () => {
+    if (!effectiveDefinition || !run) return;
+    const copyDef: WorkflowDefinitionSchema = structuredClone(effectiveDefinition);
+    savePendingWorkflowTransfer(
+      copyDef,
+      `Historical Run "${run.workflowName}"`,
+      auth?.user?.id,
+    );
+    navigate('/workflows?from=history');
+  };
+
+  // Reconstruct read-only graph status overlay from session snapshot or persisted backend definition
   const overlayFlow = useMemo(() => {
-    if (!sessionSnapshot || !run) return null;
-    const base = backendWorkflowToFlow(sessionSnapshot.definition);
+    if (!effectiveDefinition || !run) return null;
+    const base = backendWorkflowToFlow(effectiveDefinition);
     const stepByNodeId = new Map(steps.map((s) => [s.nodeId, s]));
     const annotatedNodes = base.nodes.map((node) => {
       const recorded = stepByNodeId.get(node.id);
@@ -105,7 +129,7 @@ export function WorkflowRunDetailPage() {
       };
     });
     return { nodes: annotatedNodes, edges: base.edges };
-  }, [run, sessionSnapshot, steps]);
+  }, [effectiveDefinition, run, steps]);
 
   const validSourceSet = useMemo(
     () =>
@@ -178,6 +202,17 @@ export function WorkflowRunDetailPage() {
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>All Workflow Runs</span>
             </Link>
+            {effectiveDefinition ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenInStudio}
+                leftIcon={<Workflow className="h-3.5 w-3.5 text-[#635BDB]" />}
+              >
+                Open in Workflow Studio
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="secondary"
@@ -208,8 +243,8 @@ export function WorkflowRunDetailPage() {
         }
       />
 
-      {/* Run ID & Polling Status Strip */}
-      <Card>
+      {/* Unified Run Identity & Polling Strip */}
+      <Card variant="elevated">
         <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -362,17 +397,29 @@ export function WorkflowRunDetailPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Link
-                  to={
-                    run.knowledgeBaseId
-                      ? `/workflows?kbId=${encodeURIComponent(run.knowledgeBaseId)}`
-                      : '/workflows'
-                  }
-                  className={buttonStyles({ variant: 'secondary', size: 'sm' })}
-                >
-                  <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Open Workflow Studio</span>
-                </Link>
+                {effectiveDefinition ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleOpenInStudio}
+                    leftIcon={<Workflow className="h-3.5 w-3.5" />}
+                  >
+                    Open in Workflow Studio
+                  </Button>
+                ) : (
+                  <Link
+                    to={
+                      run.knowledgeBaseId
+                        ? `/workflows?kbId=${encodeURIComponent(run.knowledgeBaseId)}`
+                        : '/workflows'
+                    }
+                    className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                  >
+                    <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Open Workflow Studio</span>
+                  </Link>
+                )}
                 {run.knowledgeBaseId ? (
                   <Link
                     to={`/knowledge-bases/${encodeURIComponent(run.knowledgeBaseId)}?tab=ask`}
@@ -404,26 +451,52 @@ export function WorkflowRunDetailPage() {
                 </CardTitle>
                 <CardDescription>
                   {overlayFlow
-                    ? 'Current-session read-only graph overlay showing persisted step statuses.'
-                    : 'Submitted graph snapshot is unavailable after page reload.'}
+                    ? sessionSnapshot
+                      ? 'Read-only graph overlay showing persisted step statuses.'
+                      : 'Reconstructed read-only graph from the saved workflow snapshot showing persisted step statuses.'
+                    : 'Workflow graph definition is unavailable for this legacy run.'}
                 </CardDescription>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-3">
               {overlayFlow ? (
-                <WorkflowCanvas
-                  nodes={overlayFlow.nodes}
-                  edges={overlayFlow.edges}
-                  readOnly
-                  heightClassName="h-[340px]"
-                />
+                <>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
+                    <span className="font-medium text-[#334155]">Graph Status Legend:</span>
+                    <span className="rounded border border-[#A7F3D0] bg-[#D1FAE5] px-1.5 py-0.5 font-medium text-[#065F46]">
+                      Completed
+                    </span>
+                    <span className="rounded border border-[#BFDBFE] bg-[#DBEAFE] px-1.5 py-0.5 font-medium text-[#1E40AF]">
+                      Running
+                    </span>
+                    <span className="rounded border border-[#FECDD3] bg-[#FFE4E6] px-1.5 py-0.5 font-medium text-[#BE123C]">
+                      Failed
+                    </span>
+                    <span className="rounded border border-[#FED7AA] bg-[#FFEDD5] px-1.5 py-0.5 font-medium text-[#9A3412]">
+                      Timed Out
+                    </span>
+                    <span className="rounded border border-[#E2E8F0] bg-[#F0F2F8] px-1.5 py-0.5 font-medium text-[#475569]">
+                      Cancelled
+                    </span>
+                    <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-medium text-[#64748B]">
+                      Not Run
+                    </span>
+                  </div>
+                  <Suspense fallback={<Skeleton className="h-[340px] w-full" />}>
+                    <LazyWorkflowCanvas
+                      nodes={overlayFlow.nodes}
+                      edges={overlayFlow.edges}
+                      readOnly
+                      heightClassName="h-[340px]"
+                    />
+                  </Suspense>
+                </>
               ) : (
                 <div className="flex items-start gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
                   <Info className="h-4 w-4 text-[#635BDB] shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="leading-relaxed">
-                    The backend persists run summaries and step execution records rather than
-                    returning the full workflow DAG definition over the API. The persisted
-                    Execution Timeline below is the authoritative record for this run.
+                    A reusable workflow definition snapshot was not available for this run record.
+                    The persisted Execution Timeline below remains the authoritative trace.
                   </p>
                 </div>
               )}
@@ -469,120 +542,147 @@ export function WorkflowRunDetailPage() {
                 </div>
               ) : null}
 
-              {steps.map((step) => {
+              {steps.map((step, idx) => {
                 const open = Boolean(expandedSteps[step.id]);
                 const typeMeta = WORKFLOW_NODE_TYPE_META[step.nodeType];
                 const stepStatus = getExecutionStatusInfo(step.status);
+                const dotColor =
+                  step.status === 'completed'
+                    ? 'bg-[#059669] border-[#A7F3D0]'
+                    : step.status === 'failed'
+                      ? 'bg-[#E11D48] border-[#FECDD3]'
+                      : step.status === 'timed_out'
+                        ? 'bg-[#D97706] border-[#FED7AA]'
+                        : step.status === 'running'
+                          ? 'bg-[#0284C7] border-[#BFDBFE]'
+                          : 'bg-[#94A3B8] border-[#E2E8F0]';
 
                 return (
-                  <div
-                    key={step.id}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 space-y-2 text-xs shadow-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="rounded bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#334155]">
-                          Seq #{step.executionSequence}
-                        </span>
-                        <span className="font-mono font-semibold text-[#1E293B]">{step.nodeId}</span>
-                        <span className={`rounded border px-1.5 py-0.5 text-[10px] ${typeMeta.badgeClass}`}>
-                          {typeMeta.label}
-                        </span>
-                        <StatusIndicator status={stepStatus.tone} label={stepStatus.label} />
-                        {step.selectedBranch ? (
-                          <span className="inline-flex items-center gap-1 rounded border border-[#DDD6FE] bg-[#EDE9FE] px-1.5 py-0.5 font-mono text-[10px] text-[#5B21B6]">
-                            <GitBranch className="h-3 w-3" />
-                            Selected branch: {step.selectedBranch}
+                  <div key={step.id} className="relative pl-6">
+                    {idx < steps.length - 1 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-[9px] top-5 bottom-[-14px] w-[2px] bg-[#E2E8F0]"
+                      />
+                    ) : null}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-[3px] top-4 h-3.5 w-3.5 rounded-full border-2 ${dotColor}`}
+                    />
+                    <div
+                      className={`rounded-xl border bg-[#FFFFFF] p-3.5 space-y-2 text-xs shadow-xs ${
+                        step.status === 'failed'
+                          ? 'border-[#FECDD3]'
+                          : step.status === 'running'
+                            ? 'border-[#BFDBFE]'
+                            : 'border-[#E2E8F0]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="rounded bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#334155]">
+                            Seq #{step.executionSequence}
                           </span>
-                        ) : null}
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#64748B]">
-                          <Clock className="h-3 w-3" />
-                          {step.durationMs !== null && step.durationMs !== undefined
-                            ? formatDuration(step.durationMs)
-                            : 'Running…'}
-                        </span>
-                        <span className="text-[11px] text-[#64748B]">
-                          Attempts: <strong className="font-mono text-[#1E293B]">{step.attemptCount}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedSteps((prev) => ({ ...prev, [step.id]: !prev[step.id] }))
-                          }
-                          aria-expanded={open}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
-                        >
-                          {open ? (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          )}
-                          <span>{open ? 'Hide Details' : 'Details'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {step.outputSummary ? (
-                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#334155] break-words">
-                        {step.outputSummary}
-                      </div>
-                    ) : null}
-
-                    {step.error ? (
-                      <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 text-[11px] text-[#9F1239]">
-                        <span className="font-mono font-semibold text-[#BE123C] mr-1.5">{step.error.code}:</span>
-                        {step.error.message}
-                      </div>
-                    ) : null}
-
-                    {open ? (
-                      <div className="space-y-3 border-t border-[#E2E8F0] pt-2.5">
-                        <div className="grid gap-2 sm:grid-cols-2 text-[11px] text-[#64748B]">
-                          <div>Started: {formatFullDateTime(step.startedAt)}</div>
-                          <div>
-                            Completed:{' '}
-                            {step.completedAt ? formatFullDateTime(step.completedAt) : 'In progress'}
-                          </div>
+                          <span className="font-mono font-semibold text-[#1E293B]">{step.nodeId}</span>
+                          <span className={`rounded border px-1.5 py-0.5 text-[10px] ${typeMeta.badgeClass}`}>
+                            {typeMeta.label}
+                          </span>
+                          <StatusIndicator status={stepStatus.tone} label={stepStatus.label} />
+                          {step.selectedBranch ? (
+                            <span className="inline-flex items-center gap-1 rounded border border-[#DDD6FE] bg-[#EDE9FE] px-1.5 py-0.5 font-mono text-[10px] text-[#5B21B6]">
+                              <GitBranch className="h-3 w-3" />
+                              Selected branch: {step.selectedBranch}
+                            </span>
+                          ) : null}
                         </div>
 
-                        {step.inputSummary ? (
-                          <div className="space-y-1">
-                            <div className="text-[11px] font-semibold text-[#334155]">
-                              Input Summary (Redacted)
-                            </div>
-                            <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2 font-mono text-[11px] text-[#334155] break-all">
-                              {step.inputSummary}
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#64748B]">
+                            <Clock className="h-3 w-3" />
+                            {step.durationMs !== null && step.durationMs !== undefined
+                              ? formatDuration(step.durationMs)
+                              : 'Running…'}
+                          </span>
+                          <span className="text-[11px] text-[#64748B]">
+                            Attempts: <strong className="font-mono text-[#1E293B]">{step.attemptCount}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSteps((prev) => ({ ...prev, [step.id]: !prev[step.id] }))
+                            }
+                            aria-expanded={open}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
+                          >
+                            {open ? (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            )}
+                            <span>{open ? 'Hide Details' : 'Details'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {step.outputSummary ? (
+                        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#334155] break-words">
+                          {step.outputSummary}
+                        </div>
+                      ) : null}
+
+                      {step.error ? (
+                        <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 text-[11px] text-[#9F1239]">
+                          <span className="font-mono font-semibold text-[#BE123C] mr-1.5">{step.error.code}:</span>
+                          {step.error.message}
+                        </div>
+                      ) : null}
+
+                      {open ? (
+                        <div className="space-y-3 border-t border-[#E2E8F0] pt-2.5">
+                          <div className="grid gap-2 sm:grid-cols-2 text-[11px] text-[#64748B]">
+                            <div>Started: {formatFullDateTime(step.startedAt)}</div>
+                            <div>
+                              Completed:{' '}
+                              {step.completedAt ? formatFullDateTime(step.completedAt) : 'In progress'}
                             </div>
                           </div>
-                        ) : null}
 
-                        {step.agentMetadata ? (
-                          <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                              <span className="font-semibold text-[#1E293B]">
-                                Nested {step.nodeType === 'agent_team' ? 'Team' : 'Agent'} Trace
-                              </span>
-                              <div className="flex flex-wrap gap-3 text-[#64748B]">
-                                <span>Status: {step.agentMetadata.status ?? '—'}</span>
-                                <span>Model: {step.agentMetadata.model ?? '—'}</span>
-                                <span>Steps: {step.agentMetadata.stepsExecuted ?? 0}</span>
-                                <span>Tool Calls: {step.agentMetadata.totalToolCalls ?? 0}</span>
+                          {step.inputSummary ? (
+                            <div className="space-y-1">
+                              <div className="text-[11px] font-semibold text-[#334155]">
+                                Input Summary (Redacted)
+                              </div>
+                              <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2 font-mono text-[11px] text-[#334155] break-all">
+                                {step.inputSummary}
                               </div>
                             </div>
-                            <p className="text-[11px] text-[#64748B]">
-                              Note: Persistent workflow step logs store flattened bounded trace
-                              summaries.
-                            </p>
-                            <AgentTraceViewer trace={step.agentMetadata.trace} />
-                          </div>
-                        ) : null}
+                          ) : null}
 
-                        <JsonViewer data={step} title={`Persisted Step #${step.executionSequence} JSON`} />
-                      </div>
-                    ) : null}
+                          {step.agentMetadata ? (
+                            <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="font-semibold text-[#1E293B]">
+                                  Nested {step.nodeType === 'agent_team' ? 'Team' : 'Agent'} Trace
+                                </span>
+                                <div className="flex flex-wrap gap-3 text-[#64748B]">
+                                  <span>Status: {step.agentMetadata.status ?? '—'}</span>
+                                  <span>Model: {step.agentMetadata.model ?? '—'}</span>
+                                  <span>Steps: {step.agentMetadata.stepsExecuted ?? 0}</span>
+                                  <span>Tool Calls: {step.agentMetadata.totalToolCalls ?? 0}</span>
+                                </div>
+                              </div>
+                              <p className="text-[11px] text-[#64748B]">
+                                Note: Persistent workflow step logs store flattened bounded trace
+                                summaries.
+                              </p>
+                              <AgentTraceViewer trace={step.agentMetadata.trace} />
+                            </div>
+                          ) : null}
+
+                          <JsonViewer data={step} title={`Step #${step.executionSequence} Raw JSON`} />
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -594,20 +694,39 @@ export function WorkflowRunDetailPage() {
           <Card>
             <CardContent className="p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRawInput((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
-                >
-                  {showRawInput ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {showRawInput ? 'Hide Saved Input Metadata' : 'Inspect Saved Input Metadata'}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowRawInput((prev) => !prev)}
+                    aria-expanded={showRawInput}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
+                  >
+                    {showRawInput ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {showRawInput ? 'Hide Saved Input Metadata' : 'Inspect Saved Input Metadata'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowRawRunJson((prev) => !prev)}
+                    aria-expanded={showRawRunJson}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer"
+                  >
+                    {showRawRunJson ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {showRawRunJson ? 'Hide Raw Execution JSON' : 'Inspect Raw Execution JSON'}
+                    </span>
+                  </button>
+                </div>
                 <Link
                   to="/executions"
                   className={buttonStyles({ variant: 'ghost', size: 'sm' })}
@@ -619,6 +738,12 @@ export function WorkflowRunDetailPage() {
                 <JsonViewer
                   data={run.inputMetadata}
                   title="Persisted Input Metadata (Redacted Summary)"
+                />
+              ) : null}
+              {showRawRunJson ? (
+                <JsonViewer
+                  data={run}
+                  title="Raw Persistent Run JSON"
                 />
               ) : null}
             </CardContent>
@@ -634,90 +759,100 @@ export function WorkflowRunDetailPage() {
                 className="flex items-start gap-2.5 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
               >
                 <AlertTriangle className="h-4 w-4 text-[#E11D48] shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="space-y-0.5">
-                  <div className="font-mono font-semibold text-[#BE123C]">{run.error.code}</div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-semibold text-[#BE123C]">{run.error.code}</span>
+                    {run.executedNodes > 0 && !run.finalOutput ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#FECDD3] px-2 py-0.5 text-[10px] font-medium text-[#9F1239]">
+                        <span>Partial Output &amp; Step Traces Preserved ({run.executedNodes} executed)</span>
+                        <InfoHelp topicId="partialOutput" />
+                      </span>
+                    ) : null}
+                  </div>
                   <p>{run.error.message}</p>
                 </div>
               </div>
             ) : null}
 
-            {/* Metrics & Timestamps */}
-            <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-xs">
-                <div className="flex items-center gap-1 text-[#64748B]">
-                  <span>Current Step</span>
-                  <InfoHelp topicId="currentStep" />
-                </div>
-                <div className="mt-1 font-mono font-semibold text-[#1E293B] truncate">
-                  {run.currentNodeId ?? (isTerminal ? 'Finished' : 'Queued')}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-xs">
-                <div className="flex items-center gap-1 text-[#64748B]">
-                  <span>Executed Steps</span>
-                  <InfoHelp topicId="executedSteps" />
-                </div>
-                <div className="mt-1 font-mono font-semibold text-[#1E293B]">{run.executedNodes}</div>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-xs">
-                <div className="flex items-center gap-1 text-[#64748B]">
-                  <span>Queue Wait Time</span>
-                  <InfoHelp topicId="queueWaitTime" />
-                </div>
-                <div className="mt-1 font-mono font-semibold text-[#1E293B]">
-                  {run.queueWaitMs !== null && run.queueWaitMs !== undefined
-                    ? formatDuration(run.queueWaitMs)
-                    : '—'}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-xs">
-                <div className="flex items-center gap-1 text-[#64748B]">
-                  <span>Execution Duration</span>
-                  <InfoHelp topicId="executionDuration" />
-                </div>
-                <div className="mt-1 font-mono font-semibold text-[#1E293B]">
-                  {run.durationMs !== null && run.durationMs !== undefined
-                    ? formatDuration(run.durationMs)
-                    : '—'}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-xs">
-                <div className="flex items-center gap-1 text-[#64748B]">
-                  <span>Knowledge Base</span>
-                  <InfoHelp topicId="knowledgeBase" />
-                </div>
-                <div className="mt-1 flex items-center gap-1 text-[#1E293B] truncate">
-                  {run.knowledgeBaseId ? <Database className="h-3 w-3 shrink-0 text-[#635BDB]" /> : null}
-                  <span className="truncate">{kbName ?? 'None'}</span>
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-xs">
-                <div className="flex items-center gap-1 text-[#64748B]">
-                  <span>Cited References</span>
-                  <InfoHelp topicId="citedSources" />
-                </div>
-                <div className="mt-1 font-mono font-semibold text-[#1E293B]">
-                  {run.sourceReferences.length}
-                </div>
-              </div>
-            </div>
-
+            {/* Unified Telemetry & Timestamps Bento Summary */}
             <Card>
-              <CardContent className="p-4 grid gap-3 sm:grid-cols-3 text-xs">
-                <div>
-                  <div className="text-[#64748B]">Created</div>
-                  <div className="mt-0.5 text-[#1E293B] font-medium">{formatFullDateTime(run.createdAt)}</div>
-                </div>
-                <div>
-                  <div className="text-[#64748B]">Started</div>
-                  <div className="mt-0.5 text-[#1E293B] font-medium">
-                    {run.startedAt ? formatFullDateTime(run.startedAt) : 'Not yet started'}
+              <CardContent className="p-4 space-y-3 text-xs">
+                <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="flex items-center gap-1 text-[#64748B]">
+                      <span>Current Step</span>
+                      <InfoHelp topicId="currentStep" />
+                    </div>
+                    <div className="mt-1 font-mono font-semibold text-[#1E293B] truncate">
+                      {run.currentNodeId ?? (isTerminal ? 'Finished' : 'Queued')}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="flex items-center gap-1 text-[#64748B]">
+                      <span>Executed Steps</span>
+                      <InfoHelp topicId="executedSteps" />
+                    </div>
+                    <div className="mt-1 font-mono font-semibold text-[#1E293B]">{run.executedNodes}</div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="flex items-center gap-1 text-[#64748B]">
+                      <span>Queue Wait Time</span>
+                      <InfoHelp topicId="queueWaitTime" />
+                    </div>
+                    <div className="mt-1 font-mono font-semibold text-[#1E293B]">
+                      {run.queueWaitMs !== null && run.queueWaitMs !== undefined
+                        ? formatDuration(run.queueWaitMs)
+                        : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="flex items-center gap-1 text-[#64748B]">
+                      <span>Execution Duration</span>
+                      <InfoHelp topicId="executionDuration" />
+                    </div>
+                    <div className="mt-1 font-mono font-semibold text-[#1E293B]">
+                      {run.durationMs !== null && run.durationMs !== undefined
+                        ? formatDuration(run.durationMs)
+                        : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="flex items-center gap-1 text-[#64748B]">
+                      <span>Knowledge Base</span>
+                      <InfoHelp topicId="knowledgeBase" />
+                    </div>
+                    <div className="mt-1 flex items-center gap-1 text-[#1E293B] truncate">
+                      {run.knowledgeBaseId ? <Database className="h-3 w-3 shrink-0 text-[#635BDB]" /> : null}
+                      <span className="truncate">{kbName ?? 'None'}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+                    <div className="flex items-center gap-1 text-[#64748B]">
+                      <span>Cited References</span>
+                      <InfoHelp topicId="citedSources" />
+                    </div>
+                    <div className="mt-1 font-mono font-semibold text-[#1E293B]">
+                      {run.sourceReferences.length}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-[#64748B]">Completed</div>
-                  <div className="mt-0.5 text-[#1E293B] font-medium">
-                    {run.completedAt ? formatFullDateTime(run.completedAt) : 'In progress'}
+
+                <div className="grid gap-2 sm:grid-cols-3 border-t border-[#E2E8F0] pt-2.5 text-[11px]">
+                  <div>
+                    <span className="text-[#64748B]">Created: </span>
+                    <span className="text-[#1E293B] font-medium">{formatFullDateTime(run.createdAt)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Started: </span>
+                    <span className="text-[#1E293B] font-medium">
+                      {run.startedAt ? formatFullDateTime(run.startedAt) : 'Not yet started'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Completed: </span>
+                    <span className="text-[#1E293B] font-medium">
+                      {run.completedAt ? formatFullDateTime(run.completedAt) : 'In progress'}
+                    </span>
                   </div>
                 </div>
               </CardContent>

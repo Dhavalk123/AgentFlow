@@ -1,6 +1,10 @@
 import { apiClient } from '../client';
 import { API_TIMEOUTS } from '../config';
 import type {
+  DeleteResourceResponse,
+  SavedWorkflowListResponse,
+  SavedWorkflowResponse,
+  SavedWorkflowSaveRequest,
   WorkflowDefinitionSchema,
   WorkflowRunCancelResponse,
   WorkflowRunDetailResponse,
@@ -74,6 +78,35 @@ export const workflowsApi = {
     apiClient.post<WorkflowRunCancelResponse>(
       `/api/workflows/runs/${encodeURIComponent(runId)}/cancel`,
       undefined,
+      { signal },
+    ),
+
+  listSaved: (signal?: AbortSignal) =>
+    apiClient.get<SavedWorkflowListResponse>('/api/workflows/saved', { signal }),
+
+  getSaved: (savedId: string, signal?: AbortSignal) =>
+    apiClient.get<SavedWorkflowResponse>(
+      `/api/workflows/saved/${encodeURIComponent(savedId)}`,
+      { signal },
+    ),
+
+  createSaved: (payload: SavedWorkflowSaveRequest, signal?: AbortSignal) =>
+    apiClient.post<SavedWorkflowResponse>('/api/workflows/saved', payload, { signal }),
+
+  updateSaved: (
+    savedId: string,
+    payload: SavedWorkflowSaveRequest,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.put<SavedWorkflowResponse>(
+      `/api/workflows/saved/${encodeURIComponent(savedId)}`,
+      payload,
+      { signal },
+    ),
+
+  deleteSaved: (savedId: string, signal?: AbortSignal) =>
+    apiClient.delete<DeleteResourceResponse>(
+      `/api/workflows/saved/${encodeURIComponent(savedId)}`,
       { signal },
     ),
 };

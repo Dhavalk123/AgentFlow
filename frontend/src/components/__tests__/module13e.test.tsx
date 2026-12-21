@@ -8,7 +8,10 @@ import { toolsApi } from '../../api/modules/tools';
 import { workflowsApi } from '../../api/modules/workflows';
 import { ZERO_UUID_SENTINEL } from '../../lib/agentUtils';
 import { queryKeys } from '../../lib/queryKeys';
-import { clearWorkflowSessionSnapshots } from '../../lib/workflowSessionStore';
+import {
+  clearWorkflowSessionSnapshots,
+  getWorkflowSessionSnapshot,
+} from '../../lib/workflowSessionStore';
 import {
   clearWorkflowDrafts,
   clearWorkflowTransfers,
@@ -166,6 +169,21 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       templates: SAMPLE_TEMPLATES,
       totalTemplates: SAMPLE_TEMPLATES.length,
     });
+    vi.spyOn(workflowsApi, 'listSaved').mockResolvedValue({
+      workflows: [],
+      total: 0,
+      maxSaved: 50,
+    });
+    vi.spyOn(workflowsApi, 'createSaved').mockResolvedValue({
+      id: 'saved-wf-1',
+      name: 'Text Summarization Workflow',
+      description: 'Simple 3-step summary',
+      knowledgeBaseId: null,
+      knowledgeBaseMissing: false,
+      definition: SAMPLE_TEMPLATES[0].definition,
+      createdAt: '2026-12-21T10:00:00.000Z',
+      updatedAt: '2026-12-21T10:00:00.000Z',
+    });
     const validateSpy = vi.spyOn(workflowsApi, 'validate').mockResolvedValue({
       valid: true,
       name: 'Text Summarization Workflow',
@@ -226,16 +244,19 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       </QueryClientProvider>,
     );
 
-    // Verify all 6 step types are present in palette
-    expect(screen.getByText('Add Workflow Step')).toBeInTheDocument();
-    expect(screen.getAllByText('Multi-Agent Team').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Decision').length).toBeGreaterThanOrEqual(1);
+    // Verify all 6 step types are accessible from the compact Add Step menu
+    const addStepBtn = screen.getByRole('button', { name: /^add step$/i });
+    fireEvent.click(addStepBtn);
+    expect(screen.getByRole('menuitem', { name: /^multi-agent team/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^decision/i })).toBeInTheDocument();
+    fireEvent.click(addStepBtn);
 
-    // Switch to Workflow Templates -> loads backend templates + Flagship Examples without running
+    // Switch to Workflow Templates -> Same Task Three Approaches + backend templates + Flagship Examples without running
     fireEvent.click(screen.getByRole('tab', { name: /workflow templates/i }));
     await waitFor(() => {
       expect(screen.getByText('Text Summarization Workflow')).toBeInTheDocument();
     });
+    expect(screen.getByText(/Same Task, Three Approaches/i)).toBeInTheDocument();
     expect(screen.getByText('Customer Escalation Triage & Policy Router')).toBeInTheDocument();
     expect(runSyncSpy).not.toHaveBeenCalled();
 
@@ -247,9 +268,16 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       expect(screen.getByDisplayValue('Text Summarization Workflow')).toBeInTheDocument();
     });
 
-    // Save locally and verify preset counter increments
-    fireEvent.click(screen.getByRole('button', { name: /save locally/i }));
-    expect(screen.getByRole('button', { name: /saved on device \(1\)/i })).toBeInTheDocument();
+    // Save locally via Saved drawer and verify saved counter increments without auto-uploading
+    fireEvent.click(screen.getByRole('button', { name: /^saved \(0\)$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^save locally$/i }));
+    expect(screen.getByRole('button', { name: /^saved \(1\)$/i })).toBeInTheDocument();
+
+    // Also save to account explicitly
+    fireEvent.click(screen.getByRole('button', { name: /^save to account$/i }));
+    await waitFor(() => {
+      expect(workflowsApi.createSaved).toHaveBeenCalledTimes(1);
+    });
 
     // Validate Workflow via backend
     fireEvent.click(screen.getByRole('button', { name: /^validate workflow$/i }));
@@ -383,11 +411,17 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       expect(submitSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText('Run ID:')).toBeInTheDocument();
     });
-    // Because current-session snapshot exists, the read-only graph overlay appears cleanly!
+    expect(getWorkflowSessionSnapshot('run-uuid-1234')).not.toBeNull();
+
+    // Because current-session snapshot exists, the read-only execution graph overlay & Open in Workflow Studio button appear
     await waitFor(() => {
       expect(
-        screen.getByText(/Current-session read-only graph overlay showing persisted step statuses\./i),
+        screen.getByRole('heading', { name: /workflow execution graph view/i }),
       ).toBeInTheDocument();
+      expect(screen.getByText(/Graph Status Legend:/i)).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: /open in workflow studio/i }).length,
+      ).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -406,8 +440,9 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       </QueryClientProvider>,
     );
 
-    // Select summarize_1 (referenced by "finish" node {{nodes.summarize_1.output.summary}})
-    fireEvent.click(screen.getByRole('button', { name: /summarize text \(summarize_1\)/i }));
+    // Select summarize_1 from the step quick-select group (referenced by "finish" node)
+    const stepsGroup = screen.getByRole('group', { name: /workflow steps/i });
+    fireEvent.click(within(stepsGroup).getByRole('button', { name: /summarize text \(summarize_1\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /delete step/i }));
 
     await waitFor(() => {
@@ -416,6 +451,80 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByText(/nodes\.summarize_1\.output\.summary/)).toBeInTheDocument();
+  });
+
+  it('WorkflowRunDetailPage reconstructs graph from persisted workflowDefinition after reload and opens a copy in Studio without executing', async () => {
+    const qc = createTestQueryClient();
+    vi.spyOn(knowledgeBasesApi, 'list').mockResolvedValue({ knowledgeBases: [] });
+    vi.spyOn(toolsApi, 'list').mockResolvedValue({ tools: [], totalTools: 0 });
+    const runSyncSpy = vi.spyOn(workflowsApi, 'runSync');
+
+    const persistedDef = SAMPLE_TEMPLATES[0].definition;
+    vi.spyOn(workflowsApi, 'getRun').mockResolvedValue({
+      id: 'run-persisted-graph-1',
+      workflowName: 'Text Summarization Workflow',
+      knowledgeBaseId: null,
+      status: 'completed',
+      executedNodes: 3,
+      currentNodeId: null,
+      durationMs: 920,
+      queueWaitMs: 25,
+      error: null,
+      cancelRequestedAt: null,
+      createdAt: '2026-12-21T10:00:00.000Z',
+      startedAt: '2026-12-21T10:00:00.025Z',
+      completedAt: '2026-12-21T10:00:00.945Z',
+      inputMetadata: { keys: ['text'], totalCharacters: 42 },
+      finalOutput: { summary: 'Persisted run summary.' },
+      sources: [],
+      sourceReferences: [],
+      workflowDefinition: persistedDef,
+    });
+    vi.spyOn(workflowsApi, 'getRunSteps').mockResolvedValue({
+      runId: 'run-persisted-graph-1',
+      totalSteps: 1,
+      steps: [
+        {
+          id: 'step-1',
+          runId: 'run-persisted-graph-1',
+          nodeId: 'start',
+          nodeType: 'input',
+          executionSequence: 1,
+          status: 'completed',
+          attemptCount: 1,
+          outputSummary: 'Loaded input.',
+          startedAt: '2026-12-21T10:00:00.030Z',
+          completedAt: '2026-12-21T10:00:00.035Z',
+          durationMs: 5,
+        },
+      ],
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/workflows/runs/run-persisted-graph-1']}>
+          <Routes>
+            <Route path="/workflows/runs/:runId" element={<WorkflowRunDetailPage />} />
+            <Route path="/workflows" element={<WorkflowStudioPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Reconstructed read-only graph from the saved workflow snapshot/i),
+      ).toBeInTheDocument();
+    });
+
+    const openStudioButtons = screen.getAllByRole('button', { name: /open in workflow studio/i });
+    fireEvent.click(openStudioButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Loaded starter workflow from Historical Run/i)).toBeInTheDocument();
+    });
+    expect(screen.getByDisplayValue('Text Summarization Workflow')).toBeInTheDocument();
+    expect(runSyncSpy).not.toHaveBeenCalled();
   });
 
   it('WorkflowRunDetailPage falls back cleanly without session snapshot, handles cancellation flow, and renders persisted step timelines', async () => {
@@ -441,6 +550,7 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       finalOutput: null,
       sources: [],
       sourceReferences: [],
+      workflowDefinition: null,
     };
     const cancelledPayload: WorkflowRunDetailResponse = {
       ...runningPayload,
@@ -531,11 +641,19 @@ describe('Module 13E Workflow Studio, Templates, Runs & Run Monitor', () => {
       expect(screen.getByText('Candidate Screening')).toBeInTheDocument();
     });
 
-    // Honest missing graph notice & branch badge
+    // Legacy run without persisted workflowDefinition falls back cleanly to persisted step timeline
     expect(
-      screen.getByText(/Submitted graph snapshot is unavailable after page reload\./i),
+      screen.getByText(/Workflow graph definition is unavailable for this legacy run\./i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/reusable workflow definition snapshot was not available/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Graph Status Legend:/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Persisted Execution Timeline')).toBeInTheDocument();
     expect(screen.getByText(/Selected branch: true/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /inspect raw execution json/i }),
+    ).toBeInTheDocument();
 
     // Cooperative cancel confirmation modal
     fireEvent.click(screen.getByRole('button', { name: /cancel run/i }));

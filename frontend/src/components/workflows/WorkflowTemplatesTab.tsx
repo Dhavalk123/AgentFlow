@@ -1,9 +1,17 @@
-import { ArrowRight, Bot, Database, GitBranch, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowRight, Bot, Check, Copy, Database, Download, GitBranch, Layers, RefreshCw, Sparkles, Users } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { useWorkflowTemplates } from '../../hooks/useWorkflows';
+import { SAME_TASK_THREE_APPROACHES } from '../../lib/threeApproachesDemo';
 import {
   FLAGSHIP_DEMO_WORKFLOWS,
   type WorkflowDemoPreset,
 } from '../../lib/workflowDemos';
+import {
+  savePendingAgentDemoTransfer,
+  savePendingWorkflowTransfer,
+} from '../../lib/workflowTransferStore';
 import { WORKFLOW_NODE_TYPE_META } from '../../lib/workflowUtils';
 import type { WorkflowDefinitionSchema, WorkflowTemplateSchema } from '../../types/api';
 import { FriendlyErrorCard } from '../shared/FriendlyErrorCard';
@@ -44,11 +52,189 @@ export function WorkflowTemplatesTab({
   onUseBackendTemplate,
   onUseDemoWorkflow,
 }: WorkflowTemplatesTabProps) {
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const templatesQuery = useWorkflowTemplates();
   const templates = templatesQuery.data?.templates ?? [];
+  const [copiedSampleDoc, setCopiedSampleDoc] = useState(false);
+
+  const handleDownloadSampleDoc = () => {
+    const { filename, content } = SAME_TASK_THREE_APPROACHES.sampleDocument;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopySampleDoc = async () => {
+    try {
+      await navigator.clipboard.writeText(SAME_TASK_THREE_APPROACHES.sampleDocument.content);
+      setCopiedSampleDoc(true);
+      window.setTimeout(() => setCopiedSampleDoc(false), 2000);
+    } catch {
+      // Clipboard unavailable cleanly ignored.
+    }
+  };
+
+  const handleLaunchSingleAgentDemo = () => {
+    savePendingAgentDemoTransfer(
+      {
+        kind: 'single-agent',
+        task: SAME_TASK_THREE_APPROACHES.singleAgent.task,
+        maxSteps: SAME_TASK_THREE_APPROACHES.singleAgent.suggestedMaxSteps,
+        sourceLabel: SAME_TASK_THREE_APPROACHES.title,
+      },
+      auth?.user?.id,
+    );
+    navigate('/agents?from=showcase');
+  };
+
+  const handleLaunchTeamDemo = () => {
+    savePendingAgentDemoTransfer(
+      {
+        kind: 'agent-team',
+        task: SAME_TASK_THREE_APPROACHES.multiAgentTeam.task,
+        team: structuredClone(SAME_TASK_THREE_APPROACHES.multiAgentTeam.team),
+        sourceLabel: SAME_TASK_THREE_APPROACHES.title,
+      },
+      auth?.user?.id,
+    );
+    navigate('/agents?tab=multi-agent&from=showcase');
+  };
+
+  const handleLoadThreeApproachWorkflow = () => {
+    savePendingWorkflowTransfer(
+      structuredClone(SAME_TASK_THREE_APPROACHES.workflow.definition),
+      SAME_TASK_THREE_APPROACHES.title,
+      auth?.user?.id,
+    );
+    navigate('/workflows?from=showcase');
+  };
 
   return (
     <div className="space-y-6">
+      {/* Same Task, Three Approaches Guided Comparison */}
+      <Card variant="elevated">
+        <CardHeader>
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#635BDB]">
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span>{SAME_TASK_THREE_APPROACHES.title}</span>
+            </CardTitle>
+            <CardDescription>{SAME_TASK_THREE_APPROACHES.subtitle}</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs space-y-2">
+            <div className="font-semibold text-[#1E293B]">Shared Task Scenario</div>
+            <p className="text-[#475569] leading-relaxed">{SAME_TASK_THREE_APPROACHES.taskPrompt}</p>
+            <p className="text-[11px] text-[#64748B]">{SAME_TASK_THREE_APPROACHES.disclaimer}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] text-[#64748B]">
+                Optional synthetic runbook ({SAME_TASK_THREE_APPROACHES.sampleDocument.filename} — upload manually to a KB if testing citations):
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleDownloadSampleDoc}
+                leftIcon={<Download className="h-3 w-3" />}
+              >
+                Download Sample Runbook (.txt)
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleCopySampleDoc()}
+                leftIcon={copiedSampleDoc ? <Check className="h-3 w-3 text-[#059669]" /> : <Copy className="h-3 w-3" />}
+              >
+                {copiedSampleDoc ? 'Copied Runbook' : 'Copy Runbook Text'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid gap-3.5 md:grid-cols-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
+                  <Bot className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                  <span>{SAME_TASK_THREE_APPROACHES.singleAgent.title}</span>
+                </div>
+                <p className="text-xs text-[#475569] leading-relaxed">
+                  {SAME_TASK_THREE_APPROACHES.singleAgent.summary}
+                </p>
+                <p className="text-[11px] text-[#64748B]">
+                  <strong>Trade-off:</strong> {SAME_TASK_THREE_APPROACHES.singleAgent.tradeoff}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleLaunchSingleAgentDemo}
+                rightIcon={<ArrowRight className="h-3 w-3" />}
+              >
+                Try in Single Agent
+              </Button>
+            </div>
+
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
+                  <Users className="h-3.5 w-3.5 text-[#DB2777]" aria-hidden="true" />
+                  <span>{SAME_TASK_THREE_APPROACHES.multiAgentTeam.title}</span>
+                </div>
+                <p className="text-xs text-[#475569] leading-relaxed">
+                  {SAME_TASK_THREE_APPROACHES.multiAgentTeam.summary}
+                </p>
+                <p className="text-[11px] text-[#64748B]">
+                  <strong>Trade-off:</strong> {SAME_TASK_THREE_APPROACHES.multiAgentTeam.tradeoff}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleLaunchTeamDemo}
+                rightIcon={<ArrowRight className="h-3 w-3" />}
+              >
+                Try in Multi-Agent Team
+              </Button>
+            </div>
+
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
+                  <GitBranch className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                  <span>{SAME_TASK_THREE_APPROACHES.workflow.title}</span>
+                </div>
+                <p className="text-xs text-[#475569] leading-relaxed">
+                  {SAME_TASK_THREE_APPROACHES.workflow.summary}
+                </p>
+                <p className="text-[11px] text-[#64748B]">
+                  <strong>Trade-off:</strong> {SAME_TASK_THREE_APPROACHES.workflow.tradeoff}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleLoadThreeApproachWorkflow}
+                rightIcon={<ArrowRight className="h-3 w-3" />}
+              >
+                Load Into Workflow Studio
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Backend-Provided Workflow Templates */}
       <Card>
         <CardHeader>
@@ -123,14 +309,31 @@ export function WorkflowTemplatesTab({
                     <CardContent className="p-4 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <h3 className="text-sm font-semibold text-[#1E293B]">{tpl.title}</h3>
-                        {tpl.requiresKnowledgeBase ? (
-                          <StatusIndicator status="accent" label="Needs KB" showDot={false} />
-                        ) : (
-                          <StatusIndicator status="completed" label="General" showDot={false} />
-                        )}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {tpl.recommended === false ? (
+                            <StatusIndicator status="neutral" label="Legacy" showDot={false} />
+                          ) : null}
+                          {tpl.requiresKnowledgeBase ? (
+                            <StatusIndicator status="accent" label="Needs KB" showDot={false} />
+                          ) : (
+                            <StatusIndicator status="completed" label="General" showDot={false} />
+                          )}
+                        </div>
                       </div>
 
                       <p className="text-xs text-[#64748B] leading-relaxed">{tpl.description}</p>
+                      {tpl.approachExplanation ? (
+                        <p className="text-[11px] text-[#475569] leading-relaxed">
+                          <span className="font-medium text-[#1E293B]">How it runs:</span>{' '}
+                          {tpl.approachExplanation}
+                        </p>
+                      ) : null}
+                      {tpl.expectedOutputSummary ? (
+                        <p className="text-[11px] text-[#64748B] leading-relaxed">
+                          <span className="font-medium text-[#334155]">Typical output:</span>{' '}
+                          {tpl.expectedOutputSummary}
+                        </p>
+                      ) : null}
 
                       <div className="flex flex-wrap gap-1.5 text-[11px]">
                         <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-2 py-0.5 font-mono text-[#334155]">

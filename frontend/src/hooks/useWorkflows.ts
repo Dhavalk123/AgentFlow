@@ -12,6 +12,10 @@ import {
   queryKeys,
 } from '../lib/queryKeys';
 import type {
+  DeleteResourceResponse,
+  SavedWorkflowListResponse,
+  SavedWorkflowResponse,
+  SavedWorkflowSaveRequest,
   WorkflowDefinitionSchema,
   WorkflowRunDetailResponse,
   WorkflowRunRequest,
@@ -27,6 +31,49 @@ export function useWorkflowTemplates() {
     queryKey: queryKeys.workflows.templates(),
     queryFn: ({ signal }) => workflowsApi.listTemplates(signal),
     staleTime: 10 * 60_000,
+  });
+}
+
+export function useSavedWorkflows(enabled = true) {
+  return useQuery<SavedWorkflowListResponse, Error>({
+    queryKey: queryKeys.workflows.saved(),
+    queryFn: ({ signal }) => workflowsApi.listSaved(signal),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useSaveWorkflowToAccount() {
+  const queryClient = useQueryClient();
+  return useMutation<SavedWorkflowResponse, Error, SavedWorkflowSaveRequest>({
+    mutationFn: (payload) => workflowsApi.createSaved(payload),
+    onSuccess: async () => {
+      await cacheInvalidation.afterSavedWorkflowChange(queryClient);
+    },
+  });
+}
+
+export function useUpdateSavedWorkflowInAccount() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    SavedWorkflowResponse,
+    Error,
+    { savedId: string; payload: SavedWorkflowSaveRequest }
+  >({
+    mutationFn: ({ savedId, payload }) => workflowsApi.updateSaved(savedId, payload),
+    onSuccess: async () => {
+      await cacheInvalidation.afterSavedWorkflowChange(queryClient);
+    },
+  });
+}
+
+export function useDeleteSavedWorkflowInAccount() {
+  const queryClient = useQueryClient();
+  return useMutation<DeleteResourceResponse, Error, string>({
+    mutationFn: (savedId) => workflowsApi.deleteSaved(savedId),
+    onSuccess: async () => {
+      await cacheInvalidation.afterSavedWorkflowChange(queryClient);
+    },
   });
 }
 

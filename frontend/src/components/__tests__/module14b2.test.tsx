@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -479,6 +479,8 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
 
     expect(screen.queryByRole('button', { name: /utility directory/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/POST \/api\/llm\/generate/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Saved to History').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Instant · Not Saved').length).toBeGreaterThanOrEqual(1);
 
     unmount();
 
@@ -544,7 +546,8 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^decision deterministic/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^add step$/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^decision deterministic/i }));
     fireEvent.click(screen.getByRole('button', { name: /validate workflow/i }));
 
     const issueButtons = await screen.findAllByRole('button', { name: 'condition_1' });
@@ -614,7 +617,8 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
     fireEvent.change(screen.getByLabelText(/workflow name/i), {
       target: { value: 'Unsaved Policy Router' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^decision deterministic/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^add step$/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^decision deterministic/i }));
 
     await waitFor(() => {
       const persisted = loadWorkflowDraft('user-a');
@@ -638,7 +642,10 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
     expect((screen.getByLabelText(/workflow name/i) as HTMLInputElement).value).toBe(
       'Unsaved Policy Router',
     );
-    expect(screen.getByRole('button', { name: /decision \(condition_1\)/i })).toBeInTheDocument();
+    const restoredStepsGroup = screen.getByRole('group', { name: /workflow steps/i });
+    expect(
+      within(restoredStepsGroup).getByRole('button', { name: /decision \(condition_1\)/i }),
+    ).toBeInTheDocument();
     expect(runSyncSpy).not.toHaveBeenCalled();
     expect(submitRunSpy).not.toHaveBeenCalled();
 
@@ -671,7 +678,10 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
     expect((screen.getByLabelText(/workflow name/i) as HTMLInputElement).value).toBe(
       'Unsaved Policy Router',
     );
-    expect(screen.getByRole('button', { name: /decision \(condition_1\)/i })).toBeInTheDocument();
+    const keptStepsGroup = screen.getByRole('group', { name: /workflow steps/i });
+    expect(
+      within(keptStepsGroup).getByRole('button', { name: /decision \(condition_1\)/i }),
+    ).toBeInTheDocument();
 
     keepRender.unmount();
 
@@ -697,7 +707,8 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
       `Agent Workflow (${SAMPLE_KB.name})`,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^reset$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /more workflow actions/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^reset$/i }));
     fireEvent.click(screen.getByRole('button', { name: /reset canvas/i }));
 
     await waitFor(() => {
@@ -706,6 +717,57 @@ describe('Module 14B.2 UI/UX Improvements & Connected Journeys', () => {
       );
       expect(loadWorkflowDraft('user-a')).toBeNull();
     });
+    expect(runSyncSpy).not.toHaveBeenCalled();
+    expect(submitRunSpy).not.toHaveBeenCalled();
+  });
+
+  it('protects unsaved drafts when opening a historical workflow run (?from=history) without executing', async () => {
+    const qc = createTestQueryClient();
+    const runSyncSpy = vi.spyOn(workflowsApi, 'runSync');
+    const submitRunSpy = vi.spyOn(workflowsApi, 'submitRun');
+    vi.spyOn(toolsApi, 'list').mockResolvedValue({ tools: [], totalTools: 0 });
+    vi.spyOn(agentTeamsApi, 'listTemplates').mockResolvedValue({
+      templates: [],
+      totalTemplates: 0,
+    });
+    vi.spyOn(knowledgeBasesApi, 'list').mockResolvedValue({
+      knowledgeBases: [],
+    });
+
+    const dirtyDraft = buildWorkflowFromSingleAgent({
+      task: 'Current unsaved draft task',
+      maxSteps: 3,
+    });
+    saveWorkflowDraft({ ...dirtyDraft, name: 'My Dirty Studio Draft' }, 'user-a');
+
+    const historicalDef = buildWorkflowFromSingleAgent({
+      task: 'Analyze past outage',
+      maxSteps: 4,
+    });
+    savePendingWorkflowTransfer(
+      { ...historicalDef, name: 'Historical Incident Run' },
+      'Historical Run "Historical Incident Run"',
+      'user-a',
+    );
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/workflows?from=history']}>
+          <Routes>
+            <Route path="/workflows" element={<WorkflowStudioPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: /replace current workflow draft\?/i }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^replace draft$/i }));
+
+    expect((screen.getByLabelText(/workflow name/i) as HTMLInputElement).value).toBe(
+      'Historical Incident Run',
+    );
     expect(runSyncSpy).not.toHaveBeenCalled();
     expect(submitRunSpy).not.toHaveBeenCalled();
   });

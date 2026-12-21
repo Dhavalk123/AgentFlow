@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   BookOpen,
   Bot,
+  ChevronDown,
+  ChevronRight,
   Database,
   FlaskConical,
   Plus,
@@ -85,6 +88,7 @@ export function OverviewPage() {
   const userId = auth?.user?.id ?? null;
 
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [ftueDismissed, setFtueDismissed] = useState<boolean>(() =>
     isOnboardingDismissed(userId),
   );
@@ -133,16 +137,12 @@ export function OverviewPage() {
     kbQuery.knowledgeBases.length === 0;
 
   const showOnboardingCard = isConfirmedEmptyAccount && !ftueDismissed;
-  const hasExistingActivity =
-    Boolean(statsQuery.data && statsQuery.data.totalExecutions > 0) ||
-    kbQuery.knowledgeBases.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Workspace Overview"
-        description="Monitor AI executions, active workflows, and document knowledge bases."
-        className="rounded-2xl border border-[#E2E8F0] bg-gradient-to-r from-[#EDE9FE]/70 via-[#FFFFFF] to-[#DBEAFE]/60 px-5 py-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+        title="Overview"
+        description="Build, run, and understand AI-powered workflows across Workbench, Knowledge Bases, Agents, and Workflows."
         badge={
           isRefreshing ? (
             <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
@@ -150,7 +150,7 @@ export function OverviewPage() {
               <span>Updating…</span>
             </span>
           ) : latestSyncAt > 0 ? (
-            <span className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF]/80 px-2.5 py-0.5 text-[11px] text-[#64748B]">
+            <span className="text-[11px] text-[#64748B]">
               Updated {formatTimestamp(new Date(latestSyncAt).toISOString())}
             </span>
           ) : null
@@ -160,11 +160,16 @@ export function OverviewPage() {
             <Button
               variant="secondary"
               size="sm"
-              loading={isRefreshing}
+              aria-label="Refresh workspace"
+              title="Refresh workspace"
+              disabled={isRefreshing}
               onClick={handleRefreshAll}
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              className="px-2.5"
             >
-              Refresh All
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
             </Button>
             <Link
               to="/workflows"
@@ -192,12 +197,8 @@ export function OverviewPage() {
         <Card
           variant="elevated"
           aria-label="First-time workspace guide"
-          className="relative overflow-hidden border-[#C7D2FE]"
+          className="border-[#C7D2FE]"
         >
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#635BDB] via-[#8B5CF6] to-[#0284C7]"
-          />
           <CardHeader>
             <div className="min-w-[200px] flex-1">
               <CardTitle className="flex items-center gap-2">
@@ -205,7 +206,7 @@ export function OverviewPage() {
                 <span>Start Your First Task in AgentFlow</span>
               </CardTitle>
               <CardDescription>
-                Pick a starting path below or open the Workbench to test single capabilities.
+                Pick a starting path below or open AI Workbench to test individual capabilities.
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -214,7 +215,7 @@ export function OverviewPage() {
                 className={buttonStyles({ variant: 'secondary', size: 'sm' })}
               >
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Help &amp; Guide</span>
+                <span>Help</span>
               </Link>
               <Button
                 type="button"
@@ -228,19 +229,19 @@ export function OverviewPage() {
               </Button>
             </div>
           </CardHeader>
-          <CardContent className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {FIRST_TIME_PATHS.map((path) => {
               const Icon = path.icon;
               return (
                 <Link
                   key={path.to}
                   to={path.to}
-                  className={`group rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 motion-safe:transition-all duration-150 ${path.surfaceClasses}`}
+                  className={`group rounded-2xl border p-3.5 flex flex-col justify-between gap-2 motion-safe:transition-all duration-150 ${path.surfaceClasses}`}
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2.5 text-xs font-semibold text-[#1E293B]">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border ${path.iconClasses}`}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${path.iconClasses}`}
                       >
                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
@@ -262,17 +263,8 @@ export function OverviewPage() {
         </Card>
       ) : null}
 
-      {/* Quick Start Actions */}
-      <QuickStartActions
-        showRestoreGuideLink={isConfirmedEmptyAccount && ftueDismissed}
-        onShowGuideBanner={() => handleToggleOnboarding(false)}
-      />
-
-      {/* Performance Metrics */}
-      <section aria-label="Workspace performance metrics" className="space-y-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#64748B]">
-          Performance Metrics
-        </h2>
+      {/* Primary Workspace Performance Metrics */}
+      <section aria-label="Workspace performance metrics">
         <DashboardKpis
           stats={statsQuery.data}
           isLoading={statsQuery.isPending}
@@ -286,77 +278,77 @@ export function OverviewPage() {
         />
       </section>
 
-      {hasExistingActivity ? (
-        <>
+      {/* Full-Width Recent Activity directly below primary metrics */}
+      <RecentActivityCard
+        executions={recentQuery.data?.executions}
+        isLoading={recentQuery.isPending}
+        isError={recentQuery.isError}
+        error={recentQuery.error}
+        onRetry={() => {
+          void recentQuery.refetch();
+        }}
+        onInspect={(id) => setSelectedExecutionId(id)}
+      />
+
+      {/* Active Workflows & Knowledge Base Inventory */}
+      <div className="grid gap-5 xl:grid-cols-12 items-start">
+        <div className="xl:col-span-6 min-w-0">
           <ActiveWorkflowRunsCard />
-          <div className="grid gap-6 xl:grid-cols-12 items-start">
-            <div className="xl:col-span-7 min-w-0">
-              <RecentActivityCard
-                executions={recentQuery.data?.executions}
-                isLoading={recentQuery.isPending}
-                isError={recentQuery.isError}
-                error={recentQuery.error}
+        </div>
+        <div className="xl:col-span-6 min-w-0">
+          <KnowledgeBaseOverviewCard />
+        </div>
+      </div>
+
+      {/* Expandable Execution Analytics */}
+      <section aria-label="Execution analytics" className="space-y-3">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <button
+            type="button"
+            aria-expanded={analyticsOpen}
+            onClick={() => setAnalyticsOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#F8FAFC] rounded-2xl motion-safe:transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {analyticsOpen ? (
+                <ChevronDown className="h-4 w-4 text-[#64748B] shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-[#64748B] shrink-0" aria-hidden="true" />
+              )}
+              <BarChart3 className="h-4 w-4 text-[#635BDB] shrink-0" aria-hidden="true" />
+              <span className="text-sm font-semibold text-[#1E293B]">Analytics</span>
+              <span className="hidden sm:inline text-xs text-[#64748B] truncate">
+                Activity by Feature &amp; Outcome Distribution
+              </span>
+            </div>
+            <span className="text-xs font-medium text-[#5145CD] shrink-0">
+              {analyticsOpen ? 'Hide Charts' : 'Show Charts'}
+            </span>
+          </button>
+
+          {analyticsOpen ? (
+            <div className="border-t border-[#E2E8F0] p-4">
+              <ExecutionAnalyticsCharts
+                stats={statsQuery.data}
+                isLoading={statsQuery.isPending}
+                isError={statsQuery.isError}
+                error={statsQuery.error}
                 onRetry={() => {
-                  void recentQuery.refetch();
+                  void statsQuery.refetch();
                 }}
-                onInspect={(id) => setSelectedExecutionId(id)}
               />
             </div>
-            <div className="xl:col-span-5 min-w-0">
-              <KnowledgeBaseOverviewCard />
-            </div>
-          </div>
-          <section aria-label="Execution analytics" className="space-y-3">
-            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#64748B]">
-              Execution Analytics
-            </h2>
-            <ExecutionAnalyticsCharts
-              stats={statsQuery.data}
-              isLoading={statsQuery.isPending}
-              isError={statsQuery.isError}
-              error={statsQuery.error}
-              onRetry={() => {
-                void statsQuery.refetch();
-              }}
-            />
-          </section>
-        </>
-      ) : (
-        <>
-          <section aria-label="Execution analytics" className="space-y-3">
-            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-[#64748B]">
-              Execution Analytics
-            </h2>
-            <ExecutionAnalyticsCharts
-              stats={statsQuery.data}
-              isLoading={statsQuery.isPending}
-              isError={statsQuery.isError}
-              error={statsQuery.error}
-              onRetry={() => {
-                void statsQuery.refetch();
-              }}
-            />
-          </section>
-          <ActiveWorkflowRunsCard />
-          <div className="grid gap-6 xl:grid-cols-12 items-start">
-            <div className="xl:col-span-7 min-w-0">
-              <RecentActivityCard
-                executions={recentQuery.data?.executions}
-                isLoading={recentQuery.isPending}
-                isError={recentQuery.isError}
-                error={recentQuery.error}
-                onRetry={() => {
-                  void recentQuery.refetch();
-                }}
-                onInspect={(id) => setSelectedExecutionId(id)}
-              />
-            </div>
-            <div className="xl:col-span-5 min-w-0">
-              <KnowledgeBaseOverviewCard />
-            </div>
-          </div>
-        </>
-      )}
+          ) : null}
+        </div>
+      </section>
+
+      {/* Simplified Quick Start */}
+      <QuickStartActions
+        knowledgeBaseCount={kbTotals?.totalKnowledgeBases ?? null}
+        totalExecutions={statsQuery.data?.totalExecutions ?? null}
+        showRestoreGuideLink={isConfirmedEmptyAccount && ftueDismissed}
+        onShowGuideBanner={() => handleToggleOnboarding(false)}
+      />
 
       {/* Reusable Execution Detail Inspector */}
       <ExecutionDetailDrawer

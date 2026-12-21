@@ -7,11 +7,19 @@ import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { LoadingSpinner } from './components/ui';
 import { AuthProvider } from './context/AuthContext';
 import { appQueryClient } from './lib/queryClient';
-import { LoginPage } from './pages/LoginPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { OverviewPage } from './pages/OverviewPage';
-import { RegisterPage } from './pages/RegisterPage';
 
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const OverviewPage = lazy(() =>
+  import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })),
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+);
 const WorkflowStudioPage = lazy(() => import('./pages/WorkflowStudioPage'));
 const WorkflowRunDetailPage = lazy(() => import('./pages/WorkflowRunDetailPage'));
 const AgentsPage = lazy(() => import('./pages/AgentsPage'));
@@ -40,7 +48,9 @@ function App() {
                 path="/login"
                 element={
                   <PublicOnlyRoute>
-                    <LoginPage />
+                    <Suspense fallback={<RouteLoadingFallback label="Loading sign in…" />}>
+                      <LoginPage />
+                    </Suspense>
                   </PublicOnlyRoute>
                 }
               />
@@ -48,7 +58,9 @@ function App() {
                 path="/register"
                 element={
                   <PublicOnlyRoute>
-                    <RegisterPage />
+                    <Suspense fallback={<RouteLoadingFallback label="Loading registration…" />}>
+                      <RegisterPage />
+                    </Suspense>
                   </PublicOnlyRoute>
                 }
               />
@@ -59,7 +71,14 @@ function App() {
                   </ProtectedRoute>
                 }
               >
-              <Route path="/" element={<OverviewPage />} />
+              <Route
+                path="/"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Workspace Overview…" />}>
+                    <OverviewPage />
+                  </Suspense>
+                }
+              />
               <Route
                 path="/workflows"
                 element={
@@ -119,12 +138,19 @@ function App() {
               <Route
                 path="/guide"
                 element={
-                  <Suspense fallback={<RouteLoadingFallback label="Loading Help & Guide…" />}>
+                  <Suspense fallback={<RouteLoadingFallback label="Loading Help Center…" />}>
                     <GuidePage />
                   </Suspense>
                 }
               />
-              <Route path="*" element={<NotFoundPage />} />
+              <Route
+                path="*"
+                element={
+                  <Suspense fallback={<RouteLoadingFallback label="Loading…" />}>
+                    <NotFoundPage />
+                  </Suspense>
+                }
+              />
             </Route>
           </Routes>
         </BrowserRouter>

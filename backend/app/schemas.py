@@ -878,6 +878,50 @@ class WorkflowRunDetailResponse(WorkflowRunSummarySchema):
     finalOutput: dict[str, Any] | None = None
     sources: list[AgentSourceSchema] = Field(default_factory=list)
     sourceReferences: list[str] = Field(default_factory=list)
+    workflowDefinition: WorkflowDefinitionSchema | None = None
+
+
+class WorkflowViewportSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x: StrictInt | StrictFloat
+    y: StrictInt | StrictFloat
+    zoom: StrictInt | StrictFloat
+
+
+class WorkflowPresentationSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    viewport: WorkflowViewportSchema | None = None
+
+
+class SavedWorkflowSaveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    definition: WorkflowDefinitionSchema = Field(
+        ..., description="Validated workflow definition to persist."
+    )
+    presentation: WorkflowPresentationSchema | None = Field(
+        default=None, description="Optional canvas viewport layout metadata."
+    )
+
+
+class SavedWorkflowResponse(BaseModel):
+    id: str
+    name: str
+    description: str
+    knowledgeBaseId: str | None = None
+    knowledgeBaseMissing: bool = False
+    definition: WorkflowDefinitionSchema
+    presentation: dict[str, Any] | None = None
+    createdAt: str
+    updatedAt: str
+
+
+class SavedWorkflowListResponse(BaseModel):
+    workflows: list[SavedWorkflowResponse]
+    total: int
+    maxSaved: int
 
 
 class WorkflowRunStepSchema(BaseModel):
@@ -1055,11 +1099,47 @@ class AgentTeamRunResponse(BaseModel):
     error: WorkflowErrorSchema | None = None
 
 
+class SavedAgentTeamSaveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    definition: AgentTeamDefinitionSchema = Field(
+        ..., description="Validated multi-agent team definition to persist."
+    )
+
+
+class SavedAgentTeamResponse(BaseModel):
+    id: str
+    name: str
+    description: str
+    knowledgeBaseId: str | None = None
+    knowledgeBaseMissing: bool = False
+    definition: AgentTeamDefinitionSchema
+    createdAt: str
+    updatedAt: str
+
+
+class SavedAgentTeamListResponse(BaseModel):
+    teams: list[SavedAgentTeamResponse]
+    total: int
+    maxSaved: int
+
+
+class TemplateSampleInputSchema(BaseModel):
+    id: str
+    label: str
+    description: str | None = None
+    inputs: dict[str, Any] = Field(default_factory=dict)
+
+
 class AgentTeamTemplateSchema(BaseModel):
     id: str
     title: str
     description: str
     requiresKnowledgeBase: bool
+    recommended: bool = True
+    sampleTask: str | None = None
+    expectedOutputSummary: str | None = None
+    approachExplanation: str | None = None
     definition: AgentTeamDefinitionSchema
 
 
@@ -1074,6 +1154,10 @@ class WorkflowTemplateSchema(BaseModel):
     description: str
     requiredInputs: list[str]
     requiresKnowledgeBase: bool
+    recommended: bool = True
+    sampleInputs: list[TemplateSampleInputSchema] = Field(default_factory=list)
+    expectedOutputSummary: str | None = None
+    approachExplanation: str | None = None
     definition: WorkflowDefinitionSchema
 
 
@@ -1157,6 +1241,15 @@ class AuthRegisterRequest(BaseModel):
     name: StrictStr = Field(..., description="Display name (1 to 120 characters).")
     email: StrictStr = Field(..., description="Unique account email address.")
     password: StrictStr = Field(..., description="Account password (8 to 128 characters).")
+    inviteCode: StrictStr | None = Field(
+        default=None,
+        description="Required when the deployment runs in invite_only registration mode.",
+    )
+
+
+class AuthRegistrationPolicyResponse(BaseModel):
+    mode: Literal["open", "invite_only", "closed"]
+    inviteCodeRequired: bool
 
 
 class AuthLoginRequest(BaseModel):

@@ -242,18 +242,27 @@ export function DocumentsTab({ kbId, onNavigateTab }: DocumentsTabProps) {
                   : 'border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#94A3B8]'
               }`}
             >
-              <UploadCloud
-                className="mx-auto h-7 w-7 text-[#635BDB] mb-2"
-                aria-hidden="true"
-              />
-              <p className="text-xs font-medium text-[#1E293B]">
+              <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
+                <UploadCloud className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-semibold text-[#1E293B]">
                 Drag and drop a PDF or TXT file here, or choose one from your computer
               </p>
-              <p className="mt-1 text-[11px] text-[#64748B]">
-                Single file per upload · Max 5 MB · Server enforces max {MAX_PDF_PAGES} PDF
-                pages and max {MAX_INGEST_CHUNKS} segments (OCR not supported for scanned PDFs)
-              </p>
-              <div className="mt-3">
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                <span className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 text-[#475569]">
+                  PDF or UTF-8 TXT
+                </span>
+                <span className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 text-[#475569]">
+                  Max 5 MB
+                </span>
+                <span className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 text-[#475569]">
+                  Up to {MAX_PDF_PAGES} PDF pages
+                </span>
+                <span className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 text-[#475569]">
+                  Max {MAX_INGEST_CHUNKS} segments (no OCR)
+                </span>
+              </div>
+              <div className="mt-3.5">
                 <Button
                   type="button"
                   variant="secondary"
@@ -264,26 +273,31 @@ export function DocumentsTab({ kbId, onNavigateTab }: DocumentsTabProps) {
                   Choose PDF or TXT File
                 </Button>
               </div>
+              <p className="mt-3 text-[11px] text-[#64748B] max-w-xl mx-auto leading-relaxed">
+                Original binary files are discarded after processing. Extracted text chunks and
+                3,072-dim vectors are saved in PostgreSQL and sent to Google Gemini for embeddings
+                and Q&amp;A. Avoid sensitive files unless authorized.
+              </p>
             </div>
 
             {/* Selected File Preview */}
             {selectedFile ? (
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <FileText
-                    className="h-4 w-4 text-[#635BDB] mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
+              <div className="rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/60 p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#C7D2FE] bg-[#FFFFFF] font-mono text-[10px] font-semibold text-[#5145CD]">
+                    {selectedFile.name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'TXT'}
+                  </span>
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-xs font-semibold text-[#1E293B] truncate">
                       {selectedFile.name}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
-                      <span>{formatFileSize(selectedFile.size)}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#475569]">
+                      <span className="font-mono">{formatFileSize(selectedFile.size)}</span>
                       <span>·</span>
                       <code className="font-mono text-[#334155]">
                         {selectedFile.type || (selectedFile.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'text/plain')}
                       </code>
+                      <span>· Ready for ingestion</span>
                     </div>
                   </div>
                 </div>
@@ -479,40 +493,40 @@ export function DocumentsTab({ kbId, onNavigateTab }: DocumentsTabProps) {
             <CopyButton value={lastIngested.id} label="Copy Doc ID" />
           </CardHeader>
 
-          <CardContent className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
-            <div>
-              <div className="text-[#047857]">Indexed Segments</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
+          <CardContent className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#FFFFFF]/85 px-3 py-2">
+              <div className="text-[11px] text-[#047857]">Indexed Segments</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B] tabular-nums">
                 {lastIngested.chunkCount}
               </div>
             </div>
-            <div>
-              <div className="text-[#047857]">Word Count</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#FFFFFF]/85 px-3 py-2">
+              <div className="text-[11px] text-[#047857]">Word Count</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B] tabular-nums">
                 {lastIngested.wordCount.toLocaleString()}
               </div>
             </div>
-            <div>
-              <div className="text-[#047857]">Characters</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#FFFFFF]/85 px-3 py-2">
+              <div className="text-[11px] text-[#047857]">Characters</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B] tabular-nums">
                 {lastIngested.characterCount.toLocaleString()}
               </div>
             </div>
-            <div>
-              <div className="text-[#047857]">PDF Pages</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#FFFFFF]/85 px-3 py-2">
+              <div className="text-[11px] text-[#047857]">PDF Pages</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B] tabular-nums">
                 {lastIngested.pageCount !== null ? lastIngested.pageCount : '—'}
               </div>
             </div>
-            <div>
-              <div className="text-[#047857]">Representation Model</div>
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#FFFFFF]/85 px-3 py-2">
+              <div className="text-[11px] text-[#047857]">Representation Model</div>
               <div className="mt-0.5 font-mono text-xs text-[#1E293B] break-all">
                 {lastIngested.embeddingModel}
               </div>
             </div>
-            <div>
-              <div className="text-[#047857]">Vector Dimensions</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B]">
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#FFFFFF]/85 px-3 py-2">
+              <div className="text-[11px] text-[#047857]">Vector Dimensions</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold text-[#1E293B] tabular-nums">
                 {lastIngested.dimensions}
               </div>
             </div>
@@ -665,26 +679,33 @@ export function DocumentsTab({ kbId, onNavigateTab }: DocumentsTabProps) {
                     : null;
 
                 return (
-                  <div key={doc.id} className="p-4 space-y-3">
+                  <div key={doc.id} className="p-4 space-y-3 hover:bg-[#F8FAFC]/60 transition-colors">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <FileText
-                            className="h-4 w-4 text-[#635BDB] shrink-0"
-                            aria-hidden="true"
-                          />
+                          <span
+                            className={`inline-flex h-6 px-1.5 items-center justify-center rounded-md border font-mono text-[10px] font-semibold uppercase ${
+                              doc.fileType === 'pdf'
+                                ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]'
+                                : 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                            }`}
+                          >
+                            {doc.fileType}
+                          </span>
                           <span className="text-sm font-semibold text-[#1E293B] break-all">
                             {doc.filename}
                           </span>
                           <StatusIndicator
-                            status="neutral"
-                            label={doc.fileType.toUpperCase()}
+                            status="completed"
+                            label="Indexed"
                             showDot={false}
                           />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
-                          <span className="font-mono">{formatFileSize(doc.fileSize)}</span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
+                          <span className="font-mono rounded bg-[#F0F2F8] px-1.5 py-0.5 text-[11px] text-[#334155]">
+                            {formatFileSize(doc.fileSize)}
+                          </span>
                           <span>
                             <strong className="font-mono text-[#1E293B]">{doc.chunkCount}</strong>{' '}
                             segments

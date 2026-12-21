@@ -3,6 +3,13 @@ from ..ai_core.execution_history_service import (
     ExecutionOutcome,
     track_top_level_execution,
 )
+from ..ai_core.saved_definitions_service import (
+    create_saved_workflow,
+    delete_saved_workflow,
+    get_saved_workflow,
+    list_saved_workflows,
+    update_saved_workflow,
+)
 from ..auth.dependencies import AIRateLimitedUser, CurrentUser
 from ..engine.templates import list_workflow_templates
 from ..engine.validator import validate_workflow
@@ -16,7 +23,11 @@ from ..engine.workflow_run_service import (
 )
 from ..engine.workflow_service import run_workflow
 from ..schemas import (
+    DeleteResourceResponse,
     ErrorResponse,
+    SavedWorkflowListResponse,
+    SavedWorkflowResponse,
+    SavedWorkflowSaveRequest,
     WorkflowDefinitionSchema,
     WorkflowRunCancelResponse,
     WorkflowRunDetailResponse,
@@ -121,6 +132,110 @@ async def run_workflow_route(
         ),
     )
     return WorkflowRunResponse.model_validate(result)
+
+
+@router.get(
+    "/saved",
+    response_model=SavedWorkflowListResponse,
+    summary="List user-saved custom workflows",
+    description="Returns custom workflow definitions owned by the authenticated account sorted by last updated.",
+    responses={
+        500: {"model": ErrorResponse, "description": "Database not configured or error."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def list_saved_workflows_route(
+    current_user: CurrentUser,
+) -> SavedWorkflowListResponse:
+    result = await list_saved_workflows(user_id=current_user.id)
+    return SavedWorkflowListResponse.model_validate(result)
+
+
+@router.post(
+    "/saved",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SavedWorkflowResponse,
+    summary="Save a custom workflow to account",
+    description="Validates workflow DAG structure, checks KB ownership, and persists the definition under the authenticated account.",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid workflow definition, size limit, or max saved cap reached."},
+        404: {"model": ErrorResponse, "description": "Referenced knowledge base not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def create_saved_workflow_route(
+    payload: SavedWorkflowSaveRequest,
+    current_user: CurrentUser,
+) -> SavedWorkflowResponse:
+    pres = payload.presentation.model_dump(exclude_none=True) if payload.presentation else None
+    result = await create_saved_workflow(
+        payload.definition.model_dump(exclude_none=True),
+        user_id=current_user.id,
+        presentation=pres,
+    )
+    return SavedWorkflowResponse.model_validate(result)
+
+
+@router.get(
+    "/saved/{saved_id}",
+    response_model=SavedWorkflowResponse,
+    summary="Get a saved custom workflow",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid saved workflow ID."},
+        404: {"model": ErrorResponse, "description": "Saved workflow not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def get_saved_workflow_route(
+    saved_id: str,
+    current_user: CurrentUser,
+) -> SavedWorkflowResponse:
+    result = await get_saved_workflow(saved_id, user_id=current_user.id)
+    return SavedWorkflowResponse.model_validate(result)
+
+
+@router.put(
+    "/saved/{saved_id}",
+    response_model=SavedWorkflowResponse,
+    summary="Update a saved custom workflow",
+    description="Updates an owner-scoped saved workflow without affecting immutable historical workflow_runs snapshots.",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid workflow definition or saved workflow ID."},
+        404: {"model": ErrorResponse, "description": "Saved workflow or referenced knowledge base not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def update_saved_workflow_route(
+    saved_id: str,
+    payload: SavedWorkflowSaveRequest,
+    current_user: CurrentUser,
+) -> SavedWorkflowResponse:
+    pres = payload.presentation.model_dump(exclude_none=True) if payload.presentation else None
+    result = await update_saved_workflow(
+        saved_id,
+        payload.definition.model_dump(exclude_none=True),
+        user_id=current_user.id,
+        presentation=pres,
+    )
+    return SavedWorkflowResponse.model_validate(result)
+
+
+@router.delete(
+    "/saved/{saved_id}",
+    response_model=DeleteResourceResponse,
+    summary="Delete a saved custom workflow",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid saved workflow ID."},
+        404: {"model": ErrorResponse, "description": "Saved workflow not found."},
+        503: {"model": ErrorResponse, "description": "Database temporarily unavailable."},
+    },
+)
+async def delete_saved_workflow_route(
+    saved_id: str,
+    current_user: CurrentUser,
+) -> DeleteResourceResponse:
+    result = await delete_saved_workflow(saved_id, user_id=current_user.id)
+    return DeleteResourceResponse.model_validate(result)
 
 
 @router.post(

@@ -1,6 +1,6 @@
 # AgentFlow — Module 14 Readiness Checklist (Pre-Production Hardening & Backlog)
 
-Last updated: **Module 14B.2 Implementation Complete (Manual Verification & Post-Edit Check Pending)**
+Last updated: **Module 14B Final Product Maturity Batch (Post-Edit Verification Pending)**
 
 ---
 
@@ -29,16 +29,23 @@ Last updated: **Module 14B.2 Implementation Complete (Manual Verification & Post
   - Added reusable `backend/eval/` datasets, deterministic metrics (`accuracy`, `field_level_accuracy`, `Precision@K`, `Recall@K`, `MRR`, citation validity, latency summary), CLI runner (`python -m eval.runner --mode offline|live`), and `backend/EVALUATION.md` with zero unauthenticated eval endpoints exposed.
 - **Beginner-Accessible UI, Contextual Help & Self-Service Education (Module 14B.1) — RESOLVED**:
   - Added centralized `helpRegistry.ts` (`115` topics across `8` categories), accessible portal `InfoHelp` popover (`138` active UI attachment points), searchable offline `/guide` page (`GuidePage.tsx`) linked from navigation & popovers, and `12`-category plain-language error guidance (`describeFriendlyBackendError` + `FriendlyErrorCard`) preserving 100% of technical capabilities and accurate disclaimers (cosine similarity vs factual probability, browser `localStorage` presets, client `Stop Waiting` vs server `/cancel`).
-- **Connected User Journeys, Responsive Workflow Studio & Cross-Route Draft Protection (Module 14B.2) — IMPLEMENTED (FINAL VERIFICATION PENDING)**:
-  - Implemented `UX-01` through `UX-13`: container-width-aware Workflow Studio layout (`three-col` `>= 1060px` / `two-row` / `stacked`), accessible labels and safe overlap max bounds (`getValidMaxOverlap`), outcome-first `WorkflowRunDetailPage` section ordering, validation error focus jumping, confirmed-empty FTUE dashboard onboarding (`userPreferences.ts`), validated `?kbId=` URL prefill links from Knowledge Bases, Agent/Team `"Use in Workflow"` starter transfers (`workflowTransferStore.ts`), user-scoped `sessionStorage` unsaved workflow draft persistence across route navigation with replacement confirmation and logout/reset cleanup, collapsible `MultiAgentTeamsTab` templates and member cards, Workbench `Playground`/`Summarize`/`Extract` non-auto-executing transfers, deduplicated `InfoHelp` badges, and standardized UI terminology.
-  - **Pending Manual Verification & Post-Edit Checks**: Re-run offline TypeScript/Vitest/build checks after the cross-route workflow draft persistence and regression-test additions, complete live multi-viewport Chrome verification across remaining breakpoints/pages (`1030×800` collapsed sidebar, `700×800`, `390×844` mobile, `/workbench`, `/executions`, `/guide`, unsaved draft replacement across routes, and sign-out), and remove the disposable browser-verification user (`uxbatch2verify1612@example.com`) from Neon PostgreSQL.
+- **Final Product Completion Polish (Module 14B Consolidated — Verification Pending)**:
+  - **Workflow Studio & Execution Monitor**: Streamlined Studio Command Bar with progressive disclosure for workflow description and advanced step settings (`Step ID` / `Retry Policy`), collapsible desktop `Step Settings` panel, semantic pastel node cards (`WorkflowFlowNode.tsx`), taller canvas with interaction hints, unified Run Monitor telemetry bento card, visual timeline rail, lazy-loaded `@xyflow/react` graph overlay in `WorkflowRunDetailPage.tsx`, partial-execution indicators, and raw JSON inspection.
+  - **Minimal Help Center & Navigation**: Redesigned `/guide` landing page (prominent search, side-by-side `Get Started` & `Fix a Problem`, collapsed section-grouped `Browse All Guides`, workbench link, dedicated `?topic=` & `?section=` views with `"Back to Help"`), moved `Help` to `Sidebar`/`MobileDrawer` footers, contextual `TopHeader` `Guide` routing including nested routes, and source-verified troubleshooting entries (`WORKFLOW_QUEUE_FULL`, `DATABASE_UNAVAILABLE`, `404` isolation, exact `30s`/`60s`/`180s` deadlines).
+  - **Activity History, Auth & Performance**: Refined `ExecutionsPage.tsx` bento summary strip, `lg+` table breakpoints, and `ExecutionDetailDrawer` raw JSON viewer; polished `AuthLayout.tsx`, `LoginPage.tsx`, and `RegisterPage.tsx` password toggles; lazy-loaded `OverviewPage`, `LoginPage`, `RegisterPage`, `NotFoundPage`, and `WorkflowCanvas` cleanly.
+  - **Pending Manual Verification & Post-Edit Checks**: Execute `npm run test`, `npm run build` (`tsc -b && vite build`), and manual multi-viewport Chrome checks across the updated screens.
 
 ---
 
-## 3. Remaining Known Limitations & Integration Notes
+## 3. Final Maturity Enhancements & Remaining Limitations
 
-- **Run Monitor Reload Loses Visual DAG Overlay (`GET /api/workflows/runs/{runId}`)**:
-  - `workflow_runs` stores the definition snapshot in PostgreSQL, but `GET /api/workflows/runs/{runId}` does not expose a sanitized `workflowDefinition` in its response schema. Reloading `/workflows/runs/:runId` after session state clears falls back cleanly to the ordered step trace timeline instead of interactive DAG node status inspection.
+- **Account-Saved Definitions (`006_saved_definitions.sql` — Verification Pending)**:
+  - Added PostgreSQL `saved_workflows` and `saved_agent_teams` tables (`user_id` FK `ON DELETE CASCADE`, `knowledge_base_id` FK `ON DELETE SET NULL`, `50` items/user cap, `128 KB` definition size limit) and authenticated CRUD routes (`/api/workflows/saved*`, `/api/agent-teams/saved*`).
+  - Updating or deleting a saved workflow or team never alters immutable `workflow_runs` or `execution_records`. Local browser presets (`localStorage`) remain supported with explicit non-destructive `Import to Account`.
+- **Historical Graph Reconstruction & Open in Studio (`GET /api/workflows/runs/{runId}` — Resolved)**:
+  - Owner-scoped run details now expose sanitized `workflowDefinition` snapshots (`None` gracefully for malformed/legacy rows), letting `WorkflowRunDetailPage` reconstruct the read-only execution DAG on browser reload and copy the definition into Workflow Studio (`?from=history`) with dirty-draft protection and no auto-execution.
+- **Controlled Deployment Registration (`REGISTRATION_MODE`)**:
+  - Defaults to `open` in development and `closed` in `production`, supports `invite_only` (`REGISTRATION_INVITE_CODE >= 16 chars` in production, `hmac.compare_digest` check, public `GET /api/auth/registration-policy`), and rejects unopted `REGISTRATION_MODE=open` in production via `validate_security_settings`.
 - **Chunking (`<= 2,000` chunks) vs Retrieval/RAG (`<= 50` chunks) Ceiling Mismatch**:
   - `POST /api/documents/chunk` permits generating up to `2,000` chunks per call, whereas `POST /api/retrieval/search` and `POST /api/rag/ask` reject requests whose chunk count exceeds `50`.
 - **Execution Statistics Time Series Gap (`GET /api/executions/stats`)**:
@@ -52,7 +59,7 @@ Last updated: **Module 14B.2 Implementation Complete (Manual Verification & Post
 
 Before opening AgentFlow to untrusted public internet traffic, address these remaining blockers:
 
-1. **Open Public Registration Sharing One Gemini API Key**: `POST /api/auth/register` is open (IP rate-limited at `15/min`), and all authenticated users share one backend `GOOGLE_GENERATIVE_AI_API_KEY`. Deploy with **controlled demo access** first (proxy/network gate on `/api/auth/register` or pre-seeded demo accounts + strict Google AI Studio billing/quota caps).
+1. **Shared Key & Registration Policy (`REGISTRATION_MODE`)**: All authenticated accounts share one backend `GOOGLE_GENERATIVE_AI_API_KEY`. Production defaults safely to `REGISTRATION_MODE=closed`; use `REGISTRATION_MODE=invite_only` with `REGISTRATION_INVITE_CODE` (>= 16 chars) for controlled multi-user pilot deployments.
 2. **Single-Process In-Memory Limiters & Queue (`workers=1` Constraint)**: `SlidingWindowRateLimiter`, `AIConcurrencyLimiter`, and `WorkflowRunManager` operate in local process memory. Running `uvicorn --workers > 1` without Redis/shared storage multiplies effective rate and concurrency limits per worker.
 3. **Production TLS & Environment Hardening**: Ensure HTTPS termination with `APP_ENV=production`, strong `JWT_SECRET` (`>= 32` chars), `COOKIE_SECURE=true`, explicit `https://` `CORS_ORIGINS`, explicit `ALLOWED_HOSTS`, and `EXPOSE_DOCS=false` (enforced fail-closed by `validate_security_settings`).
 4. **Database Readiness Check Absence**: `GET /api/health` confirms HTTP liveness only without verifying PostgreSQL (`SELECT 1`); orchestrators needing DB readiness gates must account for this or wait for a `/api/health/ready` endpoint.
@@ -62,7 +69,8 @@ Before opening AgentFlow to untrusted public internet traffic, address these rem
 
 - [ ] Set `APP_ENV=production`, cryptographically strong `JWT_SECRET` (`>= 32` chars), `EXPOSE_DOCS=false`, `COOKIE_SECURE=true`, explicit HTTPS `CORS_ORIGINS`, explicit `ALLOWED_HOSTS`, and HTTPS proxy configuration (`TRUST_PROXY_HEADERS` / `TRUSTED_PROXY_IPS`).
 - [ ] Enforce controlled demo signup / quota protection around `POST /api/auth/register` and configure Google AI Studio quota/spend alerts.
-- [ ] Apply database migrations `001`–`005` cleanly (`python -m app.db.migrate`) against production Neon PostgreSQL (`sslmode=require`) and assign any legacy unowned rows (`python -m app.db.assign_legacy_owner`).
+- [ ] Apply database migrations `001`–`006` cleanly (`python -m app.db.migrate`) against production Neon PostgreSQL (`sslmode=require`) and assign any legacy unowned rows (`python -m app.db.assign_legacy_owner`).
+- [ ] Set `REGISTRATION_MODE=closed` or `REGISTRATION_MODE=invite_only` with strong `REGISTRATION_INVITE_CODE` (>= 16 chars).
 - [ ] Confirm single-process deployment limits (`workers=1` Uvicorn process unless upgrading `SlidingWindowRateLimiter`, `AIConcurrencyLimiter`, and `WorkflowRunManager` to Redis/external queue) and set `CONCURRENCY_LIMIT_ENABLED=true`, `MAX_CONCURRENT_AI_PER_USER`, `MAX_CONCURRENT_AI_GLOBAL` appropriately.
 - [ ] Verify automated backups, log redaction, and monitoring across PostgreSQL (`users`, `refresh_sessions`, `knowledge_bases`, `documents`, `document_chunks`, `workflow_runs`, `execution_records`).
 

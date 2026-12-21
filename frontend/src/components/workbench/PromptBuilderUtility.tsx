@@ -19,8 +19,10 @@ import {
   Textarea,
 } from '../ui';
 import {
+  WorkbenchOutputPlaceholder,
   WorkbenchRawPayloadToggle,
   WorkbenchResultCard,
+  WorkbenchSplitWorkspace,
   WorkbenchStatelessBanner,
 } from './WorkbenchShared';
 
@@ -154,222 +156,231 @@ export function PromptBuilderUtility({
   };
 
   return (
-    <div className="space-y-6">
-      <Card variant="elevated">
-        <CardHeader>
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <span>Prepare AI Instructions</span>
-              <InfoHelp topicId="workbenchPrompts" />
-            </CardTitle>
-            <CardDescription>
-              Select a registered backend prompt template, supply parameters, and render instructions
-              without invoking Gemini.
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedTemplate ? (
+    <WorkbenchSplitWorkspace
+      input={
+        <Card variant="elevated">
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <span>Prepare AI Instructions</span>
+                <InfoHelp topicId="workbenchPrompts" />
+              </CardTitle>
+              <CardDescription>
+                Select a registered backend prompt template, supply parameters, and render instructions
+                without invoking Gemini.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedTemplate ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={fillExample}
+                  leftIcon={<Sparkles className="h-3.5 w-3.5 text-[#635BDB]" />}
+                >
+                  Fill Example Variables
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={fillExample}
-                leftIcon={<Sparkles className="h-3.5 w-3.5 text-[#635BDB]" />}
+                loading={templatesQuery.isFetching}
+                onClick={() => {
+                  void templatesQuery.refetch();
+                }}
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
               >
-                Fill Example Variables
+                Refresh Templates
               </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={templatesQuery.isFetching}
-              onClick={() => {
-                void templatesQuery.refetch();
-              }}
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            >
-              Refresh Templates
-            </Button>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
-          {templatesQuery.isPending && templates.length === 0 ? (
-            <div className="space-y-3">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-28 w-full" />
             </div>
-          ) : null}
+          </CardHeader>
 
-          {templatesQuery.isError && templates.length === 0 ? (
-            <FriendlyErrorCard
-              error={templatesQuery.error}
-              resourceLabel="Prompt templates"
-              onRetry={() => {
-                void templatesQuery.refetch();
-              }}
-            />
-          ) : null}
+          <CardContent className="space-y-4">
+            {templatesQuery.isPending && templates.length === 0 ? (
+              <div className="space-y-3">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-28 w-full" />
+              </div>
+            ) : null}
 
-          {templates.length > 0 ? (
-            <form noValidate onSubmit={(e) => void handleRender(e)} className="space-y-4">
-              <Select
-                label="Prompt Template"
-                helpTopicId="workbenchPrompts"
-                value={selectedId}
-                options={templates.map((t) => ({
-                  value: t.id,
-                  label: `${t.name} (${t.id})`,
-                }))}
-                hint={selectedTemplate?.description}
-                onChange={(e) => setSelectedId(e.target.value)}
+            {templatesQuery.isError && templates.length === 0 ? (
+              <FriendlyErrorCard
+                error={templatesQuery.error}
+                resourceLabel="Prompt templates"
+                onRetry={() => {
+                  void templatesQuery.refetch();
+                }}
               />
+            ) : null}
 
-              {selectedTemplate ? (
-                <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                  <div className="text-xs font-semibold text-[#1E293B]">Template Variables</div>
-                  {selectedTemplate.parameters.map((param) => {
-                    const val = paramValues[param.name] ?? '';
-                    const err = paramErrors[param.name];
-                    const labelText = `${param.name}${param.required ? ' *' : ' (optional)'}`;
+            {templates.length > 0 ? (
+              <form noValidate onSubmit={(e) => void handleRender(e)} className="space-y-4">
+                <Select
+                  label="Prompt Template"
+                  helpTopicId="workbenchPrompts"
+                  value={selectedId}
+                  options={templates.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} (${t.id})`,
+                  }))}
+                  hint={selectedTemplate?.description}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                />
 
-                    if (param.type === 'enum' && param.allowedValues) {
-                      return (
-                        <Select
-                          key={param.name}
-                          label={labelText}
-                          placeholder={
-                            param.defaultValue ? `Default (${param.defaultValue})` : 'Select value'
-                          }
-                          value={val}
-                          error={err}
-                          hint={param.description}
-                          options={param.allowedValues.map((v) => ({ value: v, label: v }))}
-                          onChange={(e) =>
-                            setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
-                          }
-                        />
-                      );
-                    }
+                {selectedTemplate ? (
+                  <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                    <div className="text-xs font-semibold text-[#1E293B]">Template Variables</div>
+                    {selectedTemplate.parameters.map((param) => {
+                      const val = paramValues[param.name] ?? '';
+                      const err = paramErrors[param.name];
+                      const labelText = `${param.name}${param.required ? ' *' : ' (optional)'}`;
 
-                    if (param.type === 'string[]') {
-                      return (
-                        <Input
-                          key={param.name}
-                          label={`${labelText} (comma-separated)`}
-                          value={val}
-                          error={err}
-                          placeholder="e.g. company, revenue, margin"
-                          hint={param.description}
-                          onChange={(e) =>
-                            setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
-                          }
-                        />
-                      );
-                    }
+                      if (param.type === 'enum' && param.allowedValues) {
+                        return (
+                          <Select
+                            key={param.name}
+                            label={labelText}
+                            placeholder={
+                              param.defaultValue ? `Default (${param.defaultValue})` : 'Select value'
+                            }
+                            value={val}
+                            error={err}
+                            hint={param.description}
+                            options={param.allowedValues.map((v) => ({ value: v, label: v }))}
+                            onChange={(e) =>
+                              setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
+                            }
+                          />
+                        );
+                      }
 
-                    if (param.type === 'object') {
+                      if (param.type === 'string[]') {
+                        return (
+                          <Input
+                            key={param.name}
+                            label={`${labelText} (comma-separated)`}
+                            value={val}
+                            error={err}
+                            placeholder="e.g. company, revenue, margin"
+                            hint={param.description}
+                            onChange={(e) =>
+                              setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
+                            }
+                          />
+                        );
+                      }
+
+                      if (param.type === 'object') {
+                        return (
+                          <Textarea
+                            key={param.name}
+                            label={`${labelText} (JSON object)`}
+                            monospace
+                            rows={2}
+                            value={val}
+                            error={err}
+                            placeholder='{"revenue": "string"}'
+                            hint={param.description}
+                            onChange={(e) =>
+                              setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
+                            }
+                          />
+                        );
+                      }
+
                       return (
                         <Textarea
                           key={param.name}
-                          label={`${labelText} (JSON object)`}
-                          monospace
-                          rows={2}
+                          label={labelText}
+                          rows={param.name === 'text' || param.name === 'prompt' ? 4 : 2}
                           value={val}
                           error={err}
-                          placeholder='{"revenue": "string"}'
                           hint={param.description}
                           onChange={(e) =>
                             setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
                           }
                         />
                       );
-                    }
+                    })}
+                  </div>
+                ) : null}
 
-                    return (
-                      <Textarea
-                        key={param.name}
-                        label={labelText}
-                        rows={param.name === 'text' || param.name === 'prompt' ? 4 : 2}
-                        value={val}
-                        error={err}
-                        hint={param.description}
-                        onChange={(e) =>
-                          setParamValues((prev) => ({ ...prev, [param.name]: e.target.value }))
-                        }
-                      />
-                    );
-                  })}
+                <WorkbenchStatelessBanner message="Rendering prepares exact prompt text locally on the server. It never calls Gemini and does not charge quota." />
+
+                {renderMutation.isError ? (
+                  <FriendlyErrorCard error={renderMutation.error} resourceLabel="Prompt rendering" />
+                ) : null}
+
+                <div className="flex justify-end">
+                  <Button type="submit" variant="primary" loading={renderMutation.isPending}>
+                    Render Prompt
+                  </Button>
                 </div>
-              ) : null}
-
-              <WorkbenchStatelessBanner message="Rendering prepares exact prompt text locally on the server. It never calls Gemini and does not charge quota." />
-
-              {renderMutation.isError ? (
-                <FriendlyErrorCard error={renderMutation.error} resourceLabel="Prompt rendering" />
-              ) : null}
-
-              <div className="flex justify-end">
-                <Button type="submit" variant="primary" loading={renderMutation.isPending}>
-                  Render Prompt
+              </form>
+            ) : null}
+          </CardContent>
+        </Card>
+      }
+      output={
+        rendered ? (
+          <WorkbenchResultCard
+            title="Rendered Instructions Preview"
+            subtitle={`Template: ${rendered.templateId} (no AI model call occurred)`}
+            trackedInHistory={false}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton
+                  value={JSON.stringify(rendered, null, 2)}
+                  label="Copy Complete JSON"
+                />
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    onSendToPlayground(rendered.prompt, rendered.systemInstruction ?? undefined)
+                  }
+                  rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                >
+                  Send to AI Playground
                 </Button>
               </div>
-            </form>
-          ) : null}
-        </CardContent>
-      </Card>
+            }
+          >
+            {rendered.systemInstruction ? (
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#4338CA]">System Instructions</span>
+                  <CopyButton value={rendered.systemInstruction} label="Copy System" />
+                </div>
+                <pre className="whitespace-pre-wrap font-mono text-xs text-[#334155] leading-relaxed">
+                  {rendered.systemInstruction}
+                </pre>
+              </div>
+            ) : null}
 
-      {rendered ? (
-        <WorkbenchResultCard
-          title="Rendered Instructions Preview"
-          subtitle={`Template: ${rendered.templateId} (no AI model call occurred)`}
-          trackedInHistory={false}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <CopyButton
-                value={JSON.stringify(rendered, null, 2)}
-                label="Copy Complete JSON"
-              />
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() =>
-                  onSendToPlayground(rendered.prompt, rendered.systemInstruction ?? undefined)
-                }
-                rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
-              >
-                Send to AI Playground
-              </Button>
-            </div>
-          }
-        >
-          {rendered.systemInstruction ? (
             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#4338CA]">System Instructions</span>
-                <CopyButton value={rendered.systemInstruction} label="Copy System" />
+                <span className="text-xs font-semibold text-[#047857]">Rendered User Prompt</span>
+                <CopyButton value={rendered.prompt} label="Copy Prompt" />
               </div>
               <pre className="whitespace-pre-wrap font-mono text-xs text-[#334155] leading-relaxed">
-                {rendered.systemInstruction}
+                {rendered.prompt}
               </pre>
             </div>
-          ) : null}
 
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#047857]">Rendered User Prompt</span>
-              <CopyButton value={rendered.prompt} label="Copy Prompt" />
-            </div>
-            <pre className="whitespace-pre-wrap font-mono text-xs text-[#334155] leading-relaxed">
-              {rendered.prompt}
-            </pre>
-          </div>
-
-          <WorkbenchRawPayloadToggle data={rendered} />
-        </WorkbenchResultCard>
-      ) : null}
-    </div>
+            <WorkbenchRawPayloadToggle data={rendered} />
+          </WorkbenchResultCard>
+        ) : (
+          <WorkbenchOutputPlaceholder
+            title="Rendered Instructions Preview"
+            description="Choose a prompt template, fill in the variables, and click Render Prompt to preview the exact instructions before optionally sending to AI Playground."
+            hints={['Zero LLM tokens used', 'Send to AI Playground', 'Copy JSON or prompt']}
+          />
+        )
+      }
+    />
   );
 }

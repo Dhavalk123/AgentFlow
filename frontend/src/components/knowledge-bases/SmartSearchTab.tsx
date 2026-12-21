@@ -226,7 +226,10 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
               />
             ) : null}
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <span className="text-[11px] text-[#64748B]">
+                Ranks stored passages by cosine similarity (not calibrated confidence).
+              </span>
               <Button
                 type="submit"
                 variant="primary"
@@ -244,23 +247,31 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
       {/* Search Results */}
       {result && result.knowledgeBaseId === kbId ? (
         <div className="space-y-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="flex flex-wrap items-center gap-3">
-              <span>
-                <strong className="font-mono text-[#1E293B]">{result.totalResults}</strong>{' '}
-                matching {result.totalResults === 1 ? 'segment' : 'segments'}
-              </span>
-              <span className="text-[#CBD5E1]">·</span>
-              <span className="text-[#64748B]">
-                Model: <code className="font-mono text-[#334155]">{result.model}</code> (
-                {result.dimensions}d)
-              </span>
+          <div className="grid gap-2.5 sm:grid-cols-3 text-xs">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <div className="text-[11px] text-[#64748B]">Matching Segments</div>
+              <div className="mt-0.5 font-mono text-base font-semibold text-[#1E293B] tabular-nums">
+                {result.totalResults}{' '}
+                <span className="font-sans text-xs font-normal text-[#64748B]">
+                  {result.totalResults === 1 ? 'segment' : 'segments'}
+                </span>
+              </div>
             </div>
-
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#64748B]">
-              <span>Cosine similarity (-1 to 1)</span>
-              <InfoHelp topicId="similarityScore" ariaLabel="About cosine similarity scores" />
-            </span>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <div className="text-[11px] text-[#64748B]">Embedding Model</div>
+              <div className="mt-0.5 font-mono text-xs font-semibold text-[#334155] truncate">
+                {result.model} ({result.dimensions}d)
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-center">
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                <span>Cosine Similarity Scale</span>
+                <InfoHelp topicId="similarityScore" ariaLabel="About cosine similarity scores" />
+              </div>
+              <div className="mt-0.5 text-xs font-medium text-[#1E293B]">
+                -1.0 to 1.0 (uncalibrated)
+              </div>
+            </div>
           </div>
 
           {result.results.length === 0 ? (
@@ -274,15 +285,16 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
               {result.results.map((item, idx) => {
                 const scoreMeta = formatSimilarityScore(item.score);
                 const isExpanded = Boolean(expandedMeta[item.chunkId]);
+                const barWidth = Math.max(4, Math.min(100, Math.round(Math.max(0, item.score) * 100)));
 
                 return (
                   <Card key={item.chunkId} variant="elevated">
                     <CardContent className="p-4 space-y-3">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 font-mono text-[11px] text-[#475569]">
-                              #{idx + 1}
+                            <span className="rounded-md bg-[#EDE9FE] border border-[#DDD6FE] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#5145CD]">
+                              Rank #{idx + 1}
                             </span>
                             <span className="font-semibold text-[#1E293B] break-all">
                               {item.filename}
@@ -297,21 +309,32 @@ export function SmartSearchTab({ kbId, documentCount }: SmartSearchTabProps) {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <Tooltip content={`Cosine similarity: ${scoreMeta.numericLabel} (${scoreMeta.descriptor})`}>
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium ${scoreMeta.toneClassName}`}
+                          <div className="flex items-center gap-2">
+                            <div
+                              aria-hidden="true"
+                              className="hidden sm:block h-1.5 w-16 overflow-hidden rounded-full bg-[#F0F2F8]"
                             >
-                              <span>{scoreMeta.numericLabel}</span>
-                              <span className="font-sans text-[11px] opacity-85">
-                                · {scoreMeta.descriptor}
+                              <div
+                                className="h-full rounded-full bg-[#635BDB]"
+                                style={{ width: `${barWidth}%` }}
+                              />
+                            </div>
+                            <Tooltip content={`Cosine similarity: ${scoreMeta.numericLabel} (${scoreMeta.descriptor})`}>
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium ${scoreMeta.toneClassName}`}
+                              >
+                                <span>{scoreMeta.numericLabel}</span>
+                                <span className="font-sans text-[11px] opacity-85">
+                                  · {scoreMeta.descriptor}
+                                </span>
                               </span>
-                            </span>
-                          </Tooltip>
+                            </Tooltip>
+                          </div>
                           <CopyButton value={item.text} label="Copy Text" />
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#1E293B] whitespace-pre-wrap break-words leading-relaxed">
+                      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#1E293B] whitespace-pre-wrap break-words leading-relaxed">
                         {item.text}
                       </div>
 

@@ -10,7 +10,11 @@ import { createPortal } from 'react-dom';
 import { ArrowUpRight, Info, X } from 'lucide-react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { cn } from '../../lib/cn';
-import { getHelpTopic, type HelpTopic } from '../../lib/helpRegistry';
+import {
+  getHelpTopic,
+  getParentGuideTopic,
+  type HelpTopic,
+} from '../../lib/helpRegistry';
 
 export interface InfoHelpProps {
   /** Key in `HELP_TOPICS` from `lib/helpRegistry.ts`. */
@@ -95,6 +99,8 @@ export function InfoHelp({
     : topicId
       ? getHelpTopic(topicId)
       : undefined;
+
+  const parentGuide = resolvedTopic ? getParentGuideTopic(resolvedTopic) : undefined;
 
   const [hoverOpen, setHoverOpen] = useState(false);
   const inRouter = useInRouterContext();
@@ -390,7 +396,29 @@ export function InfoHelp({
               </div>
 
               {showGuideLink && topicId ? (
-                <div className="pt-1.5 border-t border-[#E2E8F0] flex justify-end">
+                <div className="pt-1.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                  {parentGuide && parentGuide.id !== resolvedTopic.id ? (
+                    inRouter ? (
+                      <Link
+                        to={`/guide?topic=${encodeURIComponent(parentGuide.id)}`}
+                        onClick={() => setPopoverOpen(false)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#475569] hover:text-[#1E293B]"
+                      >
+                        <span>Guide: {parentGuide.title}</span>
+                      </Link>
+                    ) : (
+                      <a
+                        href={`/guide?topic=${encodeURIComponent(parentGuide.id)}`}
+                        onClick={() => setPopoverOpen(false)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#475569] hover:text-[#1E293B]"
+                      >
+                        <span>Guide: {parentGuide.title}</span>
+                      </a>
+                    )
+                  ) : (
+                    <span />
+                  )}
+
                   {inRouter ? (
                     <Link
                       to={`/guide?topic=${encodeURIComponent(resolvedTopic.id)}`}

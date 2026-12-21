@@ -1,14 +1,14 @@
 # AgentFlow — Frontend-to-Backend Capability Coverage Checklist
 
-Last updated: **Module 14B.2 (Connected User Journeys, Responsive Workflow Studio & Cross-Route UX Polish — Implementation Complete; Manual Browser Verification & Post-Edit Check Pending)**
+Last updated: **Module 14B Final Product Maturity Batch (Account Saved Workflows & Teams, Historical Run Reload & Studio Reopen, Controlled Registration, Data Disclosure & Guided 3-Approach Showcase — Post-Edit Verification Pending)**
 
 ## Coverage Summary
 
 - **Backend Routers Audited**: 16 routers mounted in `backend/app/main.py`
-- **Canonical Public Endpoints**: **41** (`41 / 41` — **100%** with typed frontend wrappers, dedicated UI surfaces, automated tests, live integration verification, and plain-language contextual help coverage)
-  - `1` Public Health endpoint (`GET /api/health`)
-  - `4` Public Authentication endpoints (`POST /api/auth/register`, `/login`, `/refresh`, `/logout`)
-  - `36` Authenticated & User-Isolated endpoints (`GET /api/auth/me` + 35 workspace/AI/KB/agent/workflow/execution endpoints requiring Bearer JWT & active user verification; user-owned DB tables filter strictly by `user_id`)
+- **Canonical Public Endpoints**: **52** (`52 / 52` — **100%** with typed frontend wrappers, dedicated UI surfaces, automated tests, and plain-language contextual help coverage)
+  - `2` Public Health & Registration Policy endpoints (`GET /api/health`, `GET /api/auth/registration-policy`)
+  - `4` Public Authentication endpoints (`POST /api/auth/register` with configurable invite/closed guard, `/login`, `/refresh`, `/logout`)
+  - `46` Authenticated & User-Isolated endpoints (`GET /api/auth/me` + 45 workspace/AI/KB/saved-definition/agent/workflow/execution endpoints requiring Bearer JWT & active user verification; user-owned DB tables filter strictly by `user_id`)
 - **Compatibility Aliases Excluded from Denominator**: `7` hidden trailing-slash aliases (`include_in_schema=False` on `/api/health/`, `/api/tools/`, `/api/summarize/`, `/api/extract/`, `/api/executions/`, `/api/knowledge-bases/` POST & GET)
 
 Legend for **Integration Status**:
@@ -52,7 +52,10 @@ Legend for **Integration Status**:
 | **Sync Workflow Execution** | `POST` | `/api/workflows/run` | Bearer JWT + AI rate limit + KB owner check | `workflowsApi.runSync` | `WorkflowExecutionModal` | 13E / 14A | **Live Verified** | Unit + Live + Browser | Enforces `user_id` ownership and blocks runtime `knowledgeBaseId`/`userId` overrides (`400 AUTHORIZATION_SCOPE_OVERRIDE_FORBIDDEN`). |
 | **Submit Persistent Run** | `POST` | `/api/workflows/runs` | Bearer JWT + AI rate limit + `user_id` owner | `workflowsApi.submitRun` | `WorkflowExecutionModal` | 13E / 14A | **Live Verified** | Unit + Live + Browser | Verifies KB ownership at submission; background job runs under owner `user_id`. |
 | **List Workflow Runs** | `GET` | `/api/workflows/runs` | Bearer JWT + `user_id` filter | `workflowsApi.listRuns` | `WorkflowRunsTab`, `ActiveWorkflowRunsCard` | 13B / 13E / 14A | **Live Verified** | Unit + Live + Browser | Strictly isolated to `current_user.id`. |
-| **Workflow Run Details** | `GET` | `/api/workflows/runs/{run_id}` | Bearer JWT + owner check (`404`) | `workflowsApi.getRun` | `WorkflowRunDetailPage` | 13E / 14A | **Live Verified** | Unit + Live + Browser | Cross-user or legacy ID returns `404`. |
+| **Workflow Run Details** | `GET` | `/api/workflows/runs/{run_id}` | Bearer JWT + owner check (`404`) | `workflowsApi.getRun` | `WorkflowRunDetailPage` | 13E / 14A / Maturity | **UI Implemented** | Unit + Live + Browser | Cross-user or legacy ID returns `404`; returns sanitized `workflowDefinition` for graph reload and Studio reopen. |
+| **Saved Workflows CRUD** | `GET/POST/PUT/DELETE` | `/api/workflows/saved` & `/{saved_id}` | Bearer JWT + `user_id` ownership (`404`) | `workflowsApi.listSaved` / `createSaved` / `updateSaved` / `deleteSaved` | `WorkflowStudioPage` | Maturity | **UI Implemented** | Backend + Frontend Unit (Verification Pending) | Max 50 saved workflows per user (`128 KB` serialized cap); updating does not mutate past runs; local presets remain importable manually. |
+| **Saved Agent Teams CRUD** | `GET/POST/PUT/DELETE` | `/api/agent-teams/saved` & `/{saved_id}` | Bearer JWT + `user_id` ownership (`404`) | `agentTeamsApi.listSaved` / `createSaved` / `updateSaved` / `deleteSaved` | `MultiAgentTeamsTab` | Maturity | **UI Implemented** | Backend + Frontend Unit (Verification Pending) | Max 50 saved teams per user (`128 KB` cap); explicit non-destructive import from local device presets. |
+| **Registration Policy** | `GET` | `/api/auth/registration-policy` | Public | `authApi.registrationPolicy` | `RegisterPage` | Maturity | **UI Implemented** | Backend Unit (Verification Pending) | Returns `{ mode, inviteCodeRequired }` without leaking invite codes (`APP_ENV=production` defaults `REGISTRATION_MODE=closed`). |
 | **Workflow Step Traces** | `GET` | `/api/workflows/runs/{run_id}/steps` | Bearer JWT + owner check (`404`) | `workflowsApi.getRunSteps` | `WorkflowRunDetailPage` | 13E / 14A | **Live Verified** | Unit + Live | Cross-user run returns `404`. |
 | **Cancel Workflow Run** | `POST` | `/api/workflows/runs/{run_id}/cancel` | Bearer JWT + owner check (`404`) | `workflowsApi.cancelRun` | `WorkflowRunsTab`, `WorkflowRunDetailPage` | 13B / 13E / 14A | **Live Verified** | Unit + Live | Cross-user cancel returns `404`. |
 | **Unified Execution History** | `GET` | `/api/executions` | Bearer JWT + `user_id` filter | `executionsApi.list` | `RecentActivityCard`, `ExecutionsPage` | 13B / 14A | **Live Verified** | Unit + Live + Browser | Filters unified `execution_records` + `workflow_runs` strictly to `current_user.id`. |
@@ -61,13 +64,13 @@ Legend for **Integration Status**:
 
 ---
 
-## UX & Contextual Help Layer (Module 14B.1)
+## UX & Contextual Help Layer (Module 14B.1 & Final Help Center)
 
 Added beginner-accessible educational UX across the workspace without removing or dumbing down backend capabilities:
-- **Centralized Registry (`frontend/src/lib/helpRegistry.ts`)**: `115` documented topics across `8` categories covering metrics, execution statuses, Knowledge Bases, chunking/RAG/similarity mechanics, single/multi-agent budgets & handoff truncation telemetry, all `6` workflow node types + dynamic `{{...}}` references, local presets vs persistent background runs, all `8` AI Workbench utilities, and `12` structured error classes.
-- **Accessible Portal Help Trigger (`frontend/src/components/ui/InfoHelp.tsx`)**: Hover/focus preview tooltip + click/tap rich `role="dialog"` popover with viewport collision clamping, `Escape`/outside-click dismissal, Router-safe navigation, and seamless `<Input>` / `<Textarea>` / `<Select>` label pairing (`138` active help attachment points verified across all pages).
-- **Offline Help & Guide Page (`frontend/src/pages/GuidePage.tsx` at `/guide`)**: 4-step Getting Started guide, 5 practical workflow examples, keyword + category filters, empty-search state, and `?topic=<id>` deep-link highlighting.
-- **12-Category Error Mapping (`frontend/src/lib/executionUtils.ts` & `FriendlyErrorCard.tsx`)**: User-friendly explanations for `401`, `403`, `413`, `422` (scanned PDF), `429` (rate & concurrency limits), `503`, timeouts, network errors, invalid workflows, missing references, and insufficient RAG context, each linking directly to its contextual help topic.
+- **Centralized Registry (`frontend/src/lib/helpRegistry.ts`)**: Preserves all `115` original glossary topics alongside additive `guide` and `fix` classifications (`126` total entries), parent guide relationships (`getParentGuideTopic`), aliases/error codes, and prioritized search (`searchHelpTopics`) with source-verified limits (`30s` LLM request / `60s` agent / `180s` team & workflow deadlines, `WORKFLOW_QUEUE_FULL` max 20 pending, `DATABASE_UNAVAILABLE` vs `PROVIDER_UNAVAILABLE`, `RATE_LIMITED` vs `RATE_LIMIT`, `AI_CONCURRENCY_LIMIT` 3/user & 8 global, `422 OCR_NOT_SUPPORTED`, `413` 5 MB file vs 2 MB JSON payload).
+- **Accessible Portal Help Trigger (`frontend/src/components/ui/InfoHelp.tsx`)**: Hover/focus preview tooltip + click/tap rich `role="dialog"` popover with viewport collision clamping, `Escape`/outside-click dismissal, Router-safe navigation, non-circular parent guide links on technical terms, and seamless `<Input>` / `<Textarea>` / `<Select>` label pairing.
+- **Minimal Help Center (`frontend/src/pages/GuidePage.tsx` at `/guide` + Sidebar Footer & Contextual Top-Header `Guide`)**: Prominent search, side-by-side 4-step `Get Started` and curated `Fix a Problem` sections, collapsed `Browse All Guides` by application section, dedicated `?topic=` and contextual `?section=` views with `"Back to Help"`, and nested route resolution (`resolveGuideTargetForRoute`).
+- **Source-Verified Error Mapping (`frontend/src/lib/executionUtils.ts` & `FriendlyErrorCard.tsx`)**: User-friendly explanations for `401`, `403`, `404`, `413`, `422` (`OCR_NOT_SUPPORTED`), `429` (`RATE_LIMITED`, `RATE_LIMIT`, `AI_CONCURRENCY_LIMIT`, `SYSTEM_CONCURRENCY_LIMIT`, `WORKFLOW_QUEUE_FULL`), `503` (`PROVIDER_UNAVAILABLE`, `DATABASE_UNAVAILABLE`), timeouts, network errors, invalid workflows, missing references, and insufficient RAG context.
 
 ---
 

@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { AlertCircle, Eye, EyeOff, UserPlus } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, KeyRound, ShieldCheck, UserPlus } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { isApiError } from '../api';
+import { authApi, isApiError } from '../api';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { sanitizeRedirectTarget } from '../components/auth/ProtectedRoute';
 import { Button, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import type { AuthRegistrationPolicyResponse } from '../types/api';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -25,9 +26,31 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [regPolicy, setRegPolicy] = useState<AuthRegistrationPolicyResponse>({
+    mode: 'open',
+    inviteCodeRequired: false,
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    authApi
+      .registrationPolicy(controller.signal)
+      .then((res) => {
+        if (res && typeof res.mode === 'string') {
+          setRegPolicy(res);
+        }
+      })
+      .catch(() => {
+        // Default safely in offline/unit contexts without blocking form interaction.
+      });
+    return () => controller.abort();
+  }, []);
+
+  const isRegistrationClosed = regPolicy.mode === 'closed';
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -60,6 +83,14 @@ export function RegisterPage() {
       setErrorMessage('Passwords do not match.');
       return;
     }
+    if (isRegistrationClosed) {
+      setErrorMessage('Public account registration is currently disabled by administrator settings.');
+      return;
+    }
+    if (regPolicy.inviteCodeRequired && !inviteCode.trim()) {
+      setErrorMessage('An invitation code is required to register.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -67,6 +98,7 @@ export function RegisterPage() {
         name: trimmedName,
         email: trimmedEmail,
         password,
+        ...(regPolicy.inviteCodeRequired ? { inviteCode: inviteCode.trim() } : {}),
       });
       navigate(redirectTarget, { replace: true });
     } catch (err) {
@@ -85,7 +117,7 @@ export function RegisterPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Set up your personal AgentFlow workspace in seconds."
+      subtitle="Build, run, and understand AI-powered workflows in your personal workspace."
       footer={
         <div className="flex items-center justify-between gap-2">
           <span>Already have an account?</span>
@@ -99,6 +131,19 @@ export function RegisterPage() {
         </div>
       }
     >
+      {isRegistrationClosed ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-[#FED7AA] bg-[#FFEDD5]/75 px-3.5 py-2.5 text-xs text-[#9A3412]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" aria-hidden="true" />
+          <span>
+            Public signup is disabled on this deployment (`REGISTRATION_MODE=closed`). Please
+            sign in with an administrator-issued account.
+          </span>
+        </div>
+      ) : null}
+
       {errorMessage ? (
         <div
           role="alert"
@@ -168,7 +213,8 @@ export function RegisterPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-[#64748B] hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#635BDB] rounded-r-xl cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -199,16 +245,53 @@ export function RegisterPage() {
           />
         </div>
 
+        {regPolicy.inviteCodeRequired ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="register-invite-code"
+              className="flex items-center gap-1.5 text-xs font-medium text-[#334155]"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+              <span>Invitation code</span>
+            </label>
+            <Input
+              id="register-invite-code"
+              type="text"
+              name="inviteCode"
+              placeholder="Enter administrator invitation code"
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value)}
+              disabled={submitting || isRegistrationClosed}
+              required
+            />
+          </div>
+        ) : null}
+
         <Button
           type="submit"
           variant="primary"
           size="lg"
           loading={submitting}
+          disabled={isRegistrationClosed}
           leftIcon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
           className="w-full"
         >
           {submitting ? 'Creating account…' : 'Create account'}
         </Button>
+
+        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] text-[#475569] leading-relaxed space-y-1">
+          <div className="flex items-center gap-1.5 font-semibold text-[#1E293B]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+            <span>Data &amp; AI Processing Notice</span>
+          </div>
+          <p>
+            Submitted prompts, task text, and retrieved document chunks are sent to Google Gemini
+            for AI processing. Extracted Knowledge Base chunks/vectors, saved definitions, and
+            execution summaries are stored per account in PostgreSQL (raw uploaded files are not
+            retained after processing). Avoid uploading sensitive or confidential files unless
+            authorized.
+          </p>
+        </div>
       </form>
     </AuthLayout>
   );

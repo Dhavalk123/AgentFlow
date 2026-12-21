@@ -142,10 +142,9 @@ export function AvailableToolsTab() {
                         {tool.description}
                       </p>
 
-                      <div className="rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 px-3 py-2 text-[11px] text-[#334155]">
-                        <span className="font-semibold text-[#5145CD]">Use case: </span>
-                        {presentation.exampleSummary.replace(/^Example:\s*/i, '')}
-                      </div>
+                      <p className="text-[11px] text-[#64748B]">
+                        {presentation.exampleSummary}
+                      </p>
 
                       <div className="flex items-center justify-between gap-2 pt-1 text-xs">
                         <span className="text-[#64748B]">

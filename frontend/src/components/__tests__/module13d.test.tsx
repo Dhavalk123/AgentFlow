@@ -490,7 +490,8 @@ describe('Module 13D Agents, Tools, and Teams Components', () => {
       </QueryClientProvider>,
     );
 
-    // Templates load without triggering /run
+    // Templates start collapsed -> expand and load without triggering /run
+    fireEvent.click(screen.getByRole('button', { name: /show templates/i }));
     await waitFor(() => {
       expect(screen.getByText('Research and Review')).toBeInTheDocument();
     });
@@ -506,13 +507,13 @@ describe('Module 13D Agents, Tools, and Teams Components', () => {
 
     // Save preset locally, verify saved counter increments, and delete it via drawer
     fireEvent.click(screen.getByRole('button', { name: /save locally/i }));
-    expect(screen.getByRole('button', { name: /saved on device \(1\)/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /saved on device \(1\)/i }));
-    expect(screen.getByText('Saved Teams on This Device')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^saved \(1\)$/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^saved \(1\)$/i }));
+    expect(screen.getByText(/Saved Teams on This Device/i)).toBeInTheDocument();
 
     // Stale KB preset notice check & deletion of preset
     fireEvent.click(screen.getByRole('button', { name: /delete saved team/i }));
-    expect(screen.getByRole('button', { name: /saved on device \(0\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^saved \(0\)$/i })).toBeInTheDocument();
 
     // Validate Team
     fireEvent.click(screen.getByRole('button', { name: /validate team/i }));

@@ -25,6 +25,8 @@ DEFAULT_CONCURRENCY_LIMIT_ENABLED = True
 DEFAULT_MAX_CONCURRENT_AI_PER_USER = 3
 DEFAULT_MAX_CONCURRENT_AI_GLOBAL = 8
 MIN_JWT_SECRET_LENGTH = 32
+MIN_PROD_INVITE_CODE_LENGTH = 16
+VALID_REGISTRATION_MODES = frozenset({"open", "invite_only", "closed"})
 
 # Per-process fallback used ONLY in non-production development/test runs when JWT_SECRET is omitted.
 _EPHEMERAL_DEV_JWT_SECRET = secrets.token_urlsafe(48)
@@ -109,6 +111,9 @@ class Settings:
     concurrency_limit_enabled: bool
     max_concurrent_ai_per_user: int
     max_concurrent_ai_global: int
+    registration_mode: str = "open"
+    registration_invite_code: str = ""
+    allow_unrestricted_production_signup: bool = False
 
     @property
     def is_production(self) -> bool:
@@ -138,8 +143,35 @@ def validate_security_settings(active_settings: Settings) -> None:
             "Invalid cookie configuration: COOKIE_SECURE must be true when COOKIE_SAMESITE is 'none'."
         )
 
+    if active_settings.registration_mode not in VALID_REGISTRATION_MODES:
+        raise RuntimeError(
+            f'Invalid REGISTRATION_MODE "{active_settings.registration_mode}". '
+            "Allowed values: open, invite_only, closed."
+        )
+
+    if active_settings.registration_mode == "invite_only":
+        code = active_settings.registration_invite_code.strip()
+        if not code:
+            raise RuntimeError(
+                "Invalid configuration: REGISTRATION_INVITE_CODE is required when REGISTRATION_MODE=invite_only."
+            )
+        if active_settings.is_production and len(code) < MIN_PROD_INVITE_CODE_LENGTH:
+            raise RuntimeError(
+                f"Invalid production configuration: REGISTRATION_INVITE_CODE must be at least {MIN_PROD_INVITE_CODE_LENGTH} characters."
+            )
+
     if not active_settings.is_production:
         return
+
+    if (
+        active_settings.registration_mode == "open"
+        and not active_settings.allow_unrestricted_production_signup
+    ):
+        raise RuntimeError(
+            "Invalid production configuration: unrestricted open signup (REGISTRATION_MODE=open) "
+            "is blocked by default when sharing a single Gemini API key. Use 'invite_only' or 'closed', "
+            "or explicitly set ALLOW_UNRESTRICTED_PRODUCTION_SIGNUP=true."
+        )
 
     if not active_settings.jwt_secret_configured or not is_secret_strong(
         active_settings.jwt_secret
@@ -193,6 +225,14 @@ def get_settings() -> Settings:
 
     samesite_raw = (os.getenv("COOKIE_SAMESITE") or "lax").strip().lower()
     cookie_samesite = samesite_raw if samesite_raw in {"lax", "strict", "none"} else "lax"
+
+    raw_reg_mode = (os.getenv("REGISTRATION_MODE") or "").strip().lower()
+    registration_mode = raw_reg_mode if raw_reg_mode else ("closed" if is_prod else "open")
+    registration_invite_code = (os.getenv("REGISTRATION_INVITE_CODE") or "").strip()
+    allow_unrestricted_production_signup = _parse_bool(
+        os.getenv("ALLOW_UNRESTRICTED_PRODUCTION_SIGNUP"),
+        False,
+    )
 
     return Settings(
         app_env=app_env,
@@ -260,6 +300,9 @@ def get_settings() -> Settings:
             minimum=1,
             maximum=500,
         ),
+        registration_mode=registration_mode,
+        registration_invite_code=registration_invite_code,
+        allow_unrestricted_production_signup=allow_unrestricted_production_signup,
     )
 
 

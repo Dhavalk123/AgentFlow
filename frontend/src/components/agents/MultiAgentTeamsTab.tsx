@@ -28,13 +28,18 @@ import { isApiError } from '../../api';
 import { useOptionalAuth } from '../../context/AuthContext';
 import {
   useAgentTeamTemplates,
+  useDeleteSavedAgentTeamInAccount,
   useRunAgentTeam,
+  useSaveAgentTeamToAccount,
+  useSavedAgentTeams,
   useTools,
+  useUpdateSavedAgentTeamInAccount,
   useValidateAgentTeam,
 } from '../../hooks/useAgents';
 import { useKnowledgeBases } from '../../hooks/useKnowledgeBases';
 import {
   buildWorkflowFromAgentTeam,
+  consumePendingAgentDemoTransfer,
   savePendingWorkflowTransfer,
 } from '../../lib/workflowTransferStore';
 import {
@@ -69,12 +74,17 @@ import {
   validateTeamDraftClient,
   ZERO_UUID_SENTINEL,
 } from '../../lib/agentUtils';
-import { formatDuration, formatTimestamp } from '../../lib/executionUtils';
+import {
+  describeFriendlyBackendError,
+  formatDuration,
+  formatTimestamp,
+} from '../../lib/executionUtils';
 import type {
   AgentTeamDefinitionSchema,
   AgentTeamMemberSchema,
   AgentTeamRunResponse,
   AgentTeamValidateResponse,
+  SavedAgentTeamResponse,
   ToolSchema,
 } from '../../types/api';
 import { FriendlyErrorCard } from '../shared/FriendlyErrorCard';
@@ -143,8 +153,13 @@ export function MultiAgentTeamsTab() {
   const kbQuery = useKnowledgeBases();
   const validateMutation = useValidateAgentTeam();
   const runMutation = useRunAgentTeam();
+  const savedAccountQuery = useSavedAgentTeams();
+  const saveAccountMutation = useSaveAgentTeamToAccount();
+  const updateAccountMutation = useUpdateSavedAgentTeamInAccount();
+  const deleteAccountMutation = useDeleteSavedAgentTeamInAccount();
   const handledKbParamRef = useRef<string | null>(null);
-  const [templatesOpen, setTemplatesOpen] = useState(true);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [limitsExpanded, setLimitsExpanded] = useState(false);
   const [expandedConfigMembers, setExpandedConfigMembers] = useState<Set<number>>(
     () => new Set([0]),
   );
@@ -161,6 +176,9 @@ export function MultiAgentTeamsTab() {
   );
   const [task, setTask] = useState('');
   const [activeTemplateNote, setActiveTemplateNote] = useState<string | null>(null);
+  const [activeTemplateSampleTask, setActiveTemplateSampleTask] = useState<string | null>(null);
+  const [activeSavedTeamId, setActiveSavedTeamId] = useState<string | null>(null);
+  const [importingLocalIds, setImportingLocalIds] = useState<Record<string, boolean>>({});
   const [showClientValidation, setShowClientValidation] = useState(false);
 
   const [lastValidation, setLastValidation] = useState<{
@@ -175,6 +193,7 @@ export function MultiAgentTeamsTab() {
   );
   useEffect(() => {
     setSavedTeams(loadSavedTeamsFromStorage(authUserId));
+    setActiveSavedTeamId(null);
   }, [authUserId]);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -197,6 +216,33 @@ export function MultiAgentTeamsTab() {
   }, []);
 
   const requestedKbId = searchParams.get('kbId')?.trim() ?? '';
+  const requestedFrom = searchParams.get('from')?.trim() ?? '';
+  const handledShowcaseRef = useRef(false);
+
+  useEffect(() => {
+    if (requestedFrom !== 'showcase' || handledShowcaseRef.current) {
+      return;
+    }
+    handledShowcaseRef.current = true;
+    const pending = consumePendingAgentDemoTransfer('agent-team', authUserId);
+    if (!pending) return;
+
+    if (pending.team) {
+      setTeamDraft(structuredClone(pending.team));
+      setExpandedConfigMembers(new Set([0]));
+    }
+    setTask(pending.task);
+    setActiveSavedTeamId(null);
+    setActiveTemplateSampleTask(pending.task);
+    setLastValidation(null);
+    validateMutation.reset();
+    setLocalNotice(
+      `Loaded team configuration from "${pending.sourceLabel}". Click Validate Team or Run Team when ready.`,
+    );
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('from');
+    setSearchParams(nextParams, { replace: true });
+  }, [authUserId, requestedFrom, searchParams, setSearchParams, validateMutation]);
 
   useEffect(() => {
     if (!requestedKbId) {
@@ -301,6 +347,8 @@ export function MultiAgentTeamsTab() {
     const editable = templateToEditableTeam(tpl);
     setTeamDraft(editable);
     setExpandedConfigMembers(new Set([0]));
+    setActiveSavedTeamId(null);
+    setActiveTemplateSampleTask(tpl.sampleTask ?? null);
     setLastValidation(null);
     validateMutation.reset();
     setShowClientValidation(false);
@@ -312,7 +360,7 @@ export function MultiAgentTeamsTab() {
       );
     } else {
       setActiveTemplateNote(
-        `Loaded "${tpl.title}". Enter a task below and click Run Team.`,
+        `Loaded "${tpl.title}". Enter a task or load the sample task below, then click Run Team.`,
       );
     }
   };
@@ -454,6 +502,89 @@ export function MultiAgentTeamsTab() {
       setLastValidation({ key, result: res });
     } catch {
       setLastValidation(null);
+    }
+  };
+
+  const accountSavedTeams = savedAccountQuery.data?.teams ?? [];
+
+  const handleSaveToAccount = async (saveAsNew = false) => {
+    setShowClientValidation(true);
+    if (!clientValidation.validForValidate) {
+      return;
+    }
+    const payload = buildTeamDefinitionPayload(teamDraft);
+    try {
+      const saved =
+        activeSavedTeamId && !saveAsNew
+          ? await updateAccountMutation.mutateAsync({
+              savedId: activeSavedTeamId,
+              payload: { definition: payload },
+            })
+          : await saveAccountMutation.mutateAsync({ definition: payload });
+      setActiveSavedTeamId(saved.id);
+      setLocalNotice(
+        activeSavedTeamId && !saveAsNew
+          ? `Updated "${saved.name}" in your account.`
+          : `Saved "${saved.name}" to your account (synced across sessions).`,
+      );
+    } catch (err) {
+      const info = describeFriendlyBackendError(err, 'Save team');
+      setLocalNotice(`${info.friendlyMessage} You can still save locally on this device.`);
+    }
+  };
+
+  const handleLoadAccountSaved = (item: SavedAgentTeamResponse) => {
+    const def = structuredClone(item.definition);
+    const kbMissing = Boolean(item.knowledgeBaseMissing);
+    if (kbMissing) {
+      delete def.knowledgeBaseId;
+    }
+    setTeamDraft(def);
+    setExpandedConfigMembers(new Set([0]));
+    setActiveSavedTeamId(item.id);
+    setLastValidation(null);
+    validateMutation.reset();
+    setShowSavedDrawer(false);
+    setLocalNotice(
+      kbMissing
+        ? `Loaded "${item.name}". Note: its previously linked knowledge base was deleted — select a valid knowledge base if needed.`
+        : `Loaded "${item.name}" from your account.`,
+    );
+  };
+
+  const handleDeleteAccountSaved = async (savedId: string, name: string) => {
+    try {
+      await deleteAccountMutation.mutateAsync(savedId);
+      if (activeSavedTeamId === savedId) {
+        setActiveSavedTeamId(null);
+      }
+      setLocalNotice(`Removed "${name}" from your saved account teams.`);
+    } catch (err) {
+      const info = describeFriendlyBackendError(err, 'Delete saved team');
+      setLocalNotice(info.friendlyMessage);
+    }
+  };
+
+  const handleImportLocalTeamToAccount = async (preset: SavedTeamPreset) => {
+    const payload = buildTeamDefinitionPayload(preset.definition);
+    if (
+      payload.knowledgeBaseId &&
+      kbQuery.isSuccess &&
+      !kbQuery.knowledgeBaseMap.has(payload.knowledgeBaseId)
+    ) {
+      delete payload.knowledgeBaseId;
+    }
+    setImportingLocalIds((prev) => ({ ...prev, [preset.id]: true }));
+    try {
+      const created = await saveAccountMutation.mutateAsync({ definition: payload });
+      setLocalNotice(
+        `Imported "${created.name}" into your account. Your local copy remains untouched.`,
+      );
+    } catch (err) {
+      const info = describeFriendlyBackendError(err, 'Import local team');
+      setLocalNotice(info.friendlyMessage);
+    } finally {
+      setImportingLocalIds((prev) => ({ ...prev, [preset.id]: false }));
     }
   };
 
@@ -692,38 +823,58 @@ export function MultiAgentTeamsTab() {
           {templates.length > 0 ? (
             <div className="grid gap-4 md:grid-cols-3">
               {templates.map((tpl) => (
-                <Card key={tpl.id} variant="elevated" className="flex flex-col justify-between">
-                  <CardContent className="p-4 space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[#1E293B]">{tpl.title}</h3>
-                      <StatusIndicator
-                        status={tpl.requiresKnowledgeBase ? 'accent' : 'completed'}
-                        label={tpl.requiresKnowledgeBase ? 'Needs KB' : 'General'}
-                        showDot={false}
-                      />
-                    </div>
-
-                    <p className="text-xs text-[#64748B] leading-relaxed">{tpl.description}</p>
-
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-medium text-[#334155]">
-                        Sequential Order ({tpl.definition.agents.length} agents):
+                <Card
+                  key={tpl.id}
+                  variant="interactive"
+                  className="relative overflow-hidden flex flex-col justify-between"
+                >
+                  <div
+                    aria-hidden="true"
+                    className={`h-[3px] w-full ${
+                      tpl.requiresKnowledgeBase
+                        ? 'bg-gradient-to-r from-[#635BDB] via-[#8B5CF6] to-transparent'
+                        : 'bg-gradient-to-r from-[#059669] via-[#10B981] to-transparent'
+                    }`}
+                  />
+                  <CardContent className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-[#1E293B]">{tpl.title}</h3>
+                        <StatusIndicator
+                          status={tpl.requiresKnowledgeBase ? 'accent' : 'completed'}
+                          label={tpl.requiresKnowledgeBase ? 'Needs KB' : 'General'}
+                          showDot={false}
+                        />
                       </div>
-                      <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                        {tpl.definition.agents.map((a, idx) => (
-                          <span key={a.id} className="inline-flex items-center gap-1">
-                            <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 text-[#1E293B]">
-                              {a.role}
+
+                      <p className="text-xs text-[#64748B] leading-relaxed">{tpl.description}</p>
+                      {tpl.approachExplanation ? (
+                        <p className="text-[11px] text-[#475569] leading-relaxed">
+                          <strong className="text-[#1E293B]">Approach:</strong>{' '}
+                          {tpl.approachExplanation}
+                        </p>
+                      ) : null}
+
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-medium text-[#334155]">
+                          Sequential Order ({tpl.definition.agents.length} agents):
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                          {tpl.definition.agents.map((a, idx) => (
+                            <span key={a.id} className="inline-flex items-center gap-1">
+                              <span className="rounded-md bg-[#F0F2F8] border border-[#E2E8F0] px-1.5 py-0.5 text-[#1E293B]">
+                                {a.role}
+                              </span>
+                              {idx < tpl.definition.agents.length - 1 ? (
+                                <ArrowRight className="h-3 w-3 text-[#64748B]" aria-hidden="true" />
+                              ) : null}
                             </span>
-                            {idx < tpl.definition.agents.length - 1 ? (
-                              <ArrowRight className="h-3 w-3 text-[#64748B]" aria-hidden="true" />
-                            ) : null}
-                          </span>
-                        ))}
+                          ))}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="pt-1">
+                    <div className="pt-2">
                       <Button
                         type="button"
                         variant="secondary"
@@ -807,14 +958,23 @@ export function MultiAgentTeamsTab() {
               size="sm"
               onClick={() => setShowSavedDrawer((prev) => !prev)}
             >
-              Saved on Device ({savedTeams.length})
+              Saved ({accountSavedTeams.length + savedTeams.length})
             </Button>
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={handleSaveLocally}
+              loading={saveAccountMutation.isPending || updateAccountMutation.isPending}
+              onClick={() => void handleSaveToAccount(false)}
               leftIcon={<Save className="h-3.5 w-3.5" />}
+            >
+              {activeSavedTeamId ? 'Update Saved' : 'Save to Account'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleSaveLocally}
             >
               Save Locally
             </Button>
@@ -843,66 +1003,163 @@ export function MultiAgentTeamsTab() {
         </CardHeader>
 
         <CardContent className="space-y-6">
-          {/* Saved Local Configurations Panel */}
+          {/* Saved Account + Device Teams Panel */}
           {showSavedDrawer ? (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
-                    <span>Saved Teams on This Device</span>
-                    <InfoHelp topicId="localPresets" />
-                  </h4>
-                  <p className="text-[11px] text-[#64748B]">
-                    Stored locally in this browser (not synced across devices and never stores
-                    credentials or outputs).
-                  </p>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4">
+              {/* Account Saved Teams */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-semibold text-[#1E293B]">
+                      Saved in Account ({accountSavedTeams.length}
+                      {savedAccountQuery.data ? ` / ${savedAccountQuery.data.maxSaved}` : ''})
+                    </h4>
+                    <p className="text-[11px] text-[#64748B]">
+                      Persisted to PostgreSQL under your account and validated against your tools &amp; KBs.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={saveAccountMutation.isPending}
+                    onClick={() => void handleSaveToAccount(true)}
+                  >
+                    Save New to Account
+                  </Button>
                 </div>
+
+                {savedAccountQuery.isError ? (
+                  <p className="text-xs text-[#64748B]">
+                    Account library unavailable in this view; device presets remain available below.
+                  </p>
+                ) : accountSavedTeams.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">
+                    No account-saved agent teams yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {accountSavedTeams.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-[#1E293B] truncate">
+                              {item.name}
+                            </span>
+                            {activeSavedTeamId === item.id ? (
+                              <span className="rounded bg-[#EDE9FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#5145CD]">
+                                Active
+                              </span>
+                            ) : null}
+                            {item.knowledgeBaseMissing ? (
+                              <span className="rounded bg-[#FFEDD5] px-1.5 py-0.5 text-[10px] font-medium text-[#9A3412]">
+                                KB deleted
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] text-[#64748B]">
+                            {item.definition.agents.length} agents · Updated{' '}
+                            {formatTimestamp(item.updatedAt)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleLoadAccountSaved(item)}
+                          >
+                            Open
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete account team ${item.name}`}
+                            disabled={deleteAccountMutation.isPending}
+                            onClick={() => void handleDeleteAccountSaved(item.id, item.name)}
+                            leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {savedTeams.length === 0 ? (
-                <p className="text-xs text-[#64748B]">
-                  No team configurations saved on this device yet.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {savedTeams.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[#1E293B] truncate">
-                          {item.definition.name}
-                        </div>
-                        <div className="text-[11px] text-[#64748B]">
-                          {item.definition.agents.length} agents · Saved{' '}
-                          {formatTimestamp(item.savedAt)}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleLoadSaved(item)}
-                        >
-                          Load
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Delete saved team ${item.definition.name}`}
-                          onClick={() => handleDeleteSaved(item.id)}
-                          leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+              {/* Device Local Presets */}
+              <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
+                      <span>Saved Teams on This Device ({savedTeams.length})</span>
+                      <InfoHelp topicId="localPresets" />
+                    </h4>
+                    <p className="text-[11px] text-[#64748B]">
+                      Stored locally in this browser. Import to Account copies a team without removing the local preset.
+                    </p>
+                  </div>
                 </div>
-              )}
+
+                {savedTeams.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">
+                    No team configurations saved on this device yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {savedTeams.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#1E293B] truncate">
+                            {item.definition.name}
+                          </div>
+                          <div className="text-[11px] text-[#64748B]">
+                            {item.definition.agents.length} agents · Saved{' '}
+                            {formatTimestamp(item.savedAt)}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleLoadSaved(item)}
+                          >
+                            Load
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            loading={Boolean(importingLocalIds[item.id])}
+                            onClick={() => void handleImportLocalTeamToAccount(item)}
+                          >
+                            Import to Account
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete saved team ${item.definition.name}`}
+                            onClick={() => handleDeleteSaved(item.id)}
+                            leftIcon={<Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           ) : null}
 
@@ -996,7 +1253,7 @@ export function MultiAgentTeamsTab() {
               <Select
                 label="Shared Knowledge Base Scope (Optional)"
                 helpTopicId="knowledgeBase"
-                placeholder="None — general tools only"
+                placeholder="No knowledge base (general tools only)"
                 value={teamDraft.knowledgeBaseId ?? ''}
                 options={kbSelectOptions}
                 disabled={runMutation.isPending || kbQuery.isError}
@@ -1024,17 +1281,32 @@ export function MultiAgentTeamsTab() {
               }
             />
 
-            <Textarea
-              label="Team Task Instruction"
-              helpTopicId="agentTask"
-              placeholder="Example: Analyze Q4 release notes: extract metrics, identify risks, and write a concise executive brief."
-              rows={3}
-              value={task}
-              disabled={runMutation.isPending}
-              error={showClientValidation ? clientValidation.taskError : undefined}
-              hint={`${task.trim().length.toLocaleString()} / ${MAX_TEAM_TASK_LENGTH.toLocaleString()} characters`}
-              onChange={(e) => setTask(e.target.value)}
-            />
+            <div className="space-y-1.5">
+              <Textarea
+                label="Team Task Instruction"
+                helpTopicId="agentTask"
+                placeholder="Example: Analyze Q4 release notes: extract metrics, identify risks, and write a concise executive brief."
+                rows={3}
+                value={task}
+                disabled={runMutation.isPending}
+                error={showClientValidation ? clientValidation.taskError : undefined}
+                hint={`${task.trim().length.toLocaleString()} / ${MAX_TEAM_TASK_LENGTH.toLocaleString()} characters`}
+                onChange={(e) => setTask(e.target.value)}
+              />
+              {activeTemplateSampleTask ? (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    disabled={runMutation.isPending}
+                    onClick={() => setTask(activeTemplateSampleTask)}
+                    className="rounded-lg border border-[#CBD5E1] bg-[#FFFFFF] px-2.5 py-1 text-[#334155] hover:border-[#635BDB] hover:bg-[#EDE9FE]/45 hover:text-[#5145CD] cursor-pointer"
+                  >
+                    Load Sample Task
+                  </button>
+                  <span className="text-[#64748B]">Fills the sample task without running.</span>
+                </div>
+              ) : null}
+            </div>
 
             {/* Sequential Pipeline Visualizer */}
             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
@@ -1052,20 +1324,36 @@ export function MultiAgentTeamsTab() {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 {teamDraft.agents.map((member, idx) => (
                   <div key={`${member.id}-${idx}`} className="inline-flex items-center gap-2">
-                    <div className="rounded-xl border border-[#C7D2FE] bg-[#FFFFFF] px-2.5 py-1.5 space-y-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                    <div className="rounded-xl border border-[#C7D2FE] bg-[#FFFFFF] px-3 py-2 space-y-1 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                       <div className="font-semibold text-[#1E293B] flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-[#635BDB]">#{idx + 1}</span>
+                        <span className="flex h-4 w-4 items-center justify-center rounded bg-[#EDE9FE] font-mono text-[10px] text-[#5145CD]">
+                          {idx + 1}
+                        </span>
                         <span>{member.name || member.id}</span>
                       </div>
                       <div className="text-[10px] text-[#64748B]">
                         {member.role || 'Role unset'} · {member.maxSteps ?? DEFAULT_TEAM_AGENT_STEPS}{' '}
                         steps
                       </div>
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {member.allowedTools.length > 0 ? (
+                          member.allowedTools.map((t) => (
+                            <span
+                              key={t}
+                              className="rounded bg-[#F0F2F8] px-1.5 py-0.5 font-mono text-[9.5px] text-[#475569]"
+                            >
+                              {getToolPresentation(t).friendlyName}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[9.5px] text-[#94A3B8]">Reasoning only</span>
+                        )}
+                      </div>
                     </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
+                    <ArrowRight className="h-3.5 w-3.5 text-[#635BDB] shrink-0" aria-hidden="true" />
                   </div>
                 ))}
-                <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-2.5 py-1.5 font-semibold text-[#065F46]">
+                <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-3 py-2 font-semibold text-[#065F46]">
                   Final Result
                 </div>
               </div>
@@ -1079,7 +1367,6 @@ export function MultiAgentTeamsTab() {
                     Team Agents ({teamDraft.agents.length} / {MAX_TEAM_AGENTS})
                   </h3>
                   <InfoHelp topicId="agentRoles" ariaLabel="Learn about agent roles and setup" />
-                  <InfoHelp topicId="allowedTools" ariaLabel="Learn about allowed agent tools" />
                 </div>
                 <Button
                   type="button"
@@ -1267,6 +1554,7 @@ export function MultiAgentTeamsTab() {
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="inline-flex items-center gap-1.5 font-medium text-[#334155]">
                               <span>Allowed Tools ({member.allowedTools.length} selected)</span>
+                              <InfoHelp topicId="allowedTools" ariaLabel="Learn about allowed agent tools" />
                             </span>
                             <span className="text-[11px] text-[#64748B]">
                               Enforced strictly by server; empty = synthesis/reasoning only
@@ -1332,24 +1620,45 @@ export function MultiAgentTeamsTab() {
               </div>
             </div>
 
-            {/* Client Warnings & Fixed Safety Limits */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs space-y-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#1E293B]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
-                <span>Fixed Backend Team Safety Budgets (Read-Only)</span>
-                <InfoHelp topicId="agentDeadline" />
+            {/* Compact Team Limits Summary with Expandable Details */}
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#059669] shrink-0" aria-hidden="true" />
+                  <span className="font-semibold text-[#1E293B]">Team Safety Limits</span>
+                  <InfoHelp topicId="agentDeadline" />
+                  <span className="text-[11px] text-[#64748B]">
+                    {MAX_TEAM_AGENTS} agents max · {MAX_TEAM_AGENT_STEPS} steps/agent ·{' '}
+                    {MAX_TEAM_AGGREGATE_ITERATIONS} total steps · {MAX_TEAM_AGGREGATE_TOOL_CALLS} tool calls ·{' '}
+                    {MAX_TEAM_DURATION_SECONDS}s limit
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={limitsExpanded}
+                  onClick={() => setLimitsExpanded((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5145CD] hover:text-[#4338CA] cursor-pointer shrink-0"
+                >
+                  {limitsExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{limitsExpanded ? 'Hide limits' : 'All limits'}</span>
+                </button>
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#64748B]">
-                <span>Max agents: {MAX_TEAM_AGENTS}</span>
-                <span>Max steps/agent: {MAX_TEAM_AGENT_STEPS}</span>
-                <span>Max aggregate steps: {MAX_TEAM_AGGREGATE_ITERATIONS}</span>
-                <span>Max aggregate tool calls: {MAX_TEAM_AGGREGATE_TOOL_CALLS}</span>
-                <span>Max duration: {MAX_TEAM_DURATION_SECONDS}s</span>
-                <span>
-                  Handoff caps: {MAX_HANDOFF_ENTRY_CHARS}/agent,{' '}
-                  {MAX_HANDOFF_CONTEXT_CHARS.toLocaleString()} total
-                </span>
-              </div>
+
+              {limitsExpanded ? (
+                <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 border-t border-[#E2E8F0] pt-2 text-[11px] text-[#64748B]">
+                  <span>Max agents per team: <strong className="font-mono text-[#1E293B]">{MAX_TEAM_AGENTS}</strong></span>
+                  <span>Max steps per agent: <strong className="font-mono text-[#1E293B]">{MAX_TEAM_AGENT_STEPS}</strong></span>
+                  <span>Max aggregate steps: <strong className="font-mono text-[#1E293B]">{MAX_TEAM_AGGREGATE_ITERATIONS}</strong></span>
+                  <span>Max aggregate tool calls: <strong className="font-mono text-[#1E293B]">{MAX_TEAM_AGGREGATE_TOOL_CALLS}</strong></span>
+                  <span>Max execution deadline: <strong className="font-mono text-[#1E293B]">{MAX_TEAM_DURATION_SECONDS}s</strong></span>
+                  <span>Handoff caps: <strong className="font-mono text-[#1E293B]">{MAX_HANDOFF_ENTRY_CHARS}/agent · {MAX_HANDOFF_CONTEXT_CHARS.toLocaleString()} total</strong></span>
+                </div>
+              ) : null}
+
               {clientValidation.warnings.map((w) => (
                 <p key={w} className="text-[11px] font-medium text-[#9A3412]">
                   Warning: {w}
@@ -1710,7 +2019,17 @@ export function MultiAgentTeamsTab() {
                       const hm = member.handoffMetadata;
 
                       return (
-                        <Card key={member.agentId} variant="elevated">
+                        <div key={member.agentId} className="space-y-3">
+                          {idx > 0 ? (
+                            <div
+                              aria-hidden="true"
+                              className="flex items-center gap-2 pl-6 text-[11px] text-[#64748B]"
+                            >
+                              <span className="h-4 w-[2px] bg-[#C7D2FE]" />
+                              <span>Sequential handoff to Step #{idx + 1}</span>
+                            </div>
+                          ) : null}
+                          <Card variant="elevated">
                           <CardContent className="p-4 space-y-3">
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                               <div className="min-w-0 space-y-0.5">
@@ -1888,6 +2207,7 @@ export function MultiAgentTeamsTab() {
                             ) : null}
                           </CardContent>
                         </Card>
+                        </div>
                       );
                     })}
 

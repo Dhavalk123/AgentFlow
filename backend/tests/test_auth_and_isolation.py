@@ -1605,6 +1605,7 @@ def test_every_canonical_api_route_has_explicit_auth_and_rate_limit_coverage() -
 
     public_canonical = {
         ("GET", "/api/health"),
+        ("GET", "/api/auth/registration-policy"),
         ("POST", "/api/auth/register"),
         ("POST", "/api/auth/login"),
         ("POST", "/api/auth/refresh"),
@@ -1643,7 +1644,7 @@ def test_every_canonical_api_route_has_explicit_auth_and_rate_limit_coverage() -
         for method in sorted(getattr(ctx, "methods", ()) or ()):
             canonical_routes[(method, route_path)] = dep_calls
 
-    assert len(canonical_routes) == 41
+    assert len(canonical_routes) == 52
 
     for key, dep_calls in canonical_routes.items():
         if key in public_canonical:

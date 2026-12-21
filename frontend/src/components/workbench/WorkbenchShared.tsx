@@ -70,13 +70,13 @@ export function WorkbenchUtilityShell({
           {meta.trackedInHistory ? (
             <StatusIndicator
               status="completed"
-              label="Tracked in Activity History"
+              label="Saved to Activity History"
               showDot={false}
             />
           ) : (
             <StatusIndicator
               status="neutral"
-              label="Stateless (Not Persisted)"
+              label="Instant Tool (Not Saved)"
               showDot={false}
             />
           )}
@@ -106,6 +106,57 @@ export function WorkbenchUtilityShell({
   );
 }
 
+export function WorkbenchSplitWorkspace({
+  input,
+  output,
+}: {
+  input: ReactNode;
+  output: ReactNode;
+}) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-12 items-start">
+      <div className="lg:col-span-6 space-y-6 min-w-0">{input}</div>
+      <div className="lg:col-span-6 space-y-6 min-w-0">{output}</div>
+    </div>
+  );
+}
+
+export function WorkbenchOutputPlaceholder({
+  title,
+  description,
+  hints,
+}: {
+  title: string;
+  description: string;
+  hints?: string[];
+}) {
+  return (
+    <Card className="border-dashed border-[#CBD5E1] bg-[#F8FAFC]/85">
+      <CardContent className="p-6 text-center space-y-3">
+        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+        </div>
+        <div className="space-y-1 max-w-md mx-auto">
+          <h3 className="text-sm font-semibold text-[#1E293B]">{title}</h3>
+          <p className="text-xs text-[#64748B] leading-relaxed">{description}</p>
+        </div>
+        {hints && hints.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+            {hints.map((hint) => (
+              <span
+                key={hint}
+                className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] text-[#475569]"
+              >
+                {hint}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 export interface WorkbenchMetricsGridProps {
   metrics: Array<{ label: string; value: string; hint?: string }>;
   durationMs?: number | null;
@@ -121,7 +172,7 @@ export function WorkbenchMetricsGrid({ metrics, durationMs }: WorkbenchMetricsGr
   if (items.length === 0) return null;
 
   return (
-    <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 text-xs">
+    <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 text-xs">
       {items.map((item) => (
         <div
           key={item.label}

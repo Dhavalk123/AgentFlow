@@ -76,12 +76,14 @@ export function ExecutionDetailDrawer({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const [showRawInput, setShowRawInput] = useState(false);
   const [showRawError, setShowRawError] = useState(false);
+  const [showRawRecord, setShowRawRecord] = useState(false);
 
   const detailQuery = useExecutionDetail(executionId);
 
   useEffect(() => {
     setShowRawInput(false);
     setShowRawError(false);
+    setShowRawRecord(false);
   }, [executionId]);
 
   useEffect(() => {
@@ -453,6 +455,33 @@ export function ExecutionDetailDrawer({
 
                 {showRawInput ? (
                   <JsonViewer data={detail.inputMetadata} title="Raw inputMetadata" />
+                ) : null}
+              </section>
+
+              {/* Full Execution Payload Inspection */}
+              <section aria-label="Technical raw execution JSON" className="border-t border-[#E2E8F0] pt-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    <span>Raw Execution Record</span>
+                    <InfoHelp topicId="rawJson" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRawRecord((prev) => !prev)}
+                    aria-expanded={showRawRecord}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
+                  >
+                    {showRawRecord ? (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {showRawRecord ? 'Hide Full JSON' : 'Inspect Full JSON'}
+                  </button>
+                </div>
+
+                {showRawRecord ? (
+                  <JsonViewer data={detail} title="ExecutionDetailResponse JSON" />
                 ) : null}
               </section>
             </>

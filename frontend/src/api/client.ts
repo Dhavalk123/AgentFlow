@@ -4,7 +4,7 @@ export type QueryParamValue = string | number | boolean | null | undefined;
 export type QueryParams = Record<string, QueryParamValue>;
 
 export interface ApiRequestOptions {
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   query?: QueryParams;
   body?: unknown;
   formData?: FormData;
@@ -413,6 +413,12 @@ export const apiClient = {
     body?: unknown,
     options?: Omit<ApiRequestOptions, 'method' | 'body' | 'formData'>,
   ) => apiRequest<T>(path, { ...options, method: 'POST', body }),
+
+  put: <T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<ApiRequestOptions, 'method' | 'body' | 'formData'>,
+  ) => apiRequest<T>(path, { ...options, method: 'PUT', body }),
 
   postForm: <T>(
     path: string,

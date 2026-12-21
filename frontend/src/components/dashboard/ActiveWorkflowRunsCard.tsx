@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, PlayCircle, StopCircle, Workflow } from 'lucide-react';
+import { ArrowUpRight, PlayCircle, StopCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCancelWorkflowRun, useWorkflowRuns } from '../../hooks/useWorkflowRuns';
 import {
@@ -164,21 +164,9 @@ export function ActiveWorkflowRunsCard() {
           ) : null}
 
           {!isInitialLoading && !hasErrorWithoutData && activeRuns.length === 0 ? (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3.5">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B]">
-                  <Workflow className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-xs font-semibold text-[#1E293B]">
-                    No workflows running right now
-                  </h3>
-                  <p className="text-[11px] text-[#64748B] mt-0.5">
-                    Background runs will appear here with live status and cancellation controls.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <p className="text-xs text-[#64748B] py-1">
+              No workflows running right now. Background runs appear here with live status and cancellation controls.
+            </p>
           ) : null}
 
           {activeRuns.length > 0 ? (

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Server } from 'lucide-react';
 import { useBackendHealth } from '../../hooks/useBackendHealth';
 import { cn } from '../../lib/cn';
-import { Button, StatusIndicator } from '../ui';
+import { Button, StatusIndicator, Tooltip } from '../ui';
 import type { StatusTone } from '../ui';
 
 const HEALTH_LABEL_MAP: Record<
@@ -51,33 +51,42 @@ export function BackendHealthBadge() {
   }, [open]);
 
   const badgeConfig = HEALTH_LABEL_MAP[connectionState];
+  const isConnected = connectionState === 'connected';
+  const triggerTooltip =
+    isConnected && latencyMs !== null
+      ? `${badgeConfig.label} (${latencyMs} ms)`
+      : badgeConfig.label;
 
   return (
     <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={badgeConfig.label}
-        className={cn(
-          'inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)] motion-safe:transition-colors hover:border-[#CBD5E1] cursor-pointer',
-        )}
-      >
-        <StatusIndicator
-          status={badgeConfig.tone}
-          label={badgeConfig.label}
-          variant="inline"
-        />
-        {connectionState === 'connected' && latencyMs !== null ? (
-          <span
-            aria-hidden="true"
-            className="hidden sm:inline font-mono text-[11px] text-[#64748B]"
-          >
-            {latencyMs}ms
-          </span>
-        ) : null}
-      </button>
+      <Tooltip content={triggerTooltip}>
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={triggerTooltip}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)] motion-safe:transition-colors hover:border-[#CBD5E1] cursor-pointer',
+          )}
+        >
+          {isConnected ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="inline-block h-2 w-2 rounded-full bg-[#059669]"
+              />
+              <span className="sr-only">{triggerTooltip}</span>
+            </>
+          ) : (
+            <StatusIndicator
+              status={badgeConfig.tone}
+              label={badgeConfig.label}
+              variant="inline"
+            />
+          )}
+        </button>
+      </Tooltip>
 
       {open ? (
         <div

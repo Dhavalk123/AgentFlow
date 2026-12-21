@@ -11,6 +11,7 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
 
     expected_paths = {
         "/api/health",
+        "/api/auth/registration-policy",
         "/api/auth/register",
         "/api/auth/login",
         "/api/auth/refresh",
@@ -37,6 +38,8 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/agent-teams/templates",
         "/api/agent-teams/validate",
         "/api/agent-teams/run",
+        "/api/agent-teams/saved",
+        "/api/agent-teams/saved/{saved_id}",
         "/api/workflows/templates",
         "/api/workflows/validate",
         "/api/workflows/run",
@@ -44,6 +47,8 @@ def test_openapi_paths_tags_and_no_trailing_slash_duplicates() -> None:
         "/api/workflows/runs/{run_id}",
         "/api/workflows/runs/{run_id}/steps",
         "/api/workflows/runs/{run_id}/cancel",
+        "/api/workflows/saved",
+        "/api/workflows/saved/{saved_id}",
         "/api/executions",
         "/api/executions/stats",
         "/api/executions/{execution_id}",

@@ -96,6 +96,11 @@ export function CreateKnowledgeBaseModal({
       }
     >
       <form id="create-kb-form" noValidate onSubmit={handleSubmit} className="space-y-4">
+        <div className="rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 px-3.5 py-2.5 text-[11px] text-[#4C1D95] leading-relaxed">
+          <span className="font-semibold">Workflow:</span> 1. Name your collection → 2. Upload
+          PDF or TXT files → 3. Search passages &amp; ask cited questions.
+        </div>
+
         {createMutation.isError ? (
           <FriendlyErrorCard
             error={createMutation.error}

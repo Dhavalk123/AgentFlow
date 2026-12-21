@@ -6,6 +6,8 @@ export interface WorkflowDemoPreset {
   title: string;
   summary: string;
   useCase: string;
+  approachExplanation?: string;
+  expectedOutputSummary?: string;
   requiresKnowledgeBase: boolean;
   definition: WorkflowDefinitionSchema;
   sampleInputs: Array<{
@@ -22,8 +24,10 @@ export const FLAGSHIP_DEMO_WORKFLOWS: WorkflowDemoPreset[] = [
     badgeLabel: 'Example Workflow',
     title: 'Customer Escalation Triage & Policy Router',
     summary:
-      'Extracts structured priority & issue category, routes urgent severity >= 7 to an Escalation Agent, and routes standard requests to Policy Knowledge Base search.',
-    useCase: 'Conditional AI automation with mutually exclusive branch outputs',
+      'Extracts typed priorityScore and issueCategory, branches at >= 7 into an urgent escalation AI Agent vs standard Knowledge Base RAG lookup, and preserves source citations.',
+    useCase: 'Conditional technical & support request routing (non-personnel)',
+    approachExplanation: 'Typed JSON extraction (`number`, `boolean`) feeds a deterministic `condition` node routing between an `agent` step and `ask_knowledge_base`.',
+    expectedOutputSummary: 'Returns `routeTaken`, structured `triage` JSON, grounded `response`, and `[Source N]` citations.',
     requiresKnowledgeBase: true,
     definition: {
       name: 'Customer Escalation Triage & Policy Router',
@@ -184,8 +188,10 @@ export const FLAGSHIP_DEMO_WORKFLOWS: WorkflowDemoPreset[] = [
     badgeLabel: 'Example Workflow',
     title: 'Multi-Agent Business Analysis Workflow',
     summary:
-      'Passes a quarterly business report to a 3-agent team that extracts structured financial figures, calculates net profit/margin, and writes an executive brief.',
-    useCase: 'Multi-agent team orchestration inside a reusable workflow DAG',
+      'Passes a quarterly operational or financial report to a 3-agent sequential team that extracts metrics, computes margin/risk analysis, and writes an executive brief.',
+    useCase: 'Multi-agent team orchestration embedded inside a workflow DAG',
+    approachExplanation: 'Embeds a 3-role `agent_team` (`extract_structured_data` -> Analyst -> `summarize_text`) inside a repeatable workflow wrapper.',
+    expectedOutputSummary: 'Returns `executiveSummary`, `agentsExecuted`, `totalStepsExecuted`, and completion status.',
     requiresKnowledgeBase: false,
     definition: {
       name: 'Multi-Agent Business Analysis Workflow',

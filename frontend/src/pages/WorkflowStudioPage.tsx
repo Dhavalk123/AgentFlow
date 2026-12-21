@@ -12,9 +12,14 @@ import {
   ChevronRight,
   Database,
   Download,
+  FileText,
   GitBranch,
   History,
+  LayoutGrid,
   ListChecks,
+  MoreHorizontal,
+  PanelRightClose,
+  PanelRightOpen,
   Play,
   PlayCircle,
   Plus,
@@ -43,7 +48,6 @@ import {
   Input,
   JsonViewer,
   Modal,
-  PageHeader,
   Select,
   StatusIndicator,
   Textarea,
@@ -60,8 +64,12 @@ import { useTools } from '../hooks/useAgents';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useKnowledgeBases } from '../hooks/useKnowledgeBases';
 import {
+  useDeleteSavedWorkflowInAccount,
   useRunWorkflowSync,
+  useSavedWorkflows,
+  useSaveWorkflowToAccount,
   useSubmitWorkflowRun,
+  useUpdateSavedWorkflowInAccount,
   useValidateWorkflow,
 } from '../hooks/useWorkflows';
 import { describeFriendlyBackendError, formatTimestamp } from '../lib/executionUtils';
@@ -88,11 +96,14 @@ import {
   type SavedWorkflowPreset,
   saveWorkflowPresetToStorage,
   serializeWorkflowExecutionKey,
+  stripZeroUuidSentinel,
   validateWorkflowClient,
   WORKFLOW_NODE_TYPE_META,
   type WorkflowMetaDraft,
 } from '../lib/workflowUtils';
 import type {
+  SavedWorkflowResponse,
+  TemplateSampleInputSchema,
   ToolSchema,
   WorkflowDefinitionSchema,
   WorkflowNodeType,
@@ -100,7 +111,6 @@ import type {
   WorkflowTemplateSchema,
   WorkflowValidateResponse,
 } from '../types/api';
-import { useSearchParams as useStudioSearchParams } from 'react-router-dom';
 import {
   clearWorkflowDraft,
   consumePendingWorkflowTransfer,
@@ -198,6 +208,10 @@ export function WorkflowStudioPage() {
   const validateMutation = useValidateWorkflow();
   const syncRunMutation = useRunWorkflowSync();
   const asyncSubmitMutation = useSubmitWorkflowRun();
+  const savedAccountQuery = useSavedWorkflows();
+  const saveAccountMutation = useSaveWorkflowToAccount();
+  const updateAccountMutation = useUpdateSavedWorkflowInAccount();
+  const deleteAccountMutation = useDeleteSavedWorkflowInAccount();
 
   const registeredTools = useMemo(() => toolsQuery.data?.tools ?? [], [toolsQuery.data?.tools]);
   const toolsByName = useMemo(() => {
@@ -223,6 +237,36 @@ export function WorkflowStudioPage() {
   );
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [showAccessibleList, setShowAccessibleList] = useState(false);
+  const [showWorkflowNotes, setShowWorkflowNotes] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [addStepOpen, setAddStepOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const addStepRef = useRef<HTMLDivElement | null>(null);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!addStepOpen && !moreActionsOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (addStepOpen && addStepRef.current && !addStepRef.current.contains(event.target as Node)) {
+        setAddStepOpen(false);
+      }
+      if (moreActionsOpen && moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAddStepOpen(false);
+        setMoreActionsOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [addStepOpen, moreActionsOpen]);
 
   // Validation State
   const [showClientIssues, setShowClientIssues] = useState(false);
@@ -232,12 +276,18 @@ export function WorkflowStudioPage() {
   } | null>(null);
   const [showRawValidationErr, setShowRawValidationErr] = useState(false);
 
-  // Local Presets & Modals
+  // Account Saved Workflows, Local Presets & Modals
+  const [activeSavedWorkflowId, setActiveSavedWorkflowId] = useState<string | null>(null);
+  const [activeTemplateSamples, setActiveTemplateSamples] = useState<TemplateSampleInputSchema[]>(
+    [],
+  );
+  const [importingLocalIds, setImportingLocalIds] = useState<Record<string, boolean>>({});
   const [savedWorkflows, setSavedWorkflows] = useState<SavedWorkflowPreset[]>(() =>
     loadSavedWorkflowsFromStorage(authUserId),
   );
   useEffect(() => {
     setSavedWorkflows(loadSavedWorkflowsFromStorage(authUserId));
+    setActiveSavedWorkflowId(null);
   }, [authUserId]);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
@@ -288,18 +338,13 @@ export function WorkflowStudioPage() {
     };
   }, []);
 
-  const layoutMode: 'three-col' | 'two-row' | 'stacked' =
-    workspaceWidth === null
-      ? 'three-col'
-      : workspaceWidth >= 1060
-        ? 'three-col'
-        : workspaceWidth >= 760
-          ? 'two-row'
-          : 'stacked';
+  const layoutMode: 'side-by-side' | 'stacked' =
+    workspaceWidth === null || workspaceWidth >= 1060 ? 'side-by-side' : 'stacked';
 
   const handleFocusValidationNode = (nodeId: string) => {
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
+    setInspectorCollapsed(false);
     setHighlightedInspectorNodeId(nodeId);
     if (highlightTimerRef.current !== null) {
       window.clearTimeout(highlightTimerRef.current);
@@ -397,24 +442,40 @@ export function WorkflowStudioPage() {
     (
       def: WorkflowDefinitionSchema,
       notice?: { tone: 'info' | 'warning' | 'success'; text: string },
+      options?: { savedId?: string | null; sampleInputs?: TemplateSampleInputSchema[] },
     ) => {
-      const flow = backendWorkflowToFlow(def);
+      const nextDef = structuredClone(def);
+      const rawKb = stripZeroUuidSentinel(nextDef.knowledgeBaseId);
+      let finalNotice = notice ?? null;
+
+      if (rawKb && kbQuery.isSuccess && !kbQuery.knowledgeBaseMap.has(rawKb)) {
+        delete nextDef.knowledgeBaseId;
+        finalNotice = {
+          tone: 'warning',
+          text: `Loaded "${nextDef.name}". Its referenced Knowledge Base was deleted or is inaccessible — select a valid Knowledge Base before running.`,
+        };
+      } else if (!rawKb) {
+        delete nextDef.knowledgeBaseId;
+      }
+
+      const flow = backendWorkflowToFlow(nextDef);
       setMeta(flow.meta);
       setNodes(flow.nodes);
       setEdges(flow.edges);
       setSelectedNodeId(flow.nodes[0]?.id ?? null);
       setSelectedEdgeId(null);
+      setActiveSavedWorkflowId(options?.savedId ?? null);
+      setActiveTemplateSamples(options?.sampleInputs ?? []);
       setLastBackendValidation(null);
       validateMutation.reset();
       setShowClientIssues(false);
-      setStudioNotice(notice ?? null);
+      setStudioNotice(finalNotice);
       setActiveTab('builder');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [kbQuery.isSuccess, kbQuery.knowledgeBaseMap],
   );
 
-  const [studioSearchParams, setStudioSearchParams] = useStudioSearchParams();
   const [pendingTransferConfirm, setPendingTransferConfirm] =
     useState<PendingWorkflowTransfer | null>(null);
   const [pendingKbSwitchConfirm, setPendingKbSwitchConfirm] = useState<{
@@ -452,11 +513,16 @@ export function WorkflowStudioPage() {
     saveWorkflowDraft(canonicalDefinition, authUserId);
   }, [authUserId, canonicalDefinition, currentExecutionKey]);
 
-  const requestedFromParam = studioSearchParams.get('from')?.trim() ?? '';
-  const requestedKbIdParam = studioSearchParams.get('kbId')?.trim() ?? '';
+  const requestedFromParam = searchParams.get('from')?.trim() ?? '';
+  const requestedKbIdParam = searchParams.get('kbId')?.trim() ?? '';
 
   useEffect(() => {
-    if (requestedFromParam !== 'agent' && requestedFromParam !== 'team') {
+    if (
+      requestedFromParam !== 'agent' &&
+      requestedFromParam !== 'team' &&
+      requestedFromParam !== 'history' &&
+      requestedFromParam !== 'showcase'
+    ) {
       handledFromParamRef.current = null;
       return;
     }
@@ -466,9 +532,9 @@ export function WorkflowStudioPage() {
     handledFromParamRef.current = requestedFromParam;
 
     const pending = consumePendingWorkflowTransfer(authUserId);
-    const nextParams = new URLSearchParams(studioSearchParams);
+    const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('from');
-    setStudioSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams, { replace: true });
 
     if (!pending) {
       return;
@@ -488,8 +554,8 @@ export function WorkflowStudioPage() {
     currentExecutionKey,
     loadDefinitionIntoCanvas,
     requestedFromParam,
-    setStudioSearchParams,
-    studioSearchParams,
+    searchParams,
+    setSearchParams,
   ]);
 
   useEffect(() => {
@@ -505,9 +571,9 @@ export function WorkflowStudioPage() {
     }
     handledKbParamRef.current = requestedKbIdParam;
 
-    const nextParams = new URLSearchParams(studioSearchParams);
+    const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('kbId');
-    setStudioSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams, { replace: true });
 
     const matchedKb = kbQuery.knowledgeBaseMap.get(requestedKbIdParam);
     if (!matchedKb) {
@@ -541,8 +607,8 @@ export function WorkflowStudioPage() {
     kbQuery.knowledgeBaseMap,
     meta.knowledgeBaseId,
     requestedKbIdParam,
-    setStudioSearchParams,
-    studioSearchParams,
+    searchParams,
+    setSearchParams,
     validateMutation,
   ]);
 
@@ -670,6 +736,8 @@ export function WorkflowStudioPage() {
     }
     setSelectedNodeId(newId);
     setSelectedEdgeId(null);
+    setInspectorCollapsed(false);
+    setAddStepOpen(false);
   };
 
   const handleUpdateNode = (
@@ -830,6 +898,104 @@ export function WorkflowStudioPage() {
     }
   };
 
+  const accountSavedWorkflows = savedAccountQuery.data?.workflows ?? [];
+
+  const handleSaveToAccount = async (saveAsNew = false) => {
+    setShowClientIssues(true);
+    if (!clientValidation.valid) {
+      setStudioNotice({
+        tone: 'warning',
+        text: 'Fix workflow validation issues before saving to your account.',
+      });
+      return;
+    }
+    const cleanDef = structuredClone(canonicalDefinition);
+    if (!cleanDef.name.trim()) {
+      cleanDef.name = 'Untitled Workflow';
+    }
+    try {
+      const saved =
+        activeSavedWorkflowId && !saveAsNew
+          ? await updateAccountMutation.mutateAsync({
+              savedId: activeSavedWorkflowId,
+              payload: { definition: cleanDef },
+            })
+          : await saveAccountMutation.mutateAsync({ definition: cleanDef });
+      setActiveSavedWorkflowId(saved.id);
+      setStudioNotice({
+        tone: 'success',
+        text:
+          activeSavedWorkflowId && !saveAsNew
+            ? `Updated "${saved.name}" in your account.`
+            : `Saved "${saved.name}" to your account (synced across sessions; does not alter past executions).`,
+      });
+    } catch (err) {
+      const info = describeFriendlyBackendError(err, 'Save workflow');
+      setStudioNotice({
+        tone: 'warning',
+        text: `${info.friendlyMessage} You can still save locally on this device.`,
+      });
+    }
+  };
+
+  const handleLoadAccountSaved = (item: SavedWorkflowResponse) => {
+    const copy = structuredClone(item.definition);
+    const missingKb = item.knowledgeBaseMissing;
+    if (missingKb) {
+      delete copy.knowledgeBaseId;
+    }
+    loadDefinitionIntoCanvas(
+      copy,
+      {
+        tone: missingKb ? 'warning' : 'info',
+        text: missingKb
+          ? `Loaded "${item.name}". Note: its previously linked knowledge base was deleted — choose a new KB if needed.`
+          : `Loaded "${item.name}" from your account.`,
+      },
+      { savedId: item.id },
+    );
+    setShowSavedDrawer(false);
+  };
+
+  const handleDeleteAccountSaved = async (savedId: string, name: string) => {
+    try {
+      await deleteAccountMutation.mutateAsync(savedId);
+      if (activeSavedWorkflowId === savedId) {
+        setActiveSavedWorkflowId(null);
+      }
+      setStudioNotice({
+        tone: 'info',
+        text: `Removed "${name}" from your saved account workflows (historical runs preserved).`,
+      });
+    } catch (err) {
+      const info = describeFriendlyBackendError(err, 'Delete saved workflow');
+      setStudioNotice({ tone: 'warning', text: info.friendlyMessage });
+    }
+  };
+
+  const handleImportLocalPresetToAccount = async (preset: SavedWorkflowPreset) => {
+    const cleanDef = structuredClone(preset.definition);
+    const rawKb = stripZeroUuidSentinel(cleanDef.knowledgeBaseId);
+    if (rawKb && kbQuery.isSuccess && !kbQuery.knowledgeBaseMap.has(rawKb)) {
+      delete cleanDef.knowledgeBaseId;
+    } else if (!rawKb) {
+      delete cleanDef.knowledgeBaseId;
+    }
+    setImportingLocalIds((prev) => ({ ...prev, [preset.id]: true }));
+    try {
+      const created = await saveAccountMutation.mutateAsync({ definition: cleanDef });
+      setStudioNotice({
+        tone: 'success',
+        text: `Imported "${created.name}" into your account. Your local copy remains untouched.`,
+      });
+    } catch (err) {
+      const info = describeFriendlyBackendError(err, 'Import local preset');
+      setStudioNotice({ tone: 'warning', text: info.friendlyMessage });
+    } finally {
+      setImportingLocalIds((prev) => ({ ...prev, [preset.id]: false }));
+    }
+  };
+
   const handleSaveLocally = () => {
     const res = saveWorkflowPresetToStorage({
       definition: canonicalDefinition,
@@ -895,21 +1061,29 @@ export function WorkflowStudioPage() {
   };
 
   const handleUseBackendTemplate = (tpl: WorkflowTemplateSchema) => {
-    loadDefinitionIntoCanvas(tpl.definition, {
-      tone: tpl.requiresKnowledgeBase ? 'warning' : 'info',
-      text: tpl.requiresKnowledgeBase
-        ? `Loaded "${tpl.title}". Select a Knowledge Base in the header before validating or running.`
-        : `Loaded "${tpl.title}". Click Validate Workflow or Run Workflow to continue.`,
-    });
+    loadDefinitionIntoCanvas(
+      tpl.definition,
+      {
+        tone: tpl.requiresKnowledgeBase ? 'warning' : 'info',
+        text: tpl.requiresKnowledgeBase
+          ? `Loaded "${tpl.title}". Select a Knowledge Base in the header before validating or running.`
+          : `Loaded "${tpl.title}". Click Validate Workflow or Run Workflow to continue.`,
+      },
+      { savedId: null, sampleInputs: tpl.sampleInputs ?? [] },
+    );
   };
 
   const handleUseDemoWorkflow = (demo: WorkflowDemoPreset) => {
-    loadDefinitionIntoCanvas(demo.definition, {
-      tone: demo.requiresKnowledgeBase ? 'warning' : 'info',
-      text: demo.requiresKnowledgeBase
-        ? `Loaded example "${demo.title}". Select a Knowledge Base before validating or running both branches.`
-        : `Loaded example "${demo.title}". Click Run Workflow to try the pre-filled synthetic inputs.`,
-    });
+    loadDefinitionIntoCanvas(
+      demo.definition,
+      {
+        tone: demo.requiresKnowledgeBase ? 'warning' : 'info',
+        text: demo.requiresKnowledgeBase
+          ? `Loaded example "${demo.title}". Select a Knowledge Base before validating or running both branches.`
+          : `Loaded example "${demo.title}". Click Run Workflow to try the pre-filled synthetic inputs.`,
+      },
+      { savedId: null, sampleInputs: demo.sampleInputs },
+    );
   };
 
   const deleteImpact = useMemo(
@@ -940,59 +1114,58 @@ export function WorkflowStudioPage() {
     Object.keys(clientValidation.edgeErrors).length > 0;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Workflow Studio"
-        description="Build deterministic AI workflows visually, connect steps with typed references, validate before execution, and monitor persistent background runs."
-      />
+    <div className="space-y-4">
+      {/* Compact Header & URL-Synced Tabs Row */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#E2E8F0] pb-2">
+        <h1 className="text-lg font-semibold tracking-tight text-[#1E293B]">
+          Workflow Studio
+        </h1>
 
-      {/* URL-Synced Primary Workspace Tabs */}
-      <div
-        role="tablist"
-        aria-label="Workflow Studio sections"
-        className="flex items-center gap-1 border-b border-[#E2E8F0] overflow-x-auto"
-      >
-        {(
-          [
-            { id: 'builder', label: 'Workflow Builder', icon: Workflow },
-            { id: 'templates', label: 'Workflow Templates', icon: Sparkles },
-            { id: 'runs', label: 'Workflow Runs', icon: History },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(id)}
-              className={`inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
-                active
-                  ? 'border-[#635BDB] text-[#5145CD]'
-                  : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
+        <div
+          role="tablist"
+          aria-label="Workflow Studio sections"
+          className="flex items-center gap-1 overflow-x-auto"
+        >
+          {(
+            [
+              { id: 'builder', label: 'Workflow Builder', icon: Workflow },
+              { id: 'templates', label: 'Workflow Templates', icon: Sparkles },
+              { id: 'runs', label: 'Workflow Runs', icon: History },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(id)}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${active
+                    ? 'bg-[#EDE9FE] text-[#5145CD] font-semibold'
+                    : 'text-[#64748B] hover:bg-[#F0F2F8] hover:text-[#1E293B]'
+                  }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* TAB 1: WORKFLOW BUILDER */}
       {activeTab === 'builder' ? (
-        <div className="space-y-5">
+        <div className="space-y-3.5">
           {studioNotice ? (
             <div
               role="status"
-              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
-                studioNotice.tone === 'warning'
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-xs ${studioNotice.tone === 'warning'
                   ? 'border-[#FED7AA] bg-[#FFEDD5]/75 text-[#9A3412]'
                   : studioNotice.tone === 'success'
                     ? 'border-[#A7F3D0] bg-[#D1FAE5]/70 text-[#065F46]'
                     : 'border-[#C7D2FE] bg-[#EDE9FE]/65 text-[#312E81]'
-              }`}
+                }`}
             >
               <span>{studioNotice.text}</span>
               <button
@@ -1005,57 +1178,187 @@ export function WorkflowStudioPage() {
             </div>
           ) : null}
 
-          {/* Header Controls & Workflow Metadata */}
+          {/* Streamlined Canvas-First Studio Command Bar */}
           <Card variant="elevated">
-            <CardHeader>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle>Workflow Definition</CardTitle>
-                  <span className="rounded-md border border-[#E2E8F0] bg-[#F0F2F8] px-2 py-0.5 font-mono text-[11px] text-[#334155]">
-                    {nodes.length} / {MAX_WORKFLOW_NODES} steps · {edges.length} / {MAX_WORKFLOW_EDGES} links
-                  </span>
-                  {isValidationCurrent ? (
-                    <StatusIndicator status="completed" label="Validated" showDot={false} />
-                  ) : isValidationOutdated ? (
-                    <StatusIndicator status="warning" label="Validation Outdated" showDot={false} />
-                  ) : null}
+            <CardContent className="p-3 space-y-2.5">
+              {/* Primary Row: Identity, KB Scope, Status, Validate & Run */}
+              <div className="flex flex-col gap-2.5 xl:flex-row xl:items-end xl:justify-between">
+                <div className="grid flex-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.2fr)_minmax(220px,1fr)] items-end">
+                  <Input
+                    label="Workflow Name"
+                    maxLength={MAX_WORKFLOW_NAME_LENGTH}
+                    value={meta.name}
+                    onChange={(e) => setMeta((prev) => ({ ...prev, name: e.target.value }))}
+                  />
+
+                  <div className="flex items-end gap-1.5">
+                    <div className="flex-1 min-w-0">
+                      <Select
+                        label="Knowledge Base Scope (Optional)"
+                        helpTopicId="knowledgeBase"
+                        placeholder="No knowledge base"
+                        value={meta.knowledgeBaseId ?? ''}
+                        options={kbOptions}
+                        disabled={kbQuery.isError}
+                        onChange={(e) =>
+                          setMeta((prev) => ({
+                            ...prev,
+                            knowledgeBaseId: e.target.value || undefined,
+                          }))
+                        }
+                      />
+                    </div>
+                    <Link
+                      to="/knowledge-bases"
+                      className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                      title="Manage Knowledge Bases"
+                    >
+                      <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">Manage KBs</span>
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-end shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 font-mono text-[11px] text-[#334155]">
+                      {nodes.length}/{MAX_WORKFLOW_NODES} steps · {edges.length}/{MAX_WORKFLOW_EDGES} links
+                    </span>
+                    {isValidationCurrent ? (
+                      <StatusIndicator status="completed" label="Validated" showDot={false} />
+                    ) : isValidationOutdated ? (
+                      <StatusIndicator status="warning" label="Validation Outdated" showDot={false} />
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={validateMutation.isPending}
+                      onClick={() => {
+                        void handleValidateWorkflow();
+                      }}
+                    >
+                      Validate Workflow
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={validateMutation.isPending}
+                      onClick={() => {
+                        void handleOpenRunModal();
+                      }}
+                      leftIcon={<Play className="h-3.5 w-3.5" />}
+                    >
+                      Run Workflow
+                    </Button>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  loading={validateMutation.isPending}
-                  onClick={() => {
-                    void handleValidateWorkflow();
-                  }}
-                >
-                  Validate Workflow
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  loading={validateMutation.isPending}
-                  onClick={() => {
-                    void handleOpenRunModal();
-                  }}
-                  leftIcon={<Play className="h-3.5 w-3.5" />}
-                >
-                  Run Workflow
-                </Button>
-              </div>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-              {/* Starter & Device-Local Utility Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#EDE9FE]/45 px-3.5 py-2.5">
-                <span className="text-[11px] font-medium text-[#334155]">
-                  Starters &amp; Local Presets: Load templates or manage device-saved JSON copies.
-                </span>
+              {/* Compact Canvas Actions Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-2">
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Compact Add Step Dropdown */}
+                  <div ref={addStepRef} className="relative">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-expanded={addStepOpen}
+                      aria-haspopup="menu"
+                      disabled={nodes.length >= MAX_WORKFLOW_NODES}
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setAddStepOpen((p) => !p);
+                      }}
+                      leftIcon={<Plus className="h-3.5 w-3.5 text-[#635BDB]" />}
+                      rightIcon={<ChevronDown className="h-3 w-3 text-[#64748B]" />}
+                    >
+                      Add Step
+                    </Button>
+
+                    {addStepOpen ? (
+                      <div
+                        role="menu"
+                        aria-label="Add workflow step"
+                        className="absolute left-0 mt-1.5 w-72 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-1.5 shadow-xl z-40 space-y-0.5"
+                      >
+                        {(Object.keys(WORKFLOW_NODE_TYPE_META) as WorkflowNodeType[]).map((type) => {
+                          const metaInfo = WORKFLOW_NODE_TYPE_META[type];
+                          const Icon = getPaletteIcon(type);
+                          const disabled =
+                            nodes.length >= MAX_WORKFLOW_NODES ||
+                            (type === 'input' && nodes.some((n) => n.data.nodeType === 'input'));
+                          return (
+                            <button
+                              key={type}
+                              type="button"
+                              role="menuitem"
+                              disabled={disabled}
+                              onClick={() => handleAddStep(type)}
+                              className="w-full flex items-start gap-2.5 rounded-lg p-2 text-left hover:bg-[#F8FAFC] transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              <span
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border mt-0.5"
+                                style={{
+                                  borderColor: `${metaInfo.accentColor}40`,
+                                  backgroundColor: `${metaInfo.accentColor}15`,
+                                  color: metaInfo.accentColor,
+                                }}
+                              >
+                                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-[#1E293B]">
+                                  {metaInfo.label}
+                                </div>
+                                <div className="text-[10px] text-[#64748B] leading-snug">
+                                  {metaInfo.description}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Mutually Exclusive Canvas View / List View Switch */}
+                  <div
+                    role="group"
+                    aria-label="Workflow editor view"
+                    className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={!showAccessibleList}
+                      onClick={() => setShowAccessibleList(false)}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${!showAccessibleList
+                          ? 'bg-[#FFFFFF] text-[#5145CD] shadow-2xs font-semibold'
+                          : 'text-[#64748B] hover:text-[#1E293B]'
+                        }`}
+                    >
+                      <LayoutGrid className="h-3 w-3" aria-hidden="true" />
+                      <span>Canvas View</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={showAccessibleList}
+                      onClick={() => setShowAccessibleList(true)}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${showAccessibleList
+                          ? 'bg-[#FFFFFF] text-[#5145CD] shadow-2xs font-semibold'
+                          : 'text-[#64748B] hover:text-[#1E293B]'
+                        }`}
+                    >
+                      <ListChecks className="h-3 w-3" aria-hidden="true" />
+                      <span>List View</span>
+                    </button>
+                  </div>
+
                   <Button
                     type="button"
                     variant="ghost"
@@ -1071,198 +1374,354 @@ export function WorkflowStudioPage() {
                     size="sm"
                     onClick={() => setShowSavedDrawer((p) => !p)}
                   >
-                    Saved on Device ({savedWorkflows.length})
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleSaveLocally}
-                    leftIcon={<Save className="h-3.5 w-3.5" />}
-                  >
-                    Save Locally
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setImportError(null);
-                      setImportModalOpen(true);
-                    }}
-                    leftIcon={<Upload className="h-3.5 w-3.5" />}
-                  >
-                    Import JSON
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setExportModalOpen(true)}
-                    leftIcon={<Download className="h-3.5 w-3.5" />}
-                  >
-                    Export JSON
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setResetConfirmOpen(true)}
-                    leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                  >
-                    Reset
+                    Saved ({accountSavedWorkflows.length + savedWorkflows.length})
                   </Button>
                 </div>
-              </div>
-              {/* Saved on This Device Drawer */}
-              {showSavedDrawer ? (
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
-                  <div>
-                    <h4 className="text-xs font-semibold text-[#1E293B]">
-                      Workflows Saved on This Device
-                    </h4>
-                    <p className="text-[11px] text-[#64748B]">
-                      Stored locally in browser storage (not synced across devices; backend stores
-                      execution runs rather than editable drafts).
-                    </p>
-                  </div>
 
-                  {savedWorkflows.length === 0 ? (
-                    <p className="text-xs text-[#64748B]">No local workflow presets saved yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {savedWorkflows.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={saveAccountMutation.isPending || updateAccountMutation.isPending}
+                    onClick={() => void handleSaveToAccount(false)}
+                    leftIcon={<Save className="h-3.5 w-3.5" />}
+                  >
+                    {activeSavedWorkflowId ? 'Update Saved' : 'Save to Account'}
+                  </Button>
+
+                  {/* Secondary Actions Menu (Save Copy, Save Locally, Import, Export, Description, Reset) */}
+                  <div ref={moreActionsRef} className="relative">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label="More workflow actions"
+                      aria-expanded={moreActionsOpen}
+                      aria-haspopup="menu"
+                      onClick={() => {
+                        setAddStepOpen(false);
+                        setMoreActionsOpen((p) => !p);
+                      }}
+                      rightIcon={<MoreHorizontal className="h-3.5 w-3.5" />}
+                    >
+                      More
+                    </Button>
+
+                    {moreActionsOpen ? (
+                      <div
+                        role="menu"
+                        aria-label="Workflow actions menu"
+                        className="absolute right-0 mt-1.5 w-52 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-1 shadow-xl z-40 text-xs"
+                      >
+                        {activeSavedWorkflowId ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setMoreActionsOpen(false);
+                              void handleSaveToAccount(true);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
+                          >
+                            <Save className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                            <span>Save as New Account Copy</span>
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreActionsOpen(false);
+                            handleSaveLocally();
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
                         >
-                          <div className="min-w-0 flex-1">
-                            {renamingPresetId === item.id ? (
-                              <div className="flex items-center gap-2">
-                                <input
-                                  id={`rename-preset-${item.id}`}
-                                  name="presetName"
-                                  aria-label={`Rename saved workflow ${item.definition.name}`}
-                                  type="text"
-                                  value={renameDraft}
-                                  onChange={(e) => setRenameDraft(e.target.value)}
-                                  className="h-7 rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-2 text-xs text-[#1E293B]"
-                                />
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="primary"
-                                  onClick={() => {
-                                    const res = renameSavedWorkflowPresetInStorage(
-                                      item.id,
-                                      renameDraft,
-                                      authUserId,
-                                    );
-                                    setSavedWorkflows(res.items);
-                                    setRenamingPresetId(null);
-                                  }}
-                                >
-                                  Save Name
-                                </Button>
-                              </div>
-                            ) : (
-                              <>
-                                <div className="font-semibold text-[#1E293B] truncate">
-                                  {item.definition.name}
-                                </div>
-                                <div className="text-[11px] text-[#64748B]">
-                                  {item.definition.nodes.length} steps · Saved{' '}
-                                  {formatTimestamp(item.savedAt)}
-                                </div>
-                              </>
-                            )}
-                          </div>
+                          <Save className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                          <span>Save Locally on Device</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreActionsOpen(false);
+                            setShowWorkflowNotes((p) => !p);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                          <span>{showWorkflowNotes ? 'Hide Description' : 'Edit Description'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreActionsOpen(false);
+                            setImportError(null);
+                            setImportModalOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                          <span>Import JSON</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreActionsOpen(false);
+                            setExportModalOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                          <span>Export JSON</span>
+                        </button>
+                        <div className="my-1 border-t border-[#E2E8F0]" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreActionsOpen(false);
+                            setResetConfirmOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#BE123C] hover:bg-[#FFF1F2] cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reset</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => handleLoadSaved(item)}
-                            >
-                              Load
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setRenamingPresetId(item.id);
-                                setRenameDraft(item.definition.name);
-                              }}
-                            >
-                              Rename
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`Delete saved workflow ${item.definition.name}`}
-                              onClick={() =>
-                                setSavedWorkflows(
-                                  deleteSavedWorkflowPresetFromStorage(item.id, authUserId),
-                                )
-                              }
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+              {showWorkflowNotes ? (
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <Textarea
+                    label="Description (Optional)"
+                    rows={2}
+                    maxLength={MAX_WORKFLOW_DESCRIPTION_LENGTH}
+                    value={meta.description}
+                    placeholder="Briefly explain what this workflow automates."
+                    onChange={(e) => setMeta((prev) => ({ ...prev, description: e.target.value }))}
+                  />
                 </div>
               ) : null}
 
-              <div className="grid gap-4 md:grid-cols-3">
-                <Input
-                  label="Workflow Name"
-                  maxLength={MAX_WORKFLOW_NAME_LENGTH}
-                  value={meta.name}
-                  onChange={(e) => setMeta((prev) => ({ ...prev, name: e.target.value }))}
-                />
+              {/* Saved Workflows Drawer (Account + Local Device) */}
+              {showSavedDrawer ? (
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4">
+                  {/* Account-Saved Workflows */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-[#1E293B]">
+                          Saved in Account ({accountSavedWorkflows.length}
+                          {savedAccountQuery.data ? ` / ${savedAccountQuery.data.maxSaved}` : ''})
+                        </h4>
+                        <p className="text-[11px] text-[#64748B]">
+                          Persisted to PostgreSQL under your account. Updating a saved workflow
+                          never modifies past execution runs.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        loading={saveAccountMutation.isPending}
+                        onClick={() => void handleSaveToAccount(true)}
+                      >
+                        Save New to Account
+                      </Button>
+                    </div>
 
-                <Textarea
-                  label="Description (Optional)"
-                  rows={2}
-                  maxLength={MAX_WORKFLOW_DESCRIPTION_LENGTH}
-                  value={meta.description}
-                  placeholder="Briefly explain what this workflow automates."
-                  onChange={(e) => setMeta((prev) => ({ ...prev, description: e.target.value }))}
-                />
-
-                <div className="flex items-end gap-2">
-                  <div className="flex-1 min-w-0">
-                    <Select
-                      label="Knowledge Base Scope (Optional)"
-                      helpTopicId="knowledgeBase"
-                      placeholder="None — general steps only"
-                      value={meta.knowledgeBaseId ?? ''}
-                      options={kbOptions}
-                      disabled={kbQuery.isError}
-                      onChange={(e) =>
-                        setMeta((prev) => ({
-                          ...prev,
-                          knowledgeBaseId: e.target.value || undefined,
-                        }))
-                      }
-                    />
+                    {savedAccountQuery.isError ? (
+                      <p className="text-xs text-[#64748B]">
+                        Account library unavailable in this view; device presets remain available below.
+                      </p>
+                    ) : accountSavedWorkflows.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">
+                        No account-saved workflows yet. Click &ldquo;Save to Account&rdquo; or
+                        import a local preset below.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {accountSavedWorkflows.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-[#1E293B] truncate">
+                                  {item.name}
+                                </span>
+                                {activeSavedWorkflowId === item.id ? (
+                                  <span className="rounded bg-[#EDE9FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#5145CD]">
+                                    Active
+                                  </span>
+                                ) : null}
+                                {item.knowledgeBaseMissing ? (
+                                  <span className="rounded bg-[#FFEDD5] px-1.5 py-0.5 text-[10px] font-medium text-[#9A3412]">
+                                    KB deleted
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="text-[11px] text-[#64748B]">
+                                {item.definition.nodes.length} steps · Updated{' '}
+                                {formatTimestamp(item.updatedAt)}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleLoadAccountSaved(item)}
+                              >
+                                Open
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Delete account workflow ${item.name}`}
+                                disabled={deleteAccountMutation.isPending}
+                                onClick={() => void handleDeleteAccountSaved(item.id, item.name)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <Link
-                    to="/knowledge-bases"
-                    className={buttonStyles({ variant: 'secondary', size: 'sm' })}
-                    title="Manage Knowledge Bases"
-                  >
-                    <Database className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="sr-only">Manage KBs</span>
-                  </Link>
+
+                  {/* Device-Local Presets */}
+                  <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-[#1E293B]">
+                          Saved on This Device ({savedWorkflows.length})
+                        </h4>
+                        <p className="text-[11px] text-[#64748B]">
+                          Stored locally in browser storage. Use Import to Account to copy a preset
+                          without removing the local copy.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={handleSaveLocally}
+                      >
+                        Save Locally
+                      </Button>
+                    </div>
+
+                    {savedWorkflows.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">No local workflow presets saved yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {savedWorkflows.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              {renamingPresetId === item.id ? (
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    id={`rename-preset-${item.id}`}
+                                    name="presetName"
+                                    aria-label={`Rename saved workflow ${item.definition.name}`}
+                                    type="text"
+                                    value={renameDraft}
+                                    onChange={(e) => setRenameDraft(e.target.value)}
+                                    className="h-7 rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-2 text-xs text-[#1E293B]"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="primary"
+                                    onClick={() => {
+                                      const res = renameSavedWorkflowPresetInStorage(
+                                        item.id,
+                                        renameDraft,
+                                        authUserId,
+                                      );
+                                      setSavedWorkflows(res.items);
+                                      setRenamingPresetId(null);
+                                    }}
+                                  >
+                                    Save Name
+                                  </Button>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="font-semibold text-[#1E293B] truncate">
+                                    {item.definition.name}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748B]">
+                                    {item.definition.nodes.length} steps · Saved{' '}
+                                    {formatTimestamp(item.savedAt)}
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleLoadSaved(item)}
+                              >
+                                Load
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                loading={Boolean(importingLocalIds[item.id])}
+                                onClick={() => void handleImportLocalPresetToAccount(item)}
+                              >
+                                Import to Account
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setRenamingPresetId(item.id);
+                                  setRenameDraft(item.definition.name);
+                                }}
+                              >
+                                Rename
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Delete saved workflow ${item.definition.name}`}
+                                onClick={() =>
+                                  setSavedWorkflows(
+                                    deleteSavedWorkflowPresetFromStorage(item.id, authUserId),
+                                  )
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-[#E11D48]" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               {/* Validation Feedback Panel */}
               {showClientIssues && hasClientErrors ? (
@@ -1347,11 +1806,10 @@ export function WorkflowStudioPage() {
 
               {lastBackendValidation ? (
                 <div
-                  className={`rounded-xl border px-4 py-3 text-xs space-y-1 ${
-                    isValidationOutdated
+                  className={`rounded-xl border px-4 py-3 text-xs space-y-1 ${isValidationOutdated
                       ? 'border-[#FED7AA] bg-[#FFEDD5]/75 text-[#9A3412]'
                       : 'border-[#A7F3D0] bg-[#D1FAE5]/70 text-[#065F46]'
-                  }`}
+                    }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
                     <span>
@@ -1373,163 +1831,141 @@ export function WorkflowStudioPage() {
             </CardContent>
           </Card>
 
-          {/* Main Visual Editor Workspace: Adapts cleanly to actual content width */}
+          {/* Main Visual Editor Workspace: Canvas-first with collapsible Step Settings */}
           <div
             ref={workspaceRef}
             data-layout-mode={layoutMode}
             className={
-              layoutMode === 'three-col'
-                ? workspaceWidth === null
-                  ? 'grid gap-4 grid-cols-1 xl:grid-cols-[230px_minmax(420px,1fr)_340px] items-start'
-                  : 'grid gap-4 grid-cols-[230px_minmax(420px,1fr)_340px] items-start'
-                : layoutMode === 'two-row'
-                  ? 'grid gap-4 grid-cols-[minmax(400px,1fr)_320px] items-start'
-                  : 'grid gap-4 grid-cols-1 items-start'
+              layoutMode === 'side-by-side'
+                ? inspectorCollapsed
+                  ? 'grid gap-4 grid-cols-[minmax(560px,1fr)_auto] items-start'
+                  : workspaceWidth === null
+                    ? 'grid gap-4 grid-cols-1 xl:grid-cols-[minmax(520px,1fr)_340px] items-start'
+                    : 'grid gap-4 grid-cols-[minmax(520px,1fr)_340px] items-start'
+                : 'grid gap-4 grid-cols-1 items-start'
             }
           >
-            {/* Left / Top: Workflow Step Palette & Accessible Step List */}
-            <Card className={layoutMode === 'two-row' ? 'col-span-2' : undefined}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#64748B]">
-                  <span>Add Workflow Step</span>
-                  <InfoHelp topicId="workflowNodes" />
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div
-                  className={
-                    layoutMode === 'two-row'
-                      ? 'grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
-                      : workspaceWidth === null
-                        ? 'grid gap-2 grid-cols-2 sm:grid-cols-3 xl:grid-cols-1'
-                        : layoutMode === 'three-col'
-                          ? 'grid gap-2 grid-cols-1'
-                          : 'grid gap-2 grid-cols-2 sm:grid-cols-3'
-                  }
-                >
-                  {(Object.keys(WORKFLOW_NODE_TYPE_META) as WorkflowNodeType[]).map((type) => {
-                    const metaInfo = WORKFLOW_NODE_TYPE_META[type];
-                    const Icon = getPaletteIcon(type);
-                    const disabled =
-                      nodes.length >= MAX_WORKFLOW_NODES ||
-                      (type === 'input' && nodes.some((n) => n.data.nodeType === 'input'));
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => handleAddStep(type)}
-                        className="flex items-start gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-left hover:border-[#C7D2FE] hover:bg-[#EDE9FE]/40 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                      >
-                        <Icon
-                          className="h-4 w-4 shrink-0 mt-0.5"
-                          style={{ color: metaInfo.accentColor }}
-                          aria-hidden="true"
-                        />
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#1E293B] flex items-center gap-1">
-                            <span>{metaInfo.label}</span>
-                            <Plus className="h-3 w-3 text-[#64748B]" />
-                          </div>
-                          <div className="text-[10px] text-[#64748B] leading-snug">
-                            {metaInfo.description}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Accessible Step Outline (Always usable on keyboard & mobile) */}
-                <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748B]">
-                    <span>Workflow Steps ({nodes.length})</span>
+            {/* Primary Workspace Column: Step Strip + Mutually Exclusive Canvas / List View */}
+            <div className="space-y-2.5 min-w-0">
+              {/* Compact Step Quick-Select Strip */}
+              <div
+                role="group"
+                aria-label="Workflow steps"
+                className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2"
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mr-1">
+                  Steps:
+                </span>
+                {nodes.map((node) => {
+                  const active = node.id === selectedNodeId;
+                  const errCount = showClientIssues
+                    ? (clientValidation.nodeErrors[node.id]?.length ?? 0)
+                    : 0;
+                  const metaInfo = WORKFLOW_NODE_TYPE_META[node.data.nodeType];
+                  return (
                     <button
+                      key={node.id}
                       type="button"
-                      onClick={() => setShowAccessibleList((p) => !p)}
-                      className="inline-flex items-center gap-1 text-[#635BDB] hover:text-[#5145CD] cursor-pointer"
+                      onClick={() => {
+                        setSelectedNodeId(node.id);
+                        setSelectedEdgeId(null);
+                        setInspectorCollapsed(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs transition-colors cursor-pointer ${active
+                          ? 'bg-[#EDE9FE] border-[#C7D2FE] text-[#312E81] font-medium'
+                          : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155] hover:border-[#CBD5E1]'
+                        }`}
                     >
-                      <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{showAccessibleList ? 'Canvas' : 'List View'}</span>
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: metaInfo.accentColor }}
+                        aria-hidden="true"
+                      />
+                      <span>{node.data.label}</span>{' '}
+                      <span className="font-mono text-[10px] text-[#64748B]">({node.id})</span>
+                      {errCount > 0 ? (
+                        <span className="rounded-full bg-[#FFE4E6] px-1.5 py-0.2 text-[10px] font-semibold text-[#BE123C]">
+                          {errCount}
+                        </span>
+                      ) : null}
                     </button>
-                  </div>
+                  );
+                })}
+              </div>
 
-                  <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
-                    {nodes.map((node) => {
-                      const active = node.id === selectedNodeId;
-                      const errCount = showClientIssues
-                        ? (clientValidation.nodeErrors[node.id]?.length ?? 0)
-                        : 0;
-                      return (
-                        <button
-                          key={node.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedNodeId(node.id);
-                            setSelectedEdgeId(null);
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#EDE9FE] border border-[#C7D2FE] text-[#312E81]'
-                              : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:border-[#CBD5E1]'
-                          }`}
-                        >
-                          <div className="min-w-0 truncate">
-                            <span className="font-medium">{node.data.label}</span>{' '}
-                            <span className="font-mono text-[10px] text-[#64748B]">
-                              ({node.id})
-                            </span>
-                          </div>
-                          {errCount > 0 ? (
-                            <span className="shrink-0 rounded-full bg-[#FFE4E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#BE123C]">
-                              {errCount}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Center: Interactive Visual Graph (or Accessible Connection List on small screens) */}
-            <div className="space-y-3 min-w-0">
               {showAccessibleList ? (
                 <Card>
-                  <CardHeader>
+                  <CardHeader className="py-3">
                     <CardTitle className="text-xs uppercase tracking-wider text-[#64748B]">
-                      Accessible Step &amp; Connection List
+                      Steps &amp; Connections List
                     </CardTitle>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setShowAccessibleList(false)}
-                    >
-                      Back to Graph
-                    </Button>
                   </CardHeader>
-                  <CardContent className="space-y-2 text-xs">
-                    {edges.map((edge) => (
-                      <div
-                        key={edge.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
-                      >
-                        <div className="font-mono text-[11px] text-[#1E293B]">
-                          {edge.source}{' '}
-                          {edge.data?.condition ? `--[${edge.data.condition}]-->` : '-->'}{' '}
-                          {edge.target}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setEdges((eds) => eds.filter((e) => e.id !== edge.id))}
-                          className="text-[#BE123C] hover:text-[#881337] font-medium text-[11px] cursor-pointer"
-                        >
-                          Remove
-                        </button>
+                  <CardContent className="space-y-4 pt-0 text-xs">
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold text-[#64748B]">
+                        Workflow Steps ({nodes.length})
                       </div>
-                    ))}
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {nodes.map((node) => {
+                          const active = node.id === selectedNodeId;
+                          const metaInfo = WORKFLOW_NODE_TYPE_META[node.data.nodeType];
+                          return (
+                            <button
+                              key={node.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedNodeId(node.id);
+                                setSelectedEdgeId(null);
+                                setInspectorCollapsed(false);
+                              }}
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left cursor-pointer ${active
+                                  ? 'bg-[#EDE9FE] border-[#C7D2FE] text-[#312E81]'
+                                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155] hover:border-[#CBD5E1]'
+                                }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold truncate">{node.data.label}</div>
+                                <div className="font-mono text-[10px] text-[#64748B]">{node.id}</div>
+                              </div>
+                              <span className={`rounded border px-1.5 py-0.5 text-[10px] ${metaInfo.badgeClass}`}>
+                                {metaInfo.shortLabel}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 border-t border-[#E2E8F0] pt-3">
+                      <div className="text-[11px] font-semibold text-[#64748B]">
+                        Connections ({edges.length})
+                      </div>
+                      {edges.length === 0 ? (
+                        <p className="text-[#64748B]">No connections configured yet.</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {edges.map((edge) => (
+                            <div
+                              key={edge.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
+                            >
+                              <div className="font-mono text-[11px] text-[#1E293B]">
+                                {edge.source}{' '}
+                                {edge.data?.condition ? `--[${edge.data.condition}]-->` : '-->'}{' '}
+                                {edge.target}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setEdges((eds) => eds.filter((e) => e.id !== edge.id))}
+                                className="text-[#BE123C] hover:text-[#881337] font-medium text-[11px] cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               ) : (
@@ -1541,7 +1977,10 @@ export function WorkflowStudioPage() {
                   onNodesChange={onNodesChange}
                   onEdgesChange={onEdgesChange}
                   onConnect={onConnect}
-                  onSelectNode={setSelectedNodeId}
+                  onSelectNode={(nextId) => {
+                    setSelectedNodeId(nextId);
+                    if (nextId) setInspectorCollapsed(false);
+                  }}
                   onSelectEdge={setSelectedEdgeId}
                   onRemoveEdge={(edgeId) => {
                     setEdges((eds) => eds.filter((e) => e.id !== edgeId));
@@ -1551,49 +1990,78 @@ export function WorkflowStudioPage() {
               )}
             </div>
 
-            {/* Right / Bottom: Selected Step Inspector */}
+            {/* Collapsible Step Settings Inspector */}
             <div
               ref={inspectorCardRef}
               tabIndex={-1}
               aria-label="Step Settings Panel"
-              className={`rounded-2xl transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB] ${
-                highlightedInspectorNodeId && selectedNode?.id === highlightedInspectorNodeId
+              className={`rounded-2xl transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB] ${highlightedInspectorNodeId && selectedNode?.id === highlightedInspectorNodeId
                   ? 'ring-2 ring-[#E11D48]'
                   : ''
-              }`}
+                }`}
             >
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#64748B]">
-                    <span>Step Settings</span>
-                    <InfoHelp topicId="workflowConnections" />
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="max-h-[600px] overflow-y-auto">
-                  <WorkflowNodeInspector
-                    key={selectedNode?.id ?? 'none'}
-                    selectedNode={selectedNode}
-                    allNodes={nodes}
-                    edges={edges}
-                    predecessorIds={
-                      selectedNode
-                        ? strictPredecessorsMap.get(selectedNode.id) ?? new Set()
-                        : new Set()
-                    }
-                    workflowKnowledgeBaseId={meta.knowledgeBaseId}
-                    tools={registeredTools}
-                    nodeValidationErrors={
-                      selectedNode && showClientIssues
-                        ? clientValidation.nodeErrors[selectedNode.id] ?? []
-                        : []
-                    }
-                    onUpdateNode={handleUpdateNode}
-                    onRenameNodeId={handleRenameNodeId}
-                    onSetConnection={handleSetConnection}
-                    onDeleteNode={handleRequestDeleteNode}
-                  />
-                </CardContent>
-              </Card>
+              {layoutMode === 'side-by-side' && inspectorCollapsed ? (
+                <Card>
+                  <CardContent className="p-2.5 flex flex-col items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInspectorCollapsed(false)}
+                      aria-label="Expand Step Settings panel"
+                      title="Expand Step Settings"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#C7D2FE] hover:bg-[#EDE9FE]/50 hover:text-[#5145CD] cursor-pointer"
+                    >
+                      <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-semibold uppercase tracking-wider text-[#64748B] py-2">
+                      Step Settings
+                    </span>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card>
+                  <CardHeader className="py-3">
+                    <CardTitle className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[#64748B]">
+                      <span>Step Settings</span>
+                      <InfoHelp topicId="workflowConnections" />
+                    </CardTitle>
+                    {layoutMode === 'side-by-side' ? (
+                      <button
+                        type="button"
+                        onClick={() => setInspectorCollapsed(true)}
+                        aria-label="Collapse Step Settings panel"
+                        title="Expand canvas width"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F0F2F8] hover:text-[#1E293B] cursor-pointer"
+                      >
+                        <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </CardHeader>
+                  <CardContent className="max-h-[620px] overflow-y-auto pt-0">
+                    <WorkflowNodeInspector
+                      key={selectedNode?.id ?? 'none'}
+                      selectedNode={selectedNode}
+                      allNodes={nodes}
+                      edges={edges}
+                      predecessorIds={
+                        selectedNode
+                          ? strictPredecessorsMap.get(selectedNode.id) ?? new Set()
+                          : new Set()
+                      }
+                      workflowKnowledgeBaseId={meta.knowledgeBaseId}
+                      tools={registeredTools}
+                      nodeValidationErrors={
+                        selectedNode && showClientIssues
+                          ? clientValidation.nodeErrors[selectedNode.id] ?? []
+                          : []
+                      }
+                      onUpdateNode={handleUpdateNode}
+                      onRenameNodeId={handleRenameNodeId}
+                      onSetConnection={handleSetConnection}
+                      onDeleteNode={handleRequestDeleteNode}
+                    />
+                  </CardContent>
+                </Card>
+              )}
             </div>
           </div>
 
@@ -1632,6 +2100,7 @@ export function WorkflowStudioPage() {
         open={runModalOpen}
         definition={canonicalDefinition}
         knowledgeBaseMap={kbQuery.knowledgeBaseMap}
+        sampleInputs={activeTemplateSamples}
         isSubmittingSync={syncRunMutation.isPending}
         isSubmittingAsync={asyncSubmitMutation.isPending}
         syncError={syncRunMutation.error}

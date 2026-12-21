@@ -8,9 +8,13 @@ export type HelpCategory =
   | 'workbench'
   | 'errors';
 
+export type HelpTopicKind = 'guide' | 'fix' | 'term';
+
 export interface HelpTopic {
   id: string;
   category: HelpCategory;
+  kind?: HelpTopicKind;
+  parentGuideId?: string;
   title: string;
   shortSummary: string;
   whatIsIt: string;
@@ -19,11 +23,12 @@ export interface HelpTopic {
   technicalTerm?: string;
   limitsOrNotes?: string;
   keywords?: string[];
+  aliases?: string[];
 }
 
 export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {
   fundamentals: 'AI Fundamentals',
-  dashboard: 'Overview & Metrics',
+  dashboard: 'Overview Dashboard',
   'knowledge-bases': 'Knowledge Bases & Search',
   agents: 'AI Agents & Teams',
   workflows: 'Workflow Studio',
@@ -32,19 +37,51 @@ export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {
   errors: 'Errors & Troubleshooting',
 };
 
+export const HELP_SECTION_ORDER: HelpCategory[] = [
+  'dashboard',
+  'knowledge-bases',
+  'agents',
+  'workflows',
+  'runs-history',
+  'workbench',
+  'errors',
+  'fundamentals',
+];
+
+const DEFAULT_PARENT_GUIDE_BY_CATEGORY: Partial<Record<HelpCategory, string>> = {
+  fundamentals: 'guideRunReadyWorkflow',
+  dashboard: 'guideDashboardOverview',
+  'knowledge-bases': 'guideKnowledgeBases',
+  agents: 'guideSingleAgentsAndTeams',
+  workflows: 'guideBuildWorkflow',
+  'runs-history': 'guideExecutionMonitorAndCancel',
+  workbench: 'guideWorkbench',
+};
+
 export const HELP_TOPICS: Record<string, HelpTopic> = {
   // ── Fundamentals ──────────────────────────────────────────────────────────
   agentflowPlatform: {
     id: 'agentflowPlatform',
     category: 'fundamentals',
     title: 'AgentFlow Platform',
-    technicalTerm: 'AI Workflow & Agent Orchestration',
-    shortSummary: 'A workspace for turning AI prompts, documents, tools, and step-by-step rules into repeatable automations.',
-    whatIsIt: 'AgentFlow helps you connect AI models, your uploaded PDF or TXT documents, and structured checks into dependable multi-step tasks without writing code.',
-    howItWorks: 'You can upload documents into isolated Knowledge Bases, test individual AI utilities in the Workbench, run bounded tool-using Agents, or connect steps visually in Workflow Studio.',
-    example: 'Upload a company support policy PDF, build a triage workflow that reads incoming tickets, checks severity, summarizes urgent issues, and cites the right policy rules.',
-    limitsOrNotes: 'Every resource is private to your signed-in account.',
-    keywords: ['agentflow', 'platform', 'overview', 'getting started'],
+    technicalTerm: 'Experiment → Ground → Build → Execute & Inspect → Reuse',
+    shortSummary: 'Build, run, and understand AI-powered workflows across tools, documents, and agents.',
+    whatIsIt: 'AgentFlow is a general-purpose visual AI development and experimentation platform: experiment in AI Workbench, connect documents in Knowledge Bases, automate tasks with Single Agents or Multi-Agent Teams, compose repeatable graphs in Workflow Studio, and inspect outcomes in Activity History.',
+    howItWorks: 'Follow a gradual workflow: test standalone capabilities in Workbench, ground Q&A with private Knowledge Bases, validate bounded tool-calling agents or specialist teams, save reusable Workflows to your account, and review step traces and citations.',
+    example: 'Upload a technical runbook to a Knowledge Base, compare how a Single Agent, Multi-Agent Team, and conditional Workflow triage the same incident, and inspect traces in Activity History.',
+    limitsOrNotes: 'Every Knowledge Base, saved workflow/team, workflow run, and execution record is private to your signed-in account.',
+    keywords: ['agentflow', 'platform', 'overview', 'getting started', 'modules'],
+  },
+  privacyDataHandling: {
+    id: 'privacyDataHandling',
+    category: 'fundamentals',
+    title: 'Data Handling & AI Processing',
+    technicalTerm: 'Browser Storage · PostgreSQL · Google Gemini API',
+    shortSummary: 'Explains what data stays in your browser, what persists in PostgreSQL, and what goes to Google Gemini.',
+    whatIsIt: 'Clear breakdown of data destinations across AgentFlow features.',
+    howItWorks: 'Google Gemini receives prompts, task text, summarization/extraction text, search queries, and document chunks for embeddings/RAG/agents. PostgreSQL stores user accounts, KB chunk text & 3,072-dim vectors, saved workflows/teams, workflow run snapshots, and truncated previews — original uploaded binary files are not stored after processing. Your browser keeps access tokens in memory, HttpOnly refresh + CSRF cookies, optional local presets in localStorage, and unsaved drafts in sessionStorage.',
+    limitsOrNotes: 'Avoid uploading confidential, regulated, or sensitive files unless authorized. Review upstream Google Gemini API terms separately.',
+    keywords: ['privacy', 'data handling', 'gemini', 'postgres', 'storage', 'retention'],
   },
 
   // ── Overview Dashboard & Statuses ─────────────────────────────────────────
@@ -432,7 +469,7 @@ export const HELP_TOPICS: Record<string, HelpTopic> = {
     title: 'Available Tools',
     technicalTerm: 'summarize_text · extract_structured_data · search_knowledge_base · ask_knowledge_base',
     shortSummary: 'Pre-built backend capabilities that agents can invoke safely.',
-    whatIsIt: 'Approved capabilities exposed to AI agents. General tools (Summarize, Extract) work anytime; Knowledge Base tools (Search Documents, Ask Documents) only activate when a Knowledge Base is linked.',
+    whatIsIt: 'Approved capabilities exposed to AI agents. On Single Agent, general tools (Summarize, Extract) are active automatically and Knowledge Base tools enable automatically whenever a Knowledge Base is selected; Multi-Agent Teams also let you restrict per-agent `allowedTools`.',
     howItWorks: 'Agents never make open internet requests or run shell commands — they can only use registered backend tools.',
     keywords: ['tools', 'capabilities'],
   },
@@ -460,11 +497,11 @@ export const HELP_TOPICS: Record<string, HelpTopic> = {
     id: 'toolSelection',
     category: 'agents',
     title: 'Tool Selection',
-    technicalTerm: 'Gemini Function Calling',
-    shortSummary: 'How an agent chooses which allowed tool to run next.',
-    whatIsIt: 'Based on your task and tool descriptions, Gemini decides whether to call one of the allowed tools or finish with a final answer.',
-    limitsOrNotes: 'If an agent has no allowed tools selected (common for a final synthesizer agent), it reasons solely from the prompt and handoff context.',
-    keywords: ['function calling', 'selection'],
+    technicalTerm: 'Gemini AUTO Function Calling vs Team allowedTools',
+    shortSummary: 'How an agent decides whether to call a registered tool or give a final answer.',
+    whatIsIt: 'Single Agents use Gemini automatic function calling (`AUTO` mode) across all tools enabled by your Knowledge Base scope ("No knowledge base" enables general tools only; linking a Knowledge Base adds search and RAG tools). In Multi-Agent Teams, each specialist only sees its configured `allowedTools` checklist.',
+    limitsOrNotes: 'If a Multi-Agent Team member has zero `allowedTools` checked (common for a final synthesizer agent), it reasons solely from instructions and handoff context.',
+    keywords: ['function calling', 'selection', 'auto', 'allowedTools'],
   },
   agentMaxSteps: {
     id: 'agentMaxSteps',
@@ -490,11 +527,11 @@ export const HELP_TOPICS: Record<string, HelpTopic> = {
     id: 'toolCallBudget',
     category: 'agents',
     title: 'Tool Call Budget',
-    technicalTerm: 'Single: 10 · Team Aggregate: 15',
+    technicalTerm: 'Single: 15 · Team Aggregate: 15',
     shortSummary: 'Maximum total tool invocations allowed within one run.',
     whatIsIt: 'Limits total tool executions so an agent cannot call tools indefinitely within allowed steps.',
-    howItWorks: 'Single agents cap at 10 tool calls; Multi-Agent Teams share an aggregate budget of 15 tool calls across all agents.',
-    keywords: ['budget', 'tool calls', '10', '15'],
+    howItWorks: 'Single agents cap at 15 tool calls (`MAX_TOTAL_TOOL_CALLS`); Multi-Agent Teams share an aggregate budget of 15 tool calls across all agents.',
+    keywords: ['budget', 'tool calls', '15'],
   },
   agentRoles: {
     id: 'agentRoles',
@@ -752,12 +789,12 @@ export const HELP_TOPICS: Record<string, HelpTopic> = {
   localPresets: {
     id: 'localPresets',
     category: 'workflows',
-    title: 'Saved on This Device (Local Presets)',
-    technicalTerm: 'Browser localStorage (per user ID)',
-    shortSummary: 'Custom workflows or agent teams stored in this browser’s local storage — not synced to a server.',
-    whatIsIt: 'Lets you save, rename, import, and export custom drafts on your current device without overwriting server templates.',
-    limitsOrNotes: 'Scoped to your signed-in user ID in this browser only; clearing browser site data removes local presets, and they do not appear on other devices unless exported as JSON.',
-    keywords: ['local presets', 'localStorage', 'save locally'],
+    title: 'Account Saves vs Saved on This Device',
+    technicalTerm: 'PostgreSQL saved_workflows / saved_agent_teams · localStorage presets',
+    shortSummary: 'Account saves persist to PostgreSQL across sessions; local presets stay only in this browser.',
+    whatIsIt: 'You can save custom workflows and agent teams directly to your signed-in PostgreSQL account (up to 50 each) or store device-local presets in browser storage and import them to your account explicitly when ready.',
+    limitsOrNotes: 'Updating a saved workflow never mutates past historical workflow runs. Clearing browser site data removes local-only presets.',
+    keywords: ['local presets', 'localStorage', 'save locally', 'save to account'],
   },
   jsonImportExport: {
     id: 'jsonImportExport',
@@ -1065,123 +1102,354 @@ export const HELP_TOPICS: Record<string, HelpTopic> = {
     keywords: ['rag playground', 'stateless rag'],
   },
 
+  // ── Practical Guides ──────────────────────────────────────────────────────
+  guideRunReadyWorkflow: {
+    id: 'guideRunReadyWorkflow',
+    category: 'workflows',
+    kind: 'guide',
+    title: 'Run a Ready-Made Workflow',
+    shortSummary: 'Start fast with the built-in Text Summarization template — no documents needed.',
+    whatIsIt: 'Ready-made templates in Workflow Studio let you run a complete multi-step AI workflow immediately without wiring steps from scratch or uploading documents.',
+    howItWorks: 'Open Workflow Studio → Workflow Templates, choose "Text Summarization Workflow", supply a "text" input, and run either in the background or synchronously to inspect step traces and final summary metrics.',
+    example: 'Load "Text Summarization Workflow", paste a short article under "text", and run it to see Start Input → Summarize Text → Summary Output execute.',
+    limitsOrNotes: 'Templates without a Knowledge Base badge ("General") work right away; KB-backed templates require selecting one of your Knowledge Bases before validation or execution.',
+    keywords: ['getting started', 'template', 'text summarization', 'quickstart', 'first run'],
+    aliases: ['ready made workflow', 'starter workflow', 'no documents'],
+  },
+  guideKnowledgeBases: {
+    id: 'guideKnowledgeBases',
+    category: 'knowledge-bases',
+    kind: 'guide',
+    title: 'Knowledge Bases & Uploading Documents',
+    shortSummary: 'Create private document collections from searchable PDF or UTF-8 TXT files (up to 5 MB).',
+    whatIsIt: 'Knowledge Bases store and index your files into 3,072-dimension vectors inside PostgreSQL (pgvector) so Smart Search, Ask Your Documents, Agents, and Workflows can search them privately.',
+    howItWorks: 'Create a Knowledge Base, upload one .pdf or .txt file at a time (max 5 MB, 100 PDF pages, 500,000 characters, 200 chunks per upload), tune chunk size/overlap if needed, and query it immediately.',
+    limitsOrNotes: 'Scanned/image-only PDFs are rejected with 422 OCR_NOT_SUPPORTED because OCR is not supported.',
+    keywords: ['knowledge base', 'upload', 'pdf', 'txt', 'documents', 'chunks', 'ingestion'],
+    aliases: ['add documents', 'upload file', 'ingest document'],
+  },
+  guideAskDocuments: {
+    id: 'guideAskDocuments',
+    category: 'knowledge-bases',
+    kind: 'guide',
+    title: 'Ask Questions From Your Documents (RAG)',
+    shortSummary: 'Generate cited answers strictly from matching document chunks.',
+    whatIsIt: 'Ask Your Documents retrieves the closest matching chunks using cosine similarity and instructs Gemini to answer only from those passages with verified [Source N] citations.',
+    howItWorks: 'Adjust Maximum Results (Top-K) and Minimum Relevance Score if answers are too narrow, or open the Sources panel to compare Retrieved-Only vs Cited snippets.',
+    limitsOrNotes: 'If zero chunks pass the relevance threshold, AgentFlow returns insufficientContext without calling Gemini or fabricating citations.',
+    keywords: ['rag', 'ask documents', 'citations', 'sources', 'topK', 'minScore'],
+    aliases: ['question answering', 'grounding', 'insufficient context'],
+  },
+  guideSingleAgentsAndTeams: {
+    id: 'guideSingleAgentsAndTeams',
+    category: 'agents',
+    kind: 'guide',
+    title: 'Use AI Agents & Multi-Agent Teams',
+    shortSummary: 'Run bounded Single Agents (AUTO tools, 60s cap) or sequential specialist Teams (per-agent permissions, 180s cap).',
+    whatIsIt: 'Single Agents dynamically invoke registered tools via Gemini `AUTO` function calling (up to 10 steps, 15 tool calls, 60s), while Multi-Agent Teams chain 1–4 specialized agents sequentially (up to 180s).',
+    howItWorks: 'Leave "No knowledge base (general tools only)" selected for text/extraction tasks or pick a Knowledge Base to unlock Search & Ask tools. On Multi-Agent Teams, customize per-agent `allowedTools` checklists, and export either setup to Workflow Studio with "Use in Workflow".',
+    limitsOrNotes: 'Stopping early in the browser aborts only the client wait; finished and partial tool traces remain visible when returned.',
+    keywords: ['agent', 'multi-agent team', 'tools', 'handoff', 'allowedTools'],
+    aliases: ['use in workflow', 'autonomous agent', 'team pipeline'],
+  },
+  guideBuildWorkflow: {
+    id: 'guideBuildWorkflow',
+    category: 'workflows',
+    kind: 'guide',
+    title: 'Build & Validate Your Own Workflow',
+    shortSummary: 'Connect up to 20 steps across 6 node types with typed references and True/False decisions.',
+    whatIsIt: 'Workflow Studio combines deterministic DAG routing, Decision branching, tool/agent/team steps, per-node retries, and server validation before running.',
+    howItWorks: 'Use Add Step to place any of the 6 node types (Start Input, AI Tool, AI Agent, Multi-Agent Team, Decision, Final Result), inspect them in Canvas View or List View, configure Step Settings beside the canvas, click Validate Workflow, and run. Secondary tools (Edit Description, Import JSON, Export JSON, Reset) live under More.',
+    example: 'Extract numeric `yearsExperience` via Extract Structured Data with `fieldTypes`, then route >= 3 via a Decision node.',
+    limitsOrNotes: 'Numeric comparisons require finite numeric values. Unsaved drafts stay in your browser session storage per user; saved presets live in localStorage on this device only.',
+    keywords: ['workflow studio', 'dag', 'condition', 'references', 'validate', 'presets'],
+    aliases: ['build workflow', 'decision branch', 'dynamic reference'],
+  },
+  guideExecutionMonitorAndCancel: {
+    id: 'guideExecutionMonitorAndCancel',
+    category: 'runs-history',
+    kind: 'guide',
+    title: 'Monitor Runs, Activity History & Cancellation',
+    shortSummary: 'Inspect live persistent workflow steps, cancel queued/active runs, and filter workspace history.',
+    whatIsIt: 'Persistent background runs record step-by-step traces in PostgreSQL under a unique Run ID, while Activity History aggregates tracked executions across tools, RAG, agents, teams, and workflows.',
+    howItWorks: 'Click any Activity History row to inspect its details, toggle optional AI Model, Knowledge Base, and Execution ID columns, and switch between Filtered Summary and Workspace Totals. Persistent runs poll automatically while queued or running and support cooperative server cancellation via Cancel Run.',
+    limitsOrNotes: 'Background runs enforce the same 180-second execution deadline as synchronous workflows.',
+    keywords: ['run monitor', 'activity history', 'cancel', 'polling', 'traces', 'stop waiting'],
+    aliases: ['workflow run', 'cooperative cancel', 'execution history'],
+  },
+  guideWorkbench: {
+    id: 'guideWorkbench',
+    category: 'workbench',
+    kind: 'guide',
+    title: 'Experiment in AI Workbench',
+    shortSummary: 'Test all 8 standalone AI, document, chunking, embedding, and stateless RAG utilities.',
+    whatIsIt: 'AI Workbench gives you click-to-open access to 4 utilities Saved to History (AI Playground, Text Summarization, Information Extraction, RAG Playground) and 4 Instant Tools (Prompt Builder, Document Processing, Text Embeddings, Smart Retrieval).',
+    howItWorks: 'Transfer outputs cleanly between Prompt Builder → AI Playground or Documents/Summarize → Extraction without auto-executing costly AI calls.',
+    limitsOrNotes: 'Instant Tools (Prompt Builder, Document Processing & Chunking, Embeddings, and Smart Retrieval) run statelessly and do not persist to Knowledge Bases or Activity History.',
+    keywords: ['workbench', 'playground', 'summarize', 'extract', 'chunking', 'embeddings'],
+    aliases: ['ai tools', 'test prompts', 'stateless rag'],
+  },
+  guideDashboardOverview: {
+    id: 'guideDashboardOverview',
+    category: 'dashboard',
+    kind: 'guide',
+    title: 'Understanding Overview Metrics & Health',
+    shortSummary: 'Read workspace KPIs, status breakdowns, active runs, and what API Connected checks.',
+    whatIsIt: 'Overview summarizes your real PostgreSQL execution records, Knowledge Base totals, active workflow runs, and backend HTTP reachability.',
+    howItWorks: 'Success Rate divides completed executions by finished executions (excluding queued/running). The top-header API Connected badge checks GET /api/health reachability only — not PostgreSQL or Gemini availability.',
+    keywords: ['dashboard', 'overview', 'kpi', 'success rate', 'health'],
+    aliases: ['api connected', 'metrics', 'statistics'],
+  },
+
   // ── Errors & Troubleshooting ──────────────────────────────────────────────
   errorProviderUnavailable: {
     id: 'errorProviderUnavailable',
     category: 'errors',
-    title: 'AI Provider Temporarily Unavailable (503)',
-    technicalTerm: 'PROVIDER_UNAVAILABLE',
-    shortSummary: 'Google Gemini returned a temporary overload or service error.',
-    whatIsIt: 'Occurs when the upstream AI model service is briefly overloaded.',
-    howItWorks: 'AgentFlow already retries transient 503 responses automatically up to bounded limits; wait briefly before manually retrying.',
-    keywords: ['503', 'unavailable', 'overloaded'],
+    kind: 'fix',
+    technicalTerm: 'PROVIDER_UNAVAILABLE · PROVIDER_ERROR · PROVIDER_AUTH_ERROR',
+    title: 'AI Provider Temporarily Unavailable (502 / 503)',
+    shortSummary: 'Google Gemini was temporarily overloaded or returned an upstream provider error.',
+    whatIsIt: 'Occurs when Google Gemini returns 503 (overloaded), rejects the request/model (502 PROVIDER_ERROR), or has invalid server API key configuration (502 PROVIDER_AUTH_ERROR).',
+    howItWorks: 'AgentFlow already runs bounded retries for transient 503 errors. Wait briefly before retrying, and note that a green "API Connected" badge only verifies FastAPI reachability — not Gemini or database health.',
+    keywords: ['503', '502', 'unavailable', 'overloaded', 'gemini'],
+    aliases: ['PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_AUTH_ERROR', 'MISSING_API_KEY'],
+  },
+  errorDatabaseUnavailable: {
+    id: 'errorDatabaseUnavailable',
+    category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'DATABASE_UNAVAILABLE · DATABASE_NOT_CONFIGURED · DATABASE_ERROR',
+    title: 'Database Temporarily Unavailable (503 / 500)',
+    shortSummary: 'The backend could not reach PostgreSQL or timed out waiting for a pooled database connection.',
+    whatIsIt: 'Raised when Neon/PostgreSQL is unreachable or connection checkout times out (503 DATABASE_UNAVAILABLE), or DATABASE_URL is missing/misconfigured (500).',
+    howItWorks: 'Verify DATABASE_URL and database connectivity on the server and wait briefly before refreshing Knowledge Bases, Activity History, or persistent runs.',
+    limitsOrNotes: 'Top-header GET /api/health returns 200 OK even when PostgreSQL is unavailable.',
+    keywords: ['database', 'postgres', 'neon', '503', 'pool'],
+    aliases: ['DATABASE_UNAVAILABLE', 'DATABASE_NOT_CONFIGURED', 'DATABASE_ERROR'],
   },
   errorRateLimit: {
     id: 'errorRateLimit',
     category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'RATE_LIMITED · RATE_LIMIT',
     title: 'Rate Limit Reached (429)',
-    technicalTerm: 'RATE_LIMITED / RATE_LIMIT',
-    shortSummary: 'Too many requests were sent within a short window, or Gemini quota temporarily paused.',
-    whatIsIt: 'Triggered either by AgentFlow’s per-minute account/IP request limit (`RATE_LIMITED`) or upstream Gemini quota (`RATE_LIMIT`).',
-    howItWorks: 'Wait for the brief cooldown shown before submitting another request instead of spamming retries.',
-    keywords: ['429', 'rate limit', 'quota'],
+    shortSummary: 'Either AgentFlow’s per-minute request limit or Google Gemini’s upstream quota paused your request.',
+    whatIsIt: 'AgentFlow raises RATE_LIMITED when sliding-window per-minute limits are exceeded (15/min per IP on auth endpoints; 30/min per user on AI/KB-ingestion endpoints), whereas RATE_LIMIT comes from upstream Google Gemini quota or 429 responses.',
+    howItWorks: 'Wait for the Retry-After cooldown (up to 60s) before submitting again instead of repeating rapid clicks.',
+    keywords: ['429', 'rate limit', 'quota', 'cooldown'],
+    aliases: ['RATE_LIMITED', 'RATE_LIMIT', 'RESOURCE_EXHAUSTED'],
   },
   errorConcurrencyLimit: {
     id: 'errorConcurrencyLimit',
     category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'AI_CONCURRENCY_LIMIT · SYSTEM_CONCURRENCY_LIMIT',
     title: 'Too Many Concurrent Tasks (429)',
-    technicalTerm: 'AI_CONCURRENCY_LIMIT / SYSTEM_CONCURRENCY_LIMIT',
-    shortSummary: 'Your account or server is already running the maximum number of simultaneous AI requests.',
-    whatIsIt: 'Protects server stability and database connections by bounding concurrent active AI executions (3 per account / 8 global sync default).',
-    howItWorks: 'Wait a few seconds for an active run to finish, then try again — slots release immediately upon completion or error.',
-    keywords: ['concurrency', 'simultaneous', 'AI_CONCURRENCY_LIMIT'],
+    shortSummary: 'Active simultaneous AI/document requests hit per-account (3) or server-wide (8) limits.',
+    whatIsIt: 'AgentFlow limits simultaneous active AI/document executions in the current backend process to 3 per signed-in user (AI_CONCURRENCY_LIMIT) and 8 globally across all users (SYSTEM_CONCURRENCY_LIMIT).',
+    howItWorks: 'Wait a few seconds for one running request to finish and retry — concurrency slots release immediately when requests complete, fail, or cancel.',
+    keywords: ['concurrency', 'simultaneous', 'AI_CONCURRENCY_LIMIT', 'SYSTEM_CONCURRENCY_LIMIT'],
+    aliases: ['AI_CONCURRENCY_LIMIT', 'SYSTEM_CONCURRENCY_LIMIT', '429'],
+  },
+  errorWorkflowQueueFull: {
+    id: 'errorWorkflowQueueFull',
+    category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'WORKFLOW_QUEUE_FULL',
+    title: 'Background Workflow Queue Full (429)',
+    shortSummary: 'The bounded background workflow queue reached its 20 pending-run capacity.',
+    whatIsIt: 'The background WorkflowRunManager runs up to 2 workflows concurrently and holds at most 20 pending runs in queue. New persistent submissions return 429 WORKFLOW_QUEUE_FULL until queued work drains.',
+    howItWorks: 'Check Workflow Studio → Workflow Runs or Activity History for queued runs, wait briefly for the queue to advance, then submit again.',
+    keywords: ['queue full', 'workflow queue', 'background workflow', '429'],
+    aliases: ['WORKFLOW_QUEUE_FULL'],
   },
   errorTimeout: {
     id: 'errorTimeout',
     category: 'errors',
-    title: 'Execution or Request Timeout (504)',
-    technicalTerm: 'PROVIDER_TIMEOUT / AGENT_TIMEOUT / WORKFLOW_TIMEOUT',
-    shortSummary: 'An AI request, agent, or workflow ran past its maximum time limit.',
-    whatIsIt: 'Single Gemini requests time out after 30s; agents after 60s; teams and workflows after 180s.',
-    howItWorks: 'Try shortening large inputs, reducing Top-K/Max Steps, or splitting heavy work into a Persistent Background Workflow.',
-    keywords: ['timeout', '504'],
+    kind: 'fix',
+    technicalTerm: 'PROVIDER_TIMEOUT · AGENT_TIMEOUT · TEAM_TIMEOUT · WORKFLOW_TIMEOUT',
+    title: 'Execution or Request Timeout (504 / Server Deadline)',
+    shortSummary: 'A Gemini call (30s), Single Agent (60s), Team (180s), or Workflow (180s) exceeded its deadline.',
+    whatIsIt: 'Direct Gemini API requests enforce a 30s timeout (504 PROVIDER_TIMEOUT); Single Agents enforce 60s; Multi-Agent Teams and both synchronous & background Workflows enforce a hard 180s execution deadline.',
+    howItWorks: 'Check Activity History before retrying in case execution recorded partial steps. To avoid timeouts, shorten inputs or reduce Top-K and Max Steps. Background runs persist steps cleanly, but do NOT extend the 180s deadline.',
+    keywords: ['timeout', '504', 'deadline', '60s', '180s', '30s'],
+    aliases: ['PROVIDER_TIMEOUT', 'AGENT_TIMEOUT', 'TEAM_TIMEOUT', 'WORKFLOW_TIMEOUT'],
   },
   errorInvalidWorkflow: {
     id: 'errorInvalidWorkflow',
     category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'INVALID_WORKFLOW · WORKFLOW_CYCLE_DETECTED · WORKFLOW_CONDITION_ERROR',
     title: 'Invalid Workflow Configuration (400)',
-    technicalTerm: 'INVALID_WORKFLOW / WORKFLOW_CYCLE_DETECTED',
-    shortSummary: 'A step, connection, condition branch, or reference needs fixing before the workflow can run.',
-    whatIsIt: 'Server validation caught disconnected nodes, cycles, invalid condition types, or missing outputs.',
-    howItWorks: 'Click Validate Workflow in Workflow Studio to highlight exact step issues cleanly without calling AI.',
-    keywords: ['invalid workflow', 'cycle'],
+    shortSummary: 'Workflow validation or condition evaluation rejected a step, cycle, branch, or operand type.',
+    whatIsIt: 'Covers schema/DAG validation errors (cycles, missing entry/output nodes, invalid True/False branches, blocked KB override attempts) as well as runtime condition type errors (e.g. comparing non-numeric strings with >=).',
+    howItWorks: 'Click Validate Workflow in Workflow Studio to jump straight to invalid steps. For numeric conditions, configure `fieldTypes` (e.g. `"number"`) on Extract Structured Data.',
+    keywords: ['invalid workflow', 'cycle', 'condition', '400', 'numeric'],
+    aliases: [
+      'INVALID_WORKFLOW',
+      'WORKFLOW_CYCLE_DETECTED',
+      'WORKFLOW_CONDITION_ERROR',
+      'INVALID_CONDITION_BRANCHES',
+      'AUTHORIZATION_SCOPE_OVERRIDE_FORBIDDEN',
+    ],
   },
   errorMissingReference: {
     id: 'errorMissingReference',
     category: 'errors',
-    title: 'Invalid or Missing Data Reference',
-    technicalTerm: 'INVALID_WORKFLOW_REFERENCE',
-    shortSummary: 'A dynamic placeholder points to an unknown input or non-preceding step.',
-    whatIsIt: 'Occurs when `{{input.foo}}` or `{{nodes.bar.output.baz}}` references a field or step that does not run earlier.',
-    howItWorks: 'Use the reference picker button next to supported fields to insert guaranteed valid predecessor references.',
-    keywords: ['missing reference', 'placeholder'],
+    kind: 'fix',
+    technicalTerm: 'INVALID_WORKFLOW_REFERENCE · UNRESOLVED_WORKFLOW_REFERENCE',
+    title: 'Invalid or Missing Data Reference (400)',
+    shortSummary: 'A {{...}} placeholder points to a missing input or a step that is not a strict predecessor.',
+    whatIsIt: 'Dynamic placeholders must reference {{input.<field>}} or {{nodes.<id>.output.<field>}} where <id> executes before the current node along every incoming path.',
+    howItWorks: 'Use the Reference Picker beside step fields in Workflow Studio so only valid predecessor outputs and input fields are inserted.',
+    keywords: ['missing reference', 'placeholder', 'predecessor'],
+    aliases: ['INVALID_WORKFLOW_REFERENCE', 'UNRESOLVED_WORKFLOW_REFERENCE'],
   },
   errorInvalidDocument: {
     id: 'errorInvalidDocument',
     category: 'errors',
+    kind: 'fix',
+    technicalTerm: '422 OCR_NOT_SUPPORTED · 400 UNSUPPORTED_FILE_TYPE / CORRUPTED_DOCUMENT',
     title: 'Unsupported or Unreadable Document (400 / 422)',
-    technicalTerm: 'UNSUPPORTED_FILE_TYPE · CORRUPTED_DOCUMENT · OCR_NOT_SUPPORTED',
-    shortSummary: 'File format is invalid, UTF-8 decoding failed, or a PDF contains scanned images with no selectable text.',
-    whatIsIt: 'Only valid `.pdf` and UTF-8 `.txt` files with extractable text are accepted.',
-    limitsOrNotes: 'If a PDF was scanned as images, convert it with OCR externally before uploading.',
-    keywords: ['scanned pdf', 'ocr', 'corrupted', '422'],
+    shortSummary: 'Scanned/image PDFs return 422 (no OCR); invalid formats, encoding, or limits return 400.',
+    whatIsIt: 'AgentFlow returns 422 OCR_NOT_SUPPORTED specifically when a PDF has zero extractable text. Other upload/document errors (non-.pdf/.txt, MIME mismatch, encrypted/corrupted PDF, invalid UTF-8, >100 pages, >500,000 chars, or general JSON validation) return HTTP 400.',
+    limitsOrNotes: 'OCR is not supported yet — run OCR externally on scanned PDFs before uploading.',
+    keywords: ['scanned pdf', 'ocr', 'corrupted', '422', '400', 'utf-8'],
+    aliases: [
+      'OCR_NOT_SUPPORTED',
+      'UNSUPPORTED_FILE_TYPE',
+      'CORRUPTED_DOCUMENT',
+      'EMPTY_DOCUMENT',
+      'DOCUMENT_LIMIT_EXCEEDED',
+      'MISSING_FILE',
+    ],
   },
   errorFileTooLarge: {
     id: 'errorFileTooLarge',
     category: 'errors',
-    title: 'File Too Large (413)',
-    technicalTerm: 'FILE_TOO_LARGE / PAYLOAD_TOO_LARGE',
-    shortSummary: 'Uploaded documents must be 5 MB or smaller (2 MB for JSON API requests).',
-    whatIsIt: 'Rejected automatically during upload streaming before exhausting server memory.',
-    keywords: ['413', 'too large', '5 mb'],
+    kind: 'fix',
+    technicalTerm: 'FILE_TOO_LARGE · PAYLOAD_TOO_LARGE',
+    title: 'File or Request Payload Too Large (413)',
+    shortSummary: 'Document uploads cap at 5 MB per file; JSON API requests cap at 2 MB.',
+    whatIsIt: 'Multipart uploads exceeding 5 MB (5 MB + 256 KB framing limit) fail fast with 413 FILE_TOO_LARGE, while non-multipart JSON requests exceeding 2 MB fail with 413 PAYLOAD_TOO_LARGE.',
+    howItWorks: 'Split large documents into smaller PDF/TXT files (<= 5 MB and <= 100 pages) or trim oversized JSON request payloads.',
+    keywords: ['413', 'too large', '5 mb', '2 mb', 'payload'],
+    aliases: ['FILE_TOO_LARGE', 'PAYLOAD_TOO_LARGE'],
   },
   errorInsufficientContext: {
     id: 'errorInsufficientContext',
     category: 'errors',
-    title: 'Insufficient Matching Context',
+    kind: 'fix',
     technicalTerm: 'insufficientContext = true',
-    shortSummary: 'No document chunks matched the question strongly enough to write a grounded answer.',
-    whatIsIt: 'Try rephrasing with key document terms, lowering Minimum Relevance Score, or uploading the relevant file.',
-    keywords: ['no matching context', 'insufficient'],
+    title: 'Insufficient Matching Context',
+    shortSummary: 'No document chunks passed Minimum Relevance Score, so Gemini was not called.',
+    whatIsIt: 'When Ask Your Documents or RAG Playground finds zero matching chunks above minScore (or > 0.0 when unset), the backend returns insufficientContext: true immediately instead of guessing.',
+    howItWorks: 'Lower Minimum Relevance Score, rephrase your question using terms from the document, increase Top-K, or upload the missing document.',
+    keywords: ['no matching context', 'insufficient', 'minScore', 'rag'],
+    aliases: ['INSUFFICIENT_CONTEXT', 'insufficientContext'],
   },
   errorAuthExpired: {
     id: 'errorAuthExpired',
     category: 'errors',
-    title: 'Session Expired (401)',
-    technicalTerm: 'TOKEN_EXPIRED / REFRESH_SESSION_INVALID',
-    shortSummary: 'Your short-lived access session ended and could not be refreshed silently.',
-    whatIsIt: 'AgentFlow stores access tokens in memory only and rotates refresh cookies securely. Sign back in to continue safely.',
-    keywords: ['401', 'expired', 'login'],
+    kind: 'fix',
+    technicalTerm: 'AUTHENTICATION_REQUIRED · TOKEN_EXPIRED · REFRESH_SESSION_INVALID',
+    title: 'Session Expired or Sign-In Required (401)',
+    shortSummary: 'Your short-lived access token or rotating refresh session expired or was revoked.',
+    whatIsIt: 'Access JWTs live only in memory and expire after 15 minutes by default; refresh cookies rotate on each use and reject expired or replayed sessions.',
+    howItWorks: 'Sign in again on /login to obtain a fresh in-memory token and refresh cookie.',
+    keywords: ['401', 'expired', 'login', 'jwt', 'refresh'],
+    aliases: [
+      'TOKEN_EXPIRED',
+      'AUTHENTICATION_REQUIRED',
+      'INVALID_TOKEN',
+      'REFRESH_SESSION_INVALID',
+      'INVALID_REFRESH_TOKEN',
+      'UNAUTHORIZED',
+    ],
   },
   errorPermissionDenied: {
     id: 'errorPermissionDenied',
     category: 'errors',
-    title: 'Access Restricted or Forbidden (403 / 404)',
-    technicalTerm: 'CSRF_VALIDATION_FAILED / ACCOUNT_DISABLED / NOT_FOUND',
-    shortSummary: 'Operation blocked by CSRF verification, account status, or per-user resource isolation.',
-    whatIsIt: 'Resources owned by another account return 404 so private IDs cannot be discovered across users.',
-    keywords: ['403', '404', 'permission'],
+    kind: 'fix',
+    technicalTerm: 'CSRF_VALIDATION_FAILED · ACCOUNT_DISABLED · REGISTRATION_DISABLED · INVALID_INVITE_CODE',
+    title: 'Access Restricted or Security Check Failed (403)',
+    shortSummary: 'Blocked by CSRF/origin verification, disabled account, or deployment registration policy.',
+    whatIsIt: 'Cookie-authenticated auth endpoints enforce Origin checks and double-submit CSRF tokens (403 CSRF_VALIDATION_FAILED); disabled accounts return 403 ACCOUNT_DISABLED; closed or invite-only deployments reject unauthorized registration with REGISTRATION_DISABLED or INVALID_INVITE_CODE.',
+    howItWorks: 'Refresh the page for CSRF sync, contact an administrator for an account or invitation code, or switch back to Sign In. Accessing another user’s KB, saved workflow, run, or execution returns 404 (not 403).',
+    keywords: ['403', 'csrf', 'permission', 'forbidden', 'disabled', 'invite'],
+    aliases: ['CSRF_VALIDATION_FAILED', 'ACCOUNT_DISABLED', 'REGISTRATION_DISABLED', 'INVALID_INVITE_CODE', 'FORBIDDEN'],
+  },
+  errorResourceNotFound: {
+    id: 'errorResourceNotFound',
+    category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'HTTP 404 · *_NOT_FOUND',
+    title: 'Resource Not Found (404)',
+    shortSummary: 'The requested Knowledge Base, Document, Workflow Run, or Execution does not exist or belongs to another account.',
+    whatIsIt: 'Returned as HTTP 404 (e.g. KNOWLEDGE_BASE_NOT_FOUND, WORKFLOW_RUN_NOT_FOUND, EXECUTION_NOT_FOUND) when an item was deleted, an ID is mistyped, or the item belongs to a different signed-in user.',
+    howItWorks: 'Verify you are signed into the owning account and return to the list view to refresh available items.',
+    keywords: ['404', 'not found', 'missing', 'deleted', 'isolation'],
+    aliases: [
+      'EXECUTION_NOT_FOUND',
+      'WORKFLOW_RUN_NOT_FOUND',
+      'KNOWLEDGE_BASE_NOT_FOUND',
+      'DOCUMENT_NOT_FOUND',
+    ],
   },
   errorNetworkFailure: {
     id: 'errorNetworkFailure',
     category: 'errors',
+    kind: 'fix',
+    technicalTerm: 'NETWORK_ERROR · PROXY_UNREACHABLE',
     title: 'Network or Server Unreachable',
-    technicalTerm: 'NETWORK_ERROR / PROXY_UNREACHABLE',
     shortSummary: 'The browser could not reach the FastAPI backend API.',
-    whatIsIt: 'Check that the backend server (`http://localhost:5000`) or production API endpoint is running and reachable.',
-    keywords: ['network', 'offline', 'disconnected'],
+    whatIsIt: 'Occurs when the backend server is stopped, the Vite proxy cannot reach port 5000, or browser network connectivity drops.',
+    howItWorks: 'Confirm the backend server is running and reachable, then retry or check the top-header API status indicator.',
+    keywords: ['network', 'offline', 'disconnected', 'unreachable'],
+    aliases: ['NETWORK_ERROR', 'PROXY_UNREACHABLE'],
   },
 };
+
+export function getHelpTopicKind(topic: HelpTopic): HelpTopicKind {
+  if (topic.kind) {
+    return topic.kind;
+  }
+  return topic.category === 'errors' ? 'fix' : 'term';
+}
+
+export function getParentGuideTopic(topic: HelpTopic): HelpTopic | undefined {
+  if (getHelpTopicKind(topic) !== 'term') {
+    return undefined;
+  }
+  const ragIds = new Set([
+    'rag',
+    'semanticSearch',
+    'similarityScore',
+    'topK',
+    'minScore',
+    'retrievedSources',
+    'citedSources',
+    'insufficientContext',
+  ]);
+  const templateIds = new Set(['workflowTemplates', 'localPresets']);
+
+  const candidateId =
+    topic.parentGuideId ??
+    (ragIds.has(topic.id)
+      ? 'guideAskDocuments'
+      : templateIds.has(topic.id)
+        ? 'guideRunReadyWorkflow'
+        : DEFAULT_PARENT_GUIDE_BY_CATEGORY[topic.category]);
+
+  if (!candidateId || candidateId === topic.id) {
+    return undefined;
+  }
+  const target = HELP_TOPICS[candidateId];
+  if (!target || getHelpTopicKind(target) !== 'guide') {
+    return undefined;
+  }
+  return target;
+}
 
 export function getHelpTopic(topicId: string): HelpTopic | undefined {
   return HELP_TOPICS[topicId];
@@ -1191,30 +1459,87 @@ export function getAllHelpTopics(): HelpTopic[] {
   return Object.values(HELP_TOPICS);
 }
 
+const KIND_PRIORITY: Record<HelpTopicKind, number> = {
+  guide: 3,
+  fix: 2,
+  term: 1,
+};
+
+function scoreHelpTopicMatch(topic: HelpTopic, queryLower: string): number {
+  const titleLower = topic.title.toLowerCase();
+  const idLower = topic.id.toLowerCase();
+  const techLower = (topic.technicalTerm ?? '').toLowerCase();
+  const aliasList = (topic.aliases ?? []).map((a) => a.toLowerCase());
+  const keywordList = (topic.keywords ?? []).map((k) => k.toLowerCase());
+
+  let score = 0;
+
+  if (idLower === queryLower || titleLower === queryLower) {
+    score += 120;
+  }
+  if (
+    techLower.includes(queryLower) ||
+    aliasList.some((a) => a === queryLower || a.includes(queryLower))
+  ) {
+    score += 90;
+  }
+  if (titleLower.includes(queryLower)) {
+    score += 75;
+  }
+  if (keywordList.some((k) => k === queryLower || k.includes(queryLower))) {
+    score += 55;
+  }
+  if (topic.shortSummary.toLowerCase().includes(queryLower)) {
+    score += 40;
+  }
+  if (
+    topic.whatIsIt.toLowerCase().includes(queryLower) ||
+    (topic.howItWorks ?? '').toLowerCase().includes(queryLower) ||
+    (topic.example ?? '').toLowerCase().includes(queryLower) ||
+    (topic.limitsOrNotes ?? '').toLowerCase().includes(queryLower)
+  ) {
+    score += 20;
+  }
+
+  return score;
+}
+
 export function searchHelpTopics(
   query: string,
   category?: HelpCategory | 'all',
 ): HelpTopic[] {
   const trimmed = query.trim().toLowerCase();
-  return getAllHelpTopics().filter((topic) => {
+  const candidates = getAllHelpTopics().filter((topic) => {
     if (category && category !== 'all' && topic.category !== category) {
       return false;
     }
-    if (!trimmed) {
-      return true;
-    }
-    const haystack = [
-      topic.title,
-      topic.technicalTerm ?? '',
-      topic.shortSummary,
-      topic.whatIsIt,
-      topic.howItWorks ?? '',
-      topic.example ?? '',
-      topic.limitsOrNotes ?? '',
-      ...(topic.keywords ?? []),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(trimmed);
+    return true;
   });
+
+  if (!trimmed) {
+    return candidates;
+  }
+
+  const scored: Array<{ topic: HelpTopic; score: number }> = [];
+  for (const topic of candidates) {
+    const score = scoreHelpTopicMatch(topic, trimmed);
+    if (score > 0) {
+      scored.push({ topic, score });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    const kindDiff =
+      KIND_PRIORITY[getHelpTopicKind(b.topic)] -
+      KIND_PRIORITY[getHelpTopicKind(a.topic)];
+    if (kindDiff !== 0) {
+      return kindDiff;
+    }
+    return a.topic.title.localeCompare(b.topic.title);
+  });
+
+  return scored.map((entry) => entry.topic);
 }

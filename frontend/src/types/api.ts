@@ -455,17 +455,49 @@ export interface AgentTeamRunResponse {
   error?: WorkflowErrorSchema | null;
 }
 
+export interface TemplateSampleInputSchema {
+  id: string;
+  label: string;
+  description?: string | null;
+  inputs: Record<string, unknown>;
+}
+
 export interface AgentTeamTemplateSchema {
   id: string;
   title: string;
   description: string;
   requiresKnowledgeBase: boolean;
+  recommended?: boolean;
+  sampleTask?: string | null;
+  expectedOutputSummary?: string | null;
+  approachExplanation?: string | null;
   definition: AgentTeamDefinitionSchema;
 }
 
 export interface AgentTeamTemplateListResponse {
   templates: AgentTeamTemplateSchema[];
   totalTemplates: number;
+}
+
+export interface SavedAgentTeamSaveRequest {
+  definition: AgentTeamDefinitionSchema;
+}
+
+export interface SavedAgentTeamResponse {
+  id: string;
+  name: string;
+  description: string;
+  knowledgeBaseId?: string | null;
+  knowledgeBaseMissing?: boolean;
+  definition: AgentTeamDefinitionSchema;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedAgentTeamListResponse {
+  teams: SavedAgentTeamResponse[];
+  total: number;
+  maxSaved: number;
 }
 
 // Workflows & Persistent Workflow Runs
@@ -634,6 +666,43 @@ export interface WorkflowRunDetailResponse extends WorkflowRunSummarySchema {
   finalOutput: Record<string, unknown> | null;
   sources: AgentSourceSchema[];
   sourceReferences: string[];
+  workflowDefinition?: WorkflowDefinitionSchema | null;
+}
+
+export interface WorkflowPresentationSchema {
+  viewport?: {
+    x: number;
+    y: number;
+    zoom: number;
+  };
+}
+
+export interface SavedWorkflowSaveRequest {
+  definition: WorkflowDefinitionSchema;
+  presentation?: WorkflowPresentationSchema;
+}
+
+export interface SavedWorkflowResponse {
+  id: string;
+  name: string;
+  description: string;
+  knowledgeBaseId?: string | null;
+  knowledgeBaseMissing?: boolean;
+  definition: WorkflowDefinitionSchema;
+  presentation?: WorkflowPresentationSchema | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedWorkflowListResponse {
+  workflows: SavedWorkflowResponse[];
+  total: number;
+  maxSaved: number;
+}
+
+export interface DeleteResourceResponse {
+  deleted: boolean;
+  id: string;
 }
 
 export interface WorkflowRunStepSchema {
@@ -674,6 +743,10 @@ export interface WorkflowTemplateSchema {
   description: string;
   requiredInputs: string[];
   requiresKnowledgeBase: boolean;
+  recommended?: boolean;
+  sampleInputs?: TemplateSampleInputSchema[];
+  expectedOutputSummary?: string | null;
+  approachExplanation?: string | null;
   definition: WorkflowDefinitionSchema;
 }
 
@@ -783,6 +856,12 @@ export interface AuthRegisterRequest {
   name: string;
   email: string;
   password: string;
+  inviteCode?: string;
+}
+
+export interface AuthRegistrationPolicyResponse {
+  mode: 'open' | 'invite_only' | 'closed';
+  inviteCodeRequired: boolean;
 }
 
 export interface AuthLoginRequest {

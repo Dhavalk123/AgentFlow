@@ -252,6 +252,21 @@ def _serialize_run_summary(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _sanitize_workflow_definition_snapshot(raw_def: Any) -> dict[str, Any] | None:
+    """Validates and sanitizes persisted workflow_definition snapshots for safe reuse."""
+    if not isinstance(raw_def, dict):
+        return None
+    try:
+        from ..schemas import WorkflowDefinitionSchema
+
+        validated = WorkflowDefinitionSchema.model_validate(raw_def)
+        dumped = validated.model_dump(exclude_none=True)
+        sanitized = sanitize_persisted_payload(dumped)
+        return sanitized if isinstance(sanitized, dict) else None
+    except Exception:
+        return None
+
+
 def _serialize_run_detail(row: dict[str, Any]) -> dict[str, Any]:
     return {
         **_serialize_run_summary(row),
@@ -259,6 +274,9 @@ def _serialize_run_detail(row: dict[str, Any]) -> dict[str, Any]:
         "finalOutput": row.get("final_output"),
         "sources": list(row.get("sources") or []),
         "sourceReferences": list(row.get("source_references") or []),
+        "workflowDefinition": _sanitize_workflow_definition_snapshot(
+            row.get("workflow_definition")
+        ),
     }
 
 
@@ -311,6 +329,7 @@ _RUN_SUMMARY_COLUMNS = """
 _RUN_DETAIL_COLUMNS = (
     _RUN_SUMMARY_COLUMNS
     + """,
+    workflow_definition,
     input_metadata,
     final_output,
     sources,

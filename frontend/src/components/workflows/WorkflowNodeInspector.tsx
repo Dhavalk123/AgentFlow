@@ -2,6 +2,8 @@ import { useId, useState } from 'react';
 import {
   AlertCircle,
   Braces,
+  ChevronDown,
+  ChevronRight,
   Link2,
   Plus,
   RotateCcw,
@@ -78,6 +80,7 @@ export function WorkflowNodeInspector({
   const [rawJsonMode, setRawJsonMode] = useState(false);
   const [rawArgsDraft, setRawArgsDraft] = useState('');
   const [rawArgsError, setRawArgsError] = useState<string | null>(null);
+  const [showAdvancedStep, setShowAdvancedStep] = useState(false);
   const newRequiredFieldId = useId();
   const newOutputKeyId = useId();
 
@@ -209,46 +212,13 @@ export function WorkflowNodeInspector({
         ) : null}
       </div>
 
-      {/* Common Identity Fields */}
+      {/* Step Name */}
       <div className="space-y-3">
         <Input
           label="Step Name"
           value={selectedNode.data.label}
           onChange={(e) => onUpdateNode(nodeId, { label: e.target.value })}
         />
-
-        <div className="space-y-1.5">
-          <div className="flex items-end gap-2">
-            <div className="flex-1 min-w-0">
-              <Input
-                label="Step ID"
-                monospace
-                value={idDraft}
-                error={idError ?? undefined}
-                onChange={(e) => {
-                  setIdDraft(e.target.value);
-                  setIdError(null);
-                }}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={idDraft.trim() === nodeId || !idDraft.trim()}
-              onClick={commitRename}
-            >
-              Rename
-            </Button>
-          </div>
-          <p className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
-            <span>
-              Used in <code className="font-mono text-[#334155]">&#123;&#123;nodes.{nodeId}.output&#125;&#125;</code>{' '}
-              references.
-            </span>
-            <InfoHelp topicId="dynamicReferences" />
-          </p>
-        </div>
       </div>
 
       {/* Type-Specific Settings */}
@@ -768,31 +738,94 @@ export function WorkflowNodeInspector({
         </div>
       ) : null}
 
-      {/* Retry Policy (Only tool, agent, agent_team) */}
-      {meta.supportsRetry ? (
-        <div className="space-y-1.5 border-t border-[#E2E8F0] pt-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
-            <RotateCcw className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
-            <span>Retry Policy (Transient Errors)</span>
-            <InfoHelp topicId="retrySettings" />
+      {/* Progressive Disclosure: Step ID & Retry Policy */}
+      <div className="border-t border-[#E2E8F0] pt-3 space-y-3">
+        <button
+          type="button"
+          onClick={() => setShowAdvancedStep((prev) => !prev)}
+          aria-expanded={showAdvancedStep}
+          className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#334155] hover:border-[#CBD5E1] hover:text-[#1E293B] cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            {showAdvancedStep ? (
+              <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+            )}
+            <span>Advanced Settings</span>
+          </span>
+          <span className="font-mono text-[10px] text-[#64748B]">
+            ID: {nodeId}
+            {meta.supportsRetry
+              ? ` · ${selectedNode.data.retry?.maxRetries ?? 0} retry`
+              : ''}
+          </span>
+        </button>
+
+        {showAdvancedStep ? (
+          <div className="space-y-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+            <div className="space-y-1.5">
+              <div className="flex items-end gap-2">
+                <div className="flex-1 min-w-0">
+                  <Input
+                    label="Step ID"
+                    monospace
+                    value={idDraft}
+                    error={idError ?? undefined}
+                    onChange={(e) => {
+                      setIdDraft(e.target.value);
+                      setIdError(null);
+                    }}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={idDraft.trim() === nodeId || !idDraft.trim()}
+                  onClick={commitRename}
+                >
+                  Rename
+                </Button>
+              </div>
+              <p className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                <span>
+                  Referenced via{' '}
+                  <code className="font-mono text-[#334155]">
+                    &#123;&#123;nodes.{nodeId}.output&#125;&#125;
+                  </code>
+                </span>
+                <InfoHelp topicId="dynamicReferences" />
+              </p>
+            </div>
+
+            {meta.supportsRetry ? (
+              <div className="space-y-1.5 border-t border-[#E2E8F0] pt-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E293B]">
+                  <RotateCcw className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                  <span>Retry Policy (Transient Errors)</span>
+                  <InfoHelp topicId="retrySettings" />
+                </div>
+                <Select
+                  label={`Max Automatic Retries (0–${MAX_NODE_RETRIES})`}
+                  value={String(selectedNode.data.retry?.maxRetries ?? 0)}
+                  options={[
+                    { value: '0', label: '0 retries (fail immediately)' },
+                    { value: '1', label: '1 retry on transient error' },
+                    { value: '2', label: '2 retries on transient error' },
+                  ]}
+                  onChange={(e) => {
+                    const count = Number(e.target.value);
+                    onUpdateNode(nodeId, {
+                      retry: count > 0 ? { maxRetries: count } : undefined,
+                    });
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
-          <Select
-            label={`Max Automatic Retries (0–${MAX_NODE_RETRIES})`}
-            value={String(selectedNode.data.retry?.maxRetries ?? 0)}
-            options={[
-              { value: '0', label: '0 retries (fail immediately)' },
-              { value: '1', label: '1 retry on transient error' },
-              { value: '2', label: '2 retries on transient error' },
-            ]}
-            onChange={(e) => {
-              const count = Number(e.target.value);
-              onUpdateNode(nodeId, {
-                retry: count > 0 ? { maxRetries: count } : undefined,
-              });
-            }}
-          />
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {/* Accessible Outgoing Connections Controls */}
       {nodeType !== 'output' ? (

@@ -615,7 +615,7 @@ export function describeFriendlyBackendError(
         friendlyMessage: `${resourceLabel} could not connect to the database right now. Please try again shortly.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
-        helpTopicId: 'errorProviderUnavailable',
+        helpTopicId: 'errorDatabaseUnavailable',
       };
     }
 
@@ -630,6 +630,15 @@ export function describeFriendlyBackendError(
     }
 
     if (error.status === 429) {
+      if (error.code === 'WORKFLOW_QUEUE_FULL') {
+        return {
+          title: `Background workflow queue is full`,
+          friendlyMessage: `The server's background workflow queue currently has the maximum number of pending runs. Wait briefly for active runs to advance and try again.`,
+          technicalCode: error.code,
+          technicalDetail: `HTTP ${error.status} — ${error.message}`,
+          helpTopicId: 'errorWorkflowQueueFull',
+        };
+      }
       if (error.code === 'AI_CONCURRENCY_LIMIT') {
         return {
           title: `Too many concurrent AI tasks`,
@@ -689,9 +698,10 @@ export function describeFriendlyBackendError(
     if (error.code === 'EXECUTION_NOT_FOUND' || error.status === 404) {
       return {
         title: `${resourceLabel} not found`,
-        friendlyMessage: `The requested ${resourceLabel.toLowerCase()} could not be found. It may have been deleted or never existed.`,
+        friendlyMessage: `The requested ${resourceLabel.toLowerCase()} could not be found. It may have been deleted or belongs to another account.`,
         technicalCode: error.code,
         technicalDetail: `HTTP ${error.status} — ${error.message}`,
+        helpTopicId: 'errorResourceNotFound',
       };
     }
 

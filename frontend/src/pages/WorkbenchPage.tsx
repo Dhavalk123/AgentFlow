@@ -11,7 +11,7 @@ import {
   TerminalSquare,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { Button, Card, CardContent, PageHeader, StatusIndicator } from '../components/ui';
+import { Card, CardContent, PageHeader, StatusIndicator } from '../components/ui';
 import { DocumentsUtility } from '../components/workbench/DocumentsUtility';
 import { EmbeddingsUtility } from '../components/workbench/EmbeddingsUtility';
 import { ExtractUtility } from '../components/workbench/ExtractUtility';
@@ -180,7 +180,7 @@ export function WorkbenchPage() {
         <div
           role="navigation"
           aria-label="Workbench utilities"
-          className="flex items-center gap-1.5 overflow-x-auto pb-1"
+          className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
         >
           {WORKBENCH_UTILITIES.map((util) => {
             const Icon = getUtilityIcon(util.id);
@@ -198,10 +198,10 @@ export function WorkbenchPage() {
                   setTransferNotice(null);
                   selectTool(util.id);
                 }}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   isSelected
-                    ? 'border-[#C7D2FE] bg-[#EDE9FE] text-[#5145CD]'
-                    : 'border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#1E293B] hover:bg-[#F0F2F8]'
+                    ? 'bg-[#EDE9FE] text-[#5145CD] font-semibold shadow-xs'
+                    : 'text-[#64748B] hover:text-[#1E293B] hover:bg-[#F8FAFC]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -217,6 +217,12 @@ export function WorkbenchPage() {
         <div className="space-y-8">
           {GROUP_ORDER.map((group) => {
             const groupItems = WORKBENCH_UTILITIES.filter((u) => u.group === group.id);
+            const iconBoxClass =
+              group.id === 'text-ai'
+                ? 'border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]'
+                : group.id === 'docs-data'
+                  ? 'border-[#BFDBFE] bg-[#DBEAFE] text-[#0284C7]'
+                  : 'border-[#A7F3D0] bg-[#D1FAE5] text-[#059669]';
             return (
               <section key={group.id} aria-label={group.label} className="space-y-3">
                 <div>
@@ -230,47 +236,47 @@ export function WorkbenchPage() {
                     return (
                       <Card
                         key={util.id}
-                        variant="elevated"
-                        className="flex flex-col justify-between"
+                        variant="interactive"
+                        className="group flex flex-col hover:border-[#C7D2FE]"
                       >
-                        <CardContent className="p-4 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#EDE9FE] text-[#635BDB]">
-                              <Icon className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                            <StatusIndicator
-                              status={util.trackedInHistory ? 'completed' : 'neutral'}
-                              label={util.trackedInHistory ? 'Tracked' : 'Stateless'}
-                              showDot={false}
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <h3 className="text-sm font-semibold text-[#1E293B]">{util.title}</h3>
-                            <div className="text-[11px] font-medium text-[#64748B] truncate">
-                              {util.technicalName}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTransferNotice(null);
+                            selectTool(util.id);
+                          }}
+                          className="flex h-full w-full flex-col justify-between text-left cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]"
+                        >
+                          <CardContent className="p-4 space-y-3 w-full">
+                            <div className="flex items-start justify-between gap-2">
+                              <span
+                                className={`flex h-9 w-9 items-center justify-center rounded-xl border ${iconBoxClass}`}
+                              >
+                                <Icon className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <StatusIndicator
+                                status={util.trackedInHistory ? 'completed' : 'neutral'}
+                                label={util.trackedInHistory ? 'Saved to History' : 'Instant · Not Saved'}
+                                showDot={false}
+                              />
                             </div>
-                            <p className="text-xs text-[#64748B] leading-relaxed">
-                              {util.description}
-                            </p>
-                          </div>
-                        </CardContent>
 
-                        <div className="px-4 pb-4">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            className="w-full"
-                            onClick={() => {
-                              setTransferNotice(null);
-                              selectTool(util.id);
-                            }}
-                            rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
-                          >
-                            Open {util.title}
-                          </Button>
-                        </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-[#1E293B] group-hover:text-[#5145CD] transition-colors">
+                                  {util.title}
+                                </h3>
+                                <ArrowRight
+                                  className="h-3.5 w-3.5 shrink-0 text-[#94A3B8] group-hover:text-[#635BDB] group-hover:translate-x-0.5 transition-all"
+                                  aria-hidden="true"
+                                />
+                              </div>
+                              <p className="text-xs text-[#475569] leading-relaxed">
+                                {util.description}
+                              </p>
+                            </div>
+                          </CardContent>
+                        </button>
                       </Card>
                     );
                   })}

@@ -12,6 +12,7 @@ import type {
 
 const TRANSFER_STORAGE_PREFIX = 'agentflow.workflowTransfer.v1.';
 const DRAFT_STORAGE_PREFIX = 'agentflow.workflowDraft.v1.';
+const AGENT_TRANSFER_STORAGE_PREFIX = 'agentflow.agentDemoTransfer.v1.';
 const TRANSFER_TTL_MS = 15 * 60 * 1000;
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TRANSFER_BYTES = 64 * 1024;
@@ -322,13 +323,89 @@ export function clearWorkflowTransfers(): void {
     const keys: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const k = window.sessionStorage.key(i);
-      if (k && k.startsWith(TRANSFER_STORAGE_PREFIX)) {
+      if (
+        k &&
+        (k.startsWith(TRANSFER_STORAGE_PREFIX) || k.startsWith(AGENT_TRANSFER_STORAGE_PREFIX))
+      ) {
         keys.push(k);
       }
     }
     keys.forEach((k) => window.sessionStorage.removeItem(k));
   } catch {
     // ignore storage restrictions
+  }
+}
+
+export interface PendingAgentDemoTransfer {
+  kind: 'single-agent' | 'agent-team';
+  task: string;
+  maxSteps?: number;
+  team?: AgentTeamDefinitionSchema;
+  sourceLabel: string;
+  userId: string;
+  createdAtMs: number;
+}
+
+export function savePendingAgentDemoTransfer(
+  payload: Omit<PendingAgentDemoTransfer, 'userId' | 'createdAtMs'>,
+  userId?: string | null,
+): boolean {
+  if (typeof window === 'undefined' || !window.sessionStorage) {
+    return false;
+  }
+  const scope = resolveTransferScope(userId);
+  const full: PendingAgentDemoTransfer = {
+    ...payload,
+    userId: scope,
+    createdAtMs: Date.now(),
+  };
+  try {
+    const serialized = JSON.stringify(full);
+    if (serialized.length > MAX_TRANSFER_BYTES) {
+      return false;
+    }
+    window.sessionStorage.setItem(`${AGENT_TRANSFER_STORAGE_PREFIX}${scope}`, serialized);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function consumePendingAgentDemoTransfer(
+  expectedKind: 'single-agent' | 'agent-team',
+  userId?: string | null,
+): PendingAgentDemoTransfer | null {
+  if (typeof window === 'undefined' || !window.sessionStorage) {
+    return null;
+  }
+  const scope = resolveTransferScope(userId);
+  const key = `${AGENT_TRANSFER_STORAGE_PREFIX}${scope}`;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingAgentDemoTransfer>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      parsed.userId !== scope ||
+      parsed.kind !== expectedKind ||
+      typeof parsed.createdAtMs !== 'number' ||
+      Date.now() - parsed.createdAtMs > TRANSFER_TTL_MS
+    ) {
+      if (parsed?.userId !== scope || (parsed?.createdAtMs && Date.now() - parsed.createdAtMs > TRANSFER_TTL_MS)) {
+        window.sessionStorage.removeItem(key);
+      }
+      return null;
+    }
+    window.sessionStorage.removeItem(key);
+    return parsed as PendingAgentDemoTransfer;
+  } catch {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // ignore storage cleanup errors
+    }
+    return null;
   }
 }
 

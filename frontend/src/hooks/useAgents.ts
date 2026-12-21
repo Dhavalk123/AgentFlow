@@ -9,6 +9,10 @@ import type {
   AgentTeamRunResponse,
   AgentTeamTemplateListResponse,
   AgentTeamValidateResponse,
+  DeleteResourceResponse,
+  SavedAgentTeamListResponse,
+  SavedAgentTeamResponse,
+  SavedAgentTeamSaveRequest,
   ToolListResponse,
 } from '../types/api';
 
@@ -25,6 +29,49 @@ export function useAgentTeamTemplates() {
     queryKey: queryKeys.agentTeams.templates(),
     queryFn: ({ signal }) => agentTeamsApi.listTemplates(signal),
     staleTime: 10 * 60_000,
+  });
+}
+
+export function useSavedAgentTeams(enabled = true) {
+  return useQuery<SavedAgentTeamListResponse, Error>({
+    queryKey: queryKeys.agentTeams.saved(),
+    queryFn: ({ signal }) => agentTeamsApi.listSaved(signal),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useSaveAgentTeamToAccount() {
+  const queryClient = useQueryClient();
+  return useMutation<SavedAgentTeamResponse, Error, SavedAgentTeamSaveRequest>({
+    mutationFn: (payload) => agentTeamsApi.createSaved(payload),
+    onSuccess: async () => {
+      await cacheInvalidation.afterSavedAgentTeamChange(queryClient);
+    },
+  });
+}
+
+export function useUpdateSavedAgentTeamInAccount() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    SavedAgentTeamResponse,
+    Error,
+    { savedId: string; payload: SavedAgentTeamSaveRequest }
+  >({
+    mutationFn: ({ savedId, payload }) => agentTeamsApi.updateSaved(savedId, payload),
+    onSuccess: async () => {
+      await cacheInvalidation.afterSavedAgentTeamChange(queryClient);
+    },
+  });
+}
+
+export function useDeleteSavedAgentTeamInAccount() {
+  const queryClient = useQueryClient();
+  return useMutation<DeleteResourceResponse, Error, string>({
+    mutationFn: (savedId) => agentTeamsApi.deleteSaved(savedId),
+    onSuccess: async () => {
+      await cacheInvalidation.afterSavedAgentTeamChange(queryClient);
+    },
   });
 }
 

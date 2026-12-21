@@ -463,9 +463,18 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
 
       {/* Answer & Citations Workspace */}
       {activeEntry && activeResponse ? (
-        <div className="space-y-5">
+        <div
+          className={
+            activeResponse.sources.length > 0
+              ? 'grid gap-5 xl:grid-cols-12 items-start'
+              : 'space-y-5'
+          }
+        >
           {/* Generated Answer Card */}
-          <Card variant="elevated">
+          <Card
+            variant="elevated"
+            className={activeResponse.sources.length > 0 ? 'xl:col-span-7' : undefined}
+          >
             <CardHeader>
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -517,7 +526,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                 </div>
               ) : (
                 <>
-                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 leading-relaxed">
                     <SafeFormattedText
                       text={activeResponse.answer}
                       validReferences={validReferenceSet}
@@ -540,14 +549,14 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
                     <Info className="h-3.5 w-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
                     <span>
                       Citations show which retrieved passages the AI referenced. They do not
-                      guarantee independent factual verification — inspect the source text below.
+                      guarantee independent factual verification — inspect the source text.
                     </span>
                   </p>
                 </>
               )}
 
               {/* RAG Metrics */}
-              <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 pt-1 text-xs">
+              <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 pt-1 text-xs">
                 <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
                   <div className="text-[11px] text-[#64748B]">Matching Segments</div>
                   <div className="mt-0.5 font-mono font-semibold text-[#1E293B]">
@@ -622,7 +631,7 @@ export function AskDocumentsTab({ kbId, documentCount }: AskDocumentsTabProps) {
 
           {/* Cited Sources vs Retrieved-Only Sources */}
           {activeResponse.sources.length > 0 ? (
-            <div className="space-y-4">
+            <div className="xl:col-span-5 space-y-4">
               {citedSources.length > 0 ? (
                 <section aria-label="Cited sources" className="space-y-3">
                   <div className="flex items-center gap-1.5">

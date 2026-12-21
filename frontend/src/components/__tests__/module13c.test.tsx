@@ -94,8 +94,12 @@ describe('Module 13C Knowledge Bases & RAG Components', () => {
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.knowledgeBases.all });
 
+    // Raw UUID is tucked away from card clutter and Delete lives in card actions menu
+    expect(screen.queryByText(SAMPLE_KB.id)).not.toBeInTheDocument();
+
     // Attempt delete on Engineering Handbook -> backend 503 -> item remains visible & error surfaces
-    fireEvent.click(screen.getByRole('button', { name: /delete engineering handbook/i }));
+    fireEvent.click(screen.getByRole('button', { name: /actions for engineering handbook/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /delete engineering handbook/i }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Delete Knowledge Base?');
     fireEvent.click(screen.getByRole('button', { name: /^delete knowledge base$/i }));
 

@@ -23,6 +23,7 @@ import { useRunSingleAgent, useTools } from '../../hooks/useAgents';
 import { useKnowledgeBases } from '../../hooks/useKnowledgeBases';
 import {
   buildWorkflowFromSingleAgent,
+  consumePendingAgentDemoTransfer,
   savePendingWorkflowTransfer,
 } from '../../lib/workflowTransferStore';
 import {
@@ -113,6 +114,29 @@ export function SingleAgentTab() {
   }, []);
 
   const requestedKbId = searchParams.get('kbId')?.trim() ?? '';
+  const requestedFrom = searchParams.get('from')?.trim() ?? '';
+  const handledShowcaseRef = useRef(false);
+
+  useEffect(() => {
+    if (requestedFrom !== 'showcase' || handledShowcaseRef.current) {
+      return;
+    }
+    handledShowcaseRef.current = true;
+    const pending = consumePendingAgentDemoTransfer('single-agent', auth?.user?.id);
+    if (!pending) return;
+
+    setTask(pending.task);
+    if (typeof pending.maxSteps === 'number') {
+      setMaxStepsInput(String(pending.maxSteps));
+    }
+    setValidationErrors({});
+    setKbPrefillNotice(
+      `Loaded task from "${pending.sourceLabel}". Select an optional Knowledge Base or click Run AI Agent.`,
+    );
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('from');
+    setSearchParams(nextParams, { replace: true });
+  }, [auth?.user?.id, requestedFrom, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!requestedKbId) {
@@ -381,258 +405,265 @@ export function SingleAgentTab() {
               </div>
             ) : null}
 
-            {/* Task Input */}
-            <div className="space-y-2">
-              <Textarea
-                label="Task Instruction"
-                helpTopicId="agentTask"
-                placeholder="Example: Read the available company policy documents and summarize the employee leave rules."
-                rows={4}
-                value={task}
-                disabled={runMutation.isPending}
-                error={validationErrors.task}
-                hint={`${task.trim().length.toLocaleString()} / ${MAX_AGENT_TASK_LENGTH.toLocaleString()} characters`}
-                onChange={(e) => {
-                  setTask(e.target.value);
-                  if (validationErrors.task) {
-                    setValidationErrors((prev) => ({ ...prev, task: undefined }));
-                  }
-                }}
-              />
-
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="text-[#64748B]">Try an example prompt:</span>
-                {EXAMPLE_TASKS.map((ex, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
+            {/* Two-column Configuration Bento: 1. Task Configuration | 2. Capabilities & Tools */}
+            <div className="grid gap-5 lg:grid-cols-12 items-start">
+              {/* Area 1: Task Configuration */}
+              <div className="lg:col-span-7 space-y-4">
+                <div className="space-y-2">
+                  <Textarea
+                    label="Task Instruction"
+                    helpTopicId="agentTask"
+                    placeholder="Example: Read the available company policy documents and summarize the employee leave rules."
+                    rows={5}
+                    value={task}
                     disabled={runMutation.isPending}
-                    onClick={() => {
-                      setTask(ex);
-                      setValidationErrors((prev) => ({ ...prev, task: undefined }));
-                    }}
-                    className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[#334155] hover:border-[#C7D2FE] hover:bg-[#EDE9FE]/45 hover:text-[#5145CD] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {idx === 0 ? 'Fill Business Report Example' : 'Fill Policy Research Example'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Knowledge Base Access Scope */}
-            <div className="space-y-2">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex-1 min-w-0">
-                  <Select
-                    label="Documents Agent Can Access (Knowledge Base Scope)"
-                    helpTopicId="knowledgeBase"
-                    placeholder="None — general tools only (no document access)"
-                    value={selectedKbId}
-                    options={kbSelectOptions}
-                    disabled={runMutation.isPending || kbQuery.isError}
-                    error={validationErrors.knowledgeBaseId}
-                    hint="Optional single knowledge base scope. Leave blank to disable document search tools."
+                    error={validationErrors.task}
+                    hint={`${task.trim().length.toLocaleString()} / ${MAX_AGENT_TASK_LENGTH.toLocaleString()} characters`}
                     onChange={(e) => {
-                      setSelectedKbId(e.target.value);
-                      if (validationErrors.knowledgeBaseId) {
-                        setValidationErrors((prev) => ({
-                          ...prev,
-                          knowledgeBaseId: undefined,
-                        }));
+                      setTask(e.target.value);
+                      if (validationErrors.task) {
+                        setValidationErrors((prev) => ({ ...prev, task: undefined }));
                       }
                     }}
                   />
-                </div>
-                <Link
-                  to="/knowledge-bases"
-                  className={buttonStyles({ variant: 'secondary', size: 'sm' })}
-                >
-                  <span>Manage KBs</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
 
-              {kbQuery.isError ? (
-                <FriendlyErrorCard
-                  error={kbQuery.error}
-                  resourceLabel="Knowledge base list"
-                  onRetry={() => {
-                    void kbQuery.refetch();
-                  }}
-                />
-              ) : null}
-
-              {selectedKb ? (
-                <div className="rounded-xl border border-[#C7D2FE] bg-[#EDE9FE]/55 px-3.5 py-2.5 text-xs space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#1E293B] flex items-center gap-1.5">
-                      <Database className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
-                      {selectedKb.name}
-                    </span>
-                    <span className="font-mono text-[11px] font-medium text-[#5145CD]">
-                      {selectedKb.documentCount} docs · {selectedKb.chunkCount} segments
-                    </span>
-                  </div>
-                  {selectedKb.description ? (
-                    <p className="text-[11px] text-[#475569]">{selectedKb.description}</p>
-                  ) : null}
-                  {selectedKb.documentCount === 0 ? (
-                    <p className="text-[11px] font-medium text-[#9A3412]">
-                      Warning: This knowledge base currently has 0 documents. Upload files first
-                      if your task depends on document facts.
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-
-            {/* Dynamic Active Tools Preview (honest backend tool scoping) */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
-                  <Wrench className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
-                  <span>Tools Active for This Single-Agent Run</span>
-                  <InfoHelp topicId="toolRegistry" />
-                </div>
-                <span className="text-[11px] text-[#64748B]">
-                  {selectedKbId
-                    ? 'General + Document tools enabled'
-                    : 'General tools only (KB tools hidden)'}
-                </span>
-              </div>
-
-              {toolsQuery.isError ? (
-                <FriendlyErrorCard
-                  error={toolsQuery.error}
-                  resourceLabel="Tool registry"
-                  onRetry={() => {
-                    void toolsQuery.refetch();
-                  }}
-                />
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {registeredTools.map((tool) => {
-                    const meta = getToolPresentation(tool.name);
-                    const isActive = !tool.requiresKnowledgeBase || Boolean(selectedKbId);
-                    return (
-                      <div
-                        key={tool.name}
-                        className={`rounded-xl border px-3 py-2 text-xs flex items-start justify-between gap-2 ${
-                          isActive
-                            ? 'border-[#A7F3D0] bg-[#FFFFFF]'
-                            : 'border-[#E2E8F0] bg-[#F0F2F8]/80 opacity-75'
-                        }`}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="text-[#64748B]">Try an example prompt:</span>
+                    {EXAMPLE_TASKS.map((ex, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={runMutation.isPending}
+                        onClick={() => {
+                          setTask(ex);
+                          setValidationErrors((prev) => ({ ...prev, task: undefined }));
+                        }}
+                        className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-[#334155] hover:border-[#C7D2FE] hover:bg-[#EDE9FE]/45 hover:text-[#5145CD] transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <div className="min-w-0">
-                          <div className="font-medium text-[#1E293B]">
-                            {meta.friendlyName}
-                          </div>
-                          <div className="text-[11px] text-[#64748B] line-clamp-1">
-                            {tool.description}
-                          </div>
-                        </div>
-                        <StatusIndicator
-                          status={isActive ? 'completed' : 'neutral'}
-                          label={isActive ? 'Active' : 'Needs KB'}
-                          showDot={false}
-                          className="whitespace-nowrap shrink-0"
-                        />
-                      </div>
-                    );
-                  })}
+                        {idx === 0 ? 'Fill Business Report Example' : 'Fill Policy Research Example'}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
 
-              <p className="text-[11px] text-[#64748B] flex items-start gap-1.5">
-                <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  The single-agent endpoint automatically enables general tools and activates
-                  document tools when a knowledge base is chosen. To restrict exact per-agent
-                  allowed tools, use the Multi-Agent Teams tab.
-                </span>
-              </p>
-            </div>
+                {/* Advanced Execution Settings */}
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
+                  <button
+                    type="button"
+                    aria-expanded={showAdvanced}
+                    onClick={() => setShowAdvanced((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                      <span>Execution Limits &amp; Safety Bounds</span>
+                      <span className="font-mono text-[11px] text-[#64748B]">
+                        (Max {maxStepsInput || DEFAULT_MAX_AGENT_STEPS} steps ·{' '}
+                        {MAX_SINGLE_AGENT_DURATION_SECONDS}s)
+                      </span>
+                    </span>
+                    {showAdvanced ? (
+                      <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+                    )}
+                  </button>
 
-            {/* Advanced Execution Settings */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
-              <button
-                type="button"
-                aria-expanded={showAdvanced}
-                onClick={() => setShowAdvanced((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-[#334155] hover:text-[#1E293B] cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
-                  <span>Execution Limits &amp; Safety Bounds</span>
-                  <span className="font-mono text-[11px] text-[#64748B]">
-                    (Max {maxStepsInput || DEFAULT_MAX_AGENT_STEPS} steps ·{' '}
-                    {MAX_SINGLE_AGENT_DURATION_SECONDS}s)
-                  </span>
-                </span>
-                {showAdvanced ? (
-                  <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
-                )}
-              </button>
+                  {showAdvanced ? (
+                    <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] rounded-b-xl p-4 space-y-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={MAX_AGENT_STEPS_LIMIT}
+                          step={1}
+                          label="Maximum Execution Steps"
+                          helpTopicId="agentMaxSteps"
+                          value={maxStepsInput}
+                          disabled={runMutation.isPending}
+                          error={validationErrors.maxSteps}
+                          hint={`Maximum reasoning turns allowed (1–${MAX_AGENT_STEPS_LIMIT}, default ${DEFAULT_MAX_AGENT_STEPS}).`}
+                          onChange={(e) => {
+                            setMaxStepsInput(e.target.value);
+                            if (validationErrors.maxSteps) {
+                              setValidationErrors((prev) => ({
+                                ...prev,
+                                maxSteps: undefined,
+                              }));
+                            }
+                          }}
+                        />
 
-              {showAdvanced ? (
-                <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] rounded-b-xl p-4 space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={MAX_AGENT_STEPS_LIMIT}
-                      step={1}
-                      label="Maximum Execution Steps"
-                      helpTopicId="agentMaxSteps"
-                      value={maxStepsInput}
-                      disabled={runMutation.isPending}
-                      error={validationErrors.maxSteps}
-                      hint={`Maximum reasoning turns allowed (1–${MAX_AGENT_STEPS_LIMIT}, default ${DEFAULT_MAX_AGENT_STEPS}).`}
-                      onChange={(e) => {
-                        setMaxStepsInput(e.target.value);
-                        if (validationErrors.maxSteps) {
-                          setValidationErrors((prev) => ({
-                            ...prev,
-                            maxSteps: undefined,
-                          }));
-                        }
+                        <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1.5">
+                          <div className="flex items-center gap-1.5 font-semibold text-[#1E293B]">
+                            <ShieldCheck
+                              className="h-3.5 w-3.5 text-[#059669]"
+                              aria-hidden="true"
+                            />
+                            <span>Fixed Backend Safety Limits (Read-Only)</span>
+                          </div>
+                          <ul className="space-y-1 text-[11px] text-[#64748B]">
+                            <li>
+                              Max tool calls per run:{' '}
+                              <code className="font-mono text-[#1E293B]">
+                                {MAX_SINGLE_AGENT_TOOL_CALLS}
+                              </code>
+                            </li>
+                            <li>
+                              Max execution time:{' '}
+                              <code className="font-mono text-[#1E293B]">
+                                {MAX_SINGLE_AGENT_DURATION_SECONDS} seconds
+                              </code>
+                            </li>
+                            <li>
+                              Tool output context cap:{' '}
+                              <code className="font-mono text-[#1E293B]">
+                                {MAX_TOOL_RESULT_CHARS.toLocaleString()} chars
+                              </code>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Area 2: Agent Capabilities & Tools */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <div className="flex-1 min-w-0">
+                      <Select
+                        label="Documents Agent Can Access (Knowledge Base Scope)"
+                        helpTopicId="knowledgeBase"
+                        placeholder="No knowledge base (general tools only)"
+                        value={selectedKbId}
+                        options={kbSelectOptions}
+                        disabled={runMutation.isPending || kbQuery.isError}
+                        error={validationErrors.knowledgeBaseId}
+                        hint="Optional single knowledge base scope. Leave blank to disable document search tools."
+                        onChange={(e) => {
+                          setSelectedKbId(e.target.value);
+                          if (validationErrors.knowledgeBaseId) {
+                            setValidationErrors((prev) => ({
+                              ...prev,
+                              knowledgeBaseId: undefined,
+                            }));
+                          }
+                        }}
+                      />
+                    </div>
+                    <Link
+                      to="/knowledge-bases"
+                      className={buttonStyles({ variant: 'secondary', size: 'sm' })}
+                    >
+                      <span>Manage KBs</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+
+                  {kbQuery.isError ? (
+                    <FriendlyErrorCard
+                      error={kbQuery.error}
+                      resourceLabel="Knowledge base list"
+                      onRetry={() => {
+                        void kbQuery.refetch();
                       }}
                     />
+                  ) : null}
 
-                    <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1.5">
-                      <div className="flex items-center gap-1.5 font-semibold text-[#1E293B]">
-                        <ShieldCheck
-                          className="h-3.5 w-3.5 text-[#059669]"
-                          aria-hidden="true"
-                        />
-                        <span>Fixed Backend Safety Limits (Read-Only)</span>
+                  {selectedKb ? (
+                    <div className="rounded-xl border border-[#C7D2FE] bg-[#EDE9FE]/55 px-3.5 py-2.5 text-xs space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#1E293B] flex items-center gap-1.5">
+                          <Database className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                          {selectedKb.name}
+                        </span>
+                        <span className="font-mono text-[11px] font-medium text-[#5145CD]">
+                          {selectedKb.documentCount} docs · {selectedKb.chunkCount} segments
+                        </span>
                       </div>
-                      <ul className="space-y-1 text-[11px] text-[#64748B]">
-                        <li>
-                          Max tool calls per run:{' '}
-                          <code className="font-mono text-[#1E293B]">
-                            {MAX_SINGLE_AGENT_TOOL_CALLS}
-                          </code>
-                        </li>
-                        <li>
-                          Max execution time:{' '}
-                          <code className="font-mono text-[#1E293B]">
-                            {MAX_SINGLE_AGENT_DURATION_SECONDS} seconds
-                          </code>
-                        </li>
-                        <li>
-                          Tool output context cap:{' '}
-                          <code className="font-mono text-[#1E293B]">
-                            {MAX_TOOL_RESULT_CHARS.toLocaleString()} chars
-                          </code>
-                        </li>
-                      </ul>
+                      {selectedKb.description ? (
+                        <p className="text-[11px] text-[#475569]">{selectedKb.description}</p>
+                      ) : null}
+                      {selectedKb.documentCount === 0 ? (
+                        <p className="text-[11px] font-medium text-[#9A3412]">
+                          Warning: This knowledge base currently has 0 documents. Upload files first
+                          if your task depends on document facts.
+                        </p>
+                      ) : null}
                     </div>
-                  </div>
+                  ) : null}
                 </div>
-              ) : null}
+
+                {/* Dynamic Active Tools Preview (honest backend tool scoping) */}
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
+                      <Wrench className="h-3.5 w-3.5 text-[#635BDB]" aria-hidden="true" />
+                      <span>Tools Active for This Single-Agent Run</span>
+                      <InfoHelp topicId="toolRegistry" />
+                    </div>
+                    <span className="text-[11px] font-medium text-[#475569]">
+                      {selectedKbId
+                        ? 'General + Document tools enabled'
+                        : 'General tools only (KB tools hidden)'}
+                    </span>
+                  </div>
+
+                  {toolsQuery.isError ? (
+                    <FriendlyErrorCard
+                      error={toolsQuery.error}
+                      resourceLabel="Tool registry"
+                      onRetry={() => {
+                        void toolsQuery.refetch();
+                      }}
+                    />
+                  ) : (
+                    <div className="grid gap-2">
+                      {registeredTools.map((tool) => {
+                        const meta = getToolPresentation(tool.name);
+                        const isActive = !tool.requiresKnowledgeBase || Boolean(selectedKbId);
+                        return (
+                          <div
+                            key={tool.name}
+                            className={`rounded-xl border px-3 py-2 text-xs flex items-start justify-between gap-2 transition-colors ${
+                              isActive
+                                ? 'border-[#A7F3D0] bg-[#FFFFFF]'
+                                : 'border-[#E2E8F0] bg-[#F0F2F8]/80 opacity-75'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium text-[#1E293B]">
+                                {meta.friendlyName}
+                              </div>
+                              <div className="text-[11px] text-[#64748B] line-clamp-1">
+                                {tool.description}
+                              </div>
+                            </div>
+                            <StatusIndicator
+                              status={isActive ? 'completed' : 'neutral'}
+                              label={isActive ? 'Active' : 'Needs KB'}
+                              showDot={false}
+                              className="whitespace-nowrap shrink-0"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-[#64748B] flex items-start gap-1.5">
+                    <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      The single-agent endpoint lets Gemini choose automatically among active tools
+                      and enables document tools only when a knowledge base is linked. To restrict
+                      specific tools per agent, use Multi-Agent Teams.
+                    </span>
+                  </p>
+                </div>
+              </div>
             </div>
 
             {/* Loading Feedback */}
@@ -926,7 +957,7 @@ export function SingleAgentTab() {
 
                 {/* Step-by-Step Tool Trace */}
                 <section aria-label="Step-by-step execution details" className="space-y-3">
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94a3b8]">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                     <span>Step-by-Step Execution Details ({res.trace.length})</span>
                     <InfoHelp topicId="executionTrace" />
                   </h3>

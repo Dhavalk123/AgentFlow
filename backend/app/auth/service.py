@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import hmac
 import logging
 from typing import Any
 import uuid
@@ -132,16 +133,56 @@ async def _insert_refresh_session(
     return resolved_id, raw_refresh
 
 
+def get_registration_policy() -> dict[str, Any]:
+    """Returns safe public account registration policy without exposing invite secrets."""
+    cfg = get_settings()
+    mode = cfg.registration_mode if cfg.registration_mode in {"open", "invite_only", "closed"} else "closed"
+    return {
+        "mode": mode,
+        "inviteCodeRequired": mode == "invite_only",
+    }
+
+
+def _enforce_registration_policy(invite_code: Any = None) -> None:
+    cfg = get_settings()
+    mode = cfg.registration_mode
+    if mode == "closed":
+        raise AuthServiceError(
+            "Public account registration is disabled on this server.",
+            403,
+            "REGISTRATION_DISABLED",
+        )
+    if mode == "invite_only":
+        expected = cfg.registration_invite_code.strip()
+        provided = invite_code.strip() if isinstance(invite_code, str) else ""
+        if not expected or not provided or not hmac.compare_digest(
+            provided.encode("utf-8"), expected.encode("utf-8")
+        ):
+            raise AuthServiceError(
+                "A valid invitation code is required to register.",
+                403,
+                "INVALID_INVITE_CODE",
+            )
+    elif mode != "open":
+        raise AuthServiceError(
+            "Account registration is currently unavailable.",
+            403,
+            "REGISTRATION_DISABLED",
+        )
+
+
 async def register_user(
     name: Any,
     email: Any,
     password: Any,
     *,
+    invite_code: Any = None,
     user_agent: str | None = None,
     ip_address: str | None = None,
     db_pool: AsyncConnectionPool | None = None,
 ) -> dict[str, Any]:
     """Creates a new active user, issues an initial JWT access token, and creates a refresh session."""
+    _enforce_registration_policy(invite_code)
     clean_name = normalize_name(name)
     clean_email = normalize_email(email)
     valid_password = validate_new_password(password)
