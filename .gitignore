@@ -1,21 +1,36 @@
 # Node / Frontend dependencies & builds
 node_modules/
 dist/
+coverage/
+.vercel/
 *.tsbuildinfo
 
 # Python virtual environments & caches
 .venv/
 venv/
+env/
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 *.egg-info/
+.coverage
+htmlcov/
 
-# Environment variables
+# Environment variables (keep *.env.example templates tracked)
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
+!**/.env.example
+
+# Generated test outputs & temporary artifacts
+test-results.txt
+frontend/test-results.txt
+junit.xml
+*.tmp
+*.temp
 
 # Logs
 logs/

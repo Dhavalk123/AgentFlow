@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import secrets
+from urllib.parse import parse_qs, urlsplit
 from dotenv import load_dotenv
 
 # Load .env from the backend root directory when present without overwriting
@@ -27,6 +28,7 @@ DEFAULT_MAX_CONCURRENT_AI_GLOBAL = 8
 MIN_JWT_SECRET_LENGTH = 32
 MIN_PROD_INVITE_CODE_LENGTH = 16
 VALID_REGISTRATION_MODES = frozenset({"open", "invite_only", "closed"})
+VALID_PRODUCTION_SSL_MODES = frozenset({"require", "verify-ca", "verify-full"})
 
 # Per-process fallback used ONLY in non-production development/test runs when JWT_SECRET is omitted.
 _EPHEMERAL_DEV_JWT_SECRET = secrets.token_urlsafe(48)
@@ -131,6 +133,53 @@ def is_secret_strong(secret: str) -> bool:
     return True
 
 
+def _validate_production_database_url(database_url: str) -> None:
+    """Validates production DATABASE_URL presence, PostgreSQL scheme, and TLS without logging secrets."""
+    dsn = database_url.strip()
+    if not dsn:
+        raise RuntimeError(
+            "Invalid production configuration: DATABASE_URL must be configured."
+        )
+
+    lowered = dsn.lower()
+    if (
+        "username:password@hostname" in lowered
+        or "replace_with" in lowered
+        or "your_database" in lowered
+    ):
+        raise RuntimeError(
+            "Invalid production configuration: DATABASE_URL cannot use placeholder values."
+        )
+
+    try:
+        parsed = urlsplit(dsn)
+    except ValueError as exc:
+        raise RuntimeError(
+            "Invalid production configuration: DATABASE_URL is not a valid PostgreSQL URI."
+        ) from exc
+
+    if parsed.scheme.lower() not in {"postgresql", "postgres"} or not parsed.hostname:
+        raise RuntimeError(
+            "Invalid production configuration: DATABASE_URL must be a valid postgresql:// URI with a host."
+        )
+
+    if parsed.hostname.lower() == "hostname":
+        raise RuntimeError(
+            "Invalid production configuration: DATABASE_URL cannot use placeholder hostname."
+        )
+
+    query_params = {k.lower(): v for k, v in parse_qs(parsed.query).items()}
+    ssl_modes = [
+        mode.strip().lower()
+        for mode in query_params.get("sslmode", [])
+        if mode.strip()
+    ]
+    if not any(mode in VALID_PRODUCTION_SSL_MODES for mode in ssl_modes):
+        raise RuntimeError(
+            "Invalid production configuration: DATABASE_URL must enforce TLS (e.g. ?sslmode=require)."
+        )
+
+
 def validate_security_settings(active_settings: Settings) -> None:
     """Validates strict production configuration; fails closed on insecure settings."""
     if "*" in active_settings.cors_origins:
@@ -195,6 +244,8 @@ def validate_security_settings(active_settings: Settings) -> None:
         raise RuntimeError(
             "Invalid production configuration: ALLOWED_HOSTS cannot include wildcard '*' in production."
         )
+
+    _validate_production_database_url(active_settings.database_url)
 
 
 def get_settings() -> Settings:

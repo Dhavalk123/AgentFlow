@@ -156,10 +156,16 @@ class WorkflowRunManager:
                         len(recovered),
                     )
             except DatabaseServiceError as exc:
-                logger.warning(
-                    "[WorkflowRunManager] Startup recovery skipped (%s).",
-                    exc.code,
-                )
+                if exc.code == "DATABASE_ERROR":
+                    logger.warning(
+                        "[WorkflowRunManager] Startup recovery skipped (%s) — verify migrations 001-006 are applied.",
+                        exc.code,
+                    )
+                else:
+                    logger.warning(
+                        "[WorkflowRunManager] Startup recovery skipped (%s).",
+                        exc.code,
+                    )
             try:
                 recovered_execs = await recover_interrupted_executions(db_pool=self._db_pool)
                 if recovered_execs:

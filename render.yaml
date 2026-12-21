@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: agentflow-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    # Liveness probe only (does not query PostgreSQL or Gemini)
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: APP_ENV
+        value: production
+      - key: EXPOSE_DOCS
+        value: "false"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax
+      - key: TRUST_PROXY_HEADERS
+        value: "false"
+      - key: TRUSTED_PROXY_IPS
+        value: ""
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: AUTH_RATE_LIMIT_PER_MINUTE
+        value: "15"
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: "30"
+      - key: CONCURRENCY_LIMIT_ENABLED
+        value: "true"
+      - key: MAX_CONCURRENT_AI_PER_USER
+        value: "3"
+      - key: MAX_CONCURRENT_AI_GLOBAL
+        value: "8"
+      - key: REGISTRATION_MODE
+        value: invite_only
+      - key: ALLOW_UNRESTRICTED_PRODUCTION_SIGNUP
+        value: "false"
+      # Verify model IDs against Google AI Studio free-tier availability before deploy
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      # Preserve 3072 embedding dimensions to match migration 001 vector(3072)
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      # Required secret / deployment-specific values (configure in Render Dashboard)
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_GENERATIVE_AI_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: REGISTRATION_INVITE_CODE
+        sync: false
+      # Set to https://YOUR_VERCEL_APP.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Set to YOUR_RENDER_SERVICE.onrender.com (must match Render Host header)
+      - key: ALLOWED_HOSTS
+        sync: false

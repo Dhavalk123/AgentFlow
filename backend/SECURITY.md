@@ -1,6 +1,6 @@
 # AgentFlow Security Architecture & Operations Guide
 
-Last updated: **Module 14B (Reliability, Concurrency Protection & Evaluation Hardening)**
+Last updated: **Module 14C (Production Deployment Hardening)**
 
 ---
 
@@ -59,6 +59,7 @@ Every domain table and AI service isolates access strictly by `user_id` on the s
 | Multi-Agent Team (`run_agent_team`) | Propagates owner `user_id` into KB preflight and every nested agent iteration. |
 | Workflow Engine (`run_workflow`) | Enforces owner `user_id` on KB preflight, tool nodes, nested agents, and nested teams. Dynamic argument injection of `knowledgeBaseId`, `knowledge_base_id`, `userId`, or `user_id` is blocked with `400 AUTHORIZATION_SCOPE_OVERRIDE_FORBIDDEN` or validator rejection. |
 | Persistent Background Runs | `workflow_runs.user_id` persisted on `POST /api/workflows/runs`; background `WorkflowRunManager` jobs store `job.user_id` and pass it into `run_workflow`; list/detail/steps/cancel queries strictly filter `AND user_id = %s`. |
+| Saved Workflows & Teams | `saved_workflows` and `saved_agent_teams` (`006_saved_definitions.sql`) enforce `user_id` ownership (`ON DELETE CASCADE`), `knowledge_base_id` `ON DELETE SET NULL`, `50` items/user cap, and `128 KB` definition payload cap; edits/deletes never mutate immutable `workflow_runs` snapshots. |
 | Unified Execution History & Stats | `execution_records.user_id` and `_UNIFIED_EXECUTIONS_CTE` isolate `/api/executions`, `/api/executions/stats`, and `/api/executions/{id}` to `WHERE user_id = %s`. |
 | Device-Local UI Presets | Saved workflow and agent team `localStorage` keys are namespaced by `user.id` (`agentflow.savedAgentTeams.v1:<userId>`, `agentflow.savedWorkflows.v1:<userId>`). Browser storage is convenience-only and not used for authorization. |
 
@@ -104,21 +105,24 @@ Set the following before setting `APP_ENV=production` (startup calls `validate_s
 1. `APP_ENV=production`
 2. `JWT_SECRET`: cryptographically random secret `>= 32` characters (never placeholder values).
 3. `COOKIE_SECURE=true` (HTTPS required for refresh & CSRF cookies).
-4. `COOKIE_SAMESITE=lax` (same-site API/reverse proxy) or `none` (requires HTTPS cross-origin frontend + `COOKIE_SECURE=true`).
-5. `CORS_ORIGINS`: explicit `https://` origin(s), no `*` wildcard.
-6. `ALLOWED_HOSTS`: explicit production domain(s), no `*` wildcard.
+4. `COOKIE_SAMESITE=lax` (recommended with same-origin Vercel `/api` proxy) or `none` (requires HTTPS cross-origin frontend + `COOKIE_SECURE=true`).
+5. `CORS_ORIGINS`: explicit `https://` origin(s) (e.g. `https://YOUR_VERCEL_APP.vercel.app`), no `*` wildcard.
+6. `ALLOWED_HOSTS`: explicit production backend hostname(s) (e.g. `YOUR_RENDER_SERVICE.onrender.com`), no `*` wildcard and no `testserver`.
 7. `EXPOSE_DOCS=false` unless Swagger is explicitly required in production.
-8. `DATABASE_URL` with `sslmode=require`.
-9. Apply all migrations (`python -m app.db.migrate`) and verify legacy record ownership (`python -m app.db.assign_legacy_owner`).
+8. `DATABASE_URL`: valid `postgresql://` URI enforcing TLS (`?sslmode=require`, `verify-ca`, or `verify-full`) with non-placeholder host/credentials.
+9. `REGISTRATION_MODE=closed` (production default) or `REGISTRATION_MODE=invite_only` with `REGISTRATION_INVITE_CODE` (`>= 16` chars); keep `ALLOW_UNRESTRICTED_PRODUCTION_SIGNUP=false`.
+10. Apply all migrations `001`–`006` (`python -m app.db.migrate`) and verify legacy record ownership (`python -m app.db.assign_legacy_owner`) when applicable.
+
+See root [DEPLOYMENT.md](file:///c:/Users/dhaval%20koriya/AgentFlow/DEPLOYMENT.md) for Render Free, Vercel Hobby, and Neon Free step-by-step configuration.
 
 ---
 
 ## 7. Current Scope Boundaries / Known Limitations
 
-- Single-process in-memory sliding-window rate limiter and in-memory `AIConcurrencyLimiter` (`per_user=3, global=8`, plus background `WorkflowRunManager` `max_concurrent=2, max_pending=20`) are not synchronized across multiple Uvicorn worker processes or distributed instances; deploy Redis-backed coordination before horizontal multi-worker scaling.
-- **Initial Registration Exposure & Gemini Quota Protection Policy**:
-  - Public self-registration (`POST /api/auth/register`) is enabled in code with IP sliding-window throttling (`AUTH_RATE_LIMIT_PER_MINUTE=15`) and Argon2id password validation, sharing a single backend `GOOGLE_GENERATIVE_AI_API_KEY` across all registered accounts.
-  - **Recommended initial deployment policy**: Prefer **controlled demo access** rather than unrestricted internet-wide public signup (e.g., gate `/api/auth/register` behind a reverse-proxy allowlist/basic-auth or deploy pre-seeded demo credentials and disable/block open signup until per-account Gemini quota attribution, billing alerts, or invite codes are introduced). Never expose open signup on a shared free-tier Gemini key without strict provider spend limits.
+- Single-process in-memory sliding-window rate limiter and in-memory `AIConcurrencyLimiter` (`per_user=3, global=8`, plus background `WorkflowRunManager` `max_concurrent=2, max_pending=20`) are not synchronized across multiple Uvicorn worker processes or distributed instances; deploy with `--workers 1` until Redis-backed coordination is introduced.
+- **Registration Policy & Gemini Quota Protection**:
+  - Account registration is controlled via `REGISTRATION_MODE` (`open`, `invite_only`, `closed`), defaulting safely to `closed` in `APP_ENV=production` and validated via constant-time `hmac.compare_digest` in `invite_only` mode (`REGISTRATION_INVITE_CODE >= 16` chars in production). `validate_security_settings` blocks `REGISTRATION_MODE=open` in production unless `ALLOW_UNRESTRICTED_PRODUCTION_SIGNUP=true`.
+  - All authenticated accounts share one backend `GOOGLE_GENERATIVE_AI_API_KEY`. Use `invite_only` or `closed` registration in production and configure Google AI Studio quota/rate-limit monitoring before sharing access.
 - Stateless JWT access tokens remain valid until expiry (`<= 15` minutes default) after voluntary logout (unlike disabled accounts, which are blocked immediately on every request via PostgreSQL `users.status`).
 - No email verification, password reset via email, or user account management UI is included yet (documented in `frontend/MODULE14_CHECKLIST.md`).
-- Device-local browser presets stay on the client machine only and are not synced server-side.
+- Local browser presets (`localStorage`) stay on the client machine only unless explicitly imported to account storage (`saved_workflows` / `saved_agent_teams`).

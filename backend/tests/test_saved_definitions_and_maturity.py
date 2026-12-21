@@ -485,6 +485,10 @@ async def test_controlled_registration_modes_and_production_guards(
 
     monkeypatch.setenv("REGISTRATION_MODE", "invite_only")
     monkeypatch.setenv("REGISTRATION_INVITE_CODE", "short")
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://agentflow:testpass@db.example.com/agentflow?sslmode=require",
+    )
     with pytest.raises(RuntimeError, match="REGISTRATION_INVITE_CODE"):
         validate_security_settings(get_settings())
 

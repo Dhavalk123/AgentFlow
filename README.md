@@ -83,3 +83,20 @@ npm run dev
 ```
 
 The Vite dev server runs on `http://localhost:5173` and proxies `/api` requests to `http://localhost:5000`.
+
+### 3. Database Migrations & Security
+
+Apply SQL migrations (`001`–`006`) to PostgreSQL (Neon + `pgvector`):
+
+```powershell
+cd backend
+python -m app.db.migrate
+```
+
+For authentication, isolation, and production hardening details, see [backend/SECURITY.md](file:///c:/Users/dhaval%20koriya/AgentFlow/backend/SECURITY.md).
+
+## Free Cloud Deployment
+
+AgentFlow is prepared for free-tier deployment on **GitHub Free**, **Neon Free** (PostgreSQL + pgvector), **Render Free** (single-worker FastAPI backend via [render.yaml](file:///c:/Users/dhaval%20koriya/AgentFlow/render.yaml)), and **Vercel Hobby** (Vite React frontend with `/api/*` proxy via [frontend/vercel.json](file:///c:/Users/dhaval%20koriya/AgentFlow/frontend/vercel.json)).
+
+See [DEPLOYMENT.md](file:///c:/Users/dhaval%20koriya/AgentFlow/DEPLOYMENT.md) for exact build/start commands, environment variables, migration steps, and smoke-test instructions.

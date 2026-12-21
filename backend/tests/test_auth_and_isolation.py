@@ -1536,10 +1536,30 @@ def test_production_config_validation_and_docs_and_payload_limit(
     with pytest.raises(ValueError, match="Wildcard"):
         validate_security_settings(get_settings())
 
-    # Production settings pass when configured properly, and docs are hidden when EXPOSE_DOCS=false
+    # Production settings fail closed when DATABASE_URL is missing, placeholder, or non-TLS
     monkeypatch.setenv("CORS_ORIGINS", "https://app.example.com")
     monkeypatch.setenv("ALLOWED_HOSTS", "app.example.com,testserver")
     monkeypatch.setenv("EXPOSE_DOCS", "false")
+    monkeypatch.setenv("DATABASE_URL", "")
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        validate_security_settings(get_settings())
+
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://username:password@hostname/database?sslmode=require",
+    )
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        validate_security_settings(get_settings())
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://agentflow:testpass@db.example.com/agentflow")
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        validate_security_settings(get_settings())
+
+    # Production settings pass when configured properly, and docs are hidden when EXPOSE_DOCS=false
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://agentflow:testpass@db.example.com/agentflow?sslmode=require",
+    )
     prod_app = create_app()
     prod_client = TestClient(prod_app, base_url="https://testserver")
     assert prod_client.get("/docs").status_code == 404
